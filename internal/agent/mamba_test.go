@@ -3,6 +3,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +11,26 @@ import (
 	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/project"
 )
+
+// What conda gives is seen by its name and version, however it is installed: a conda package has no `==` in a freeze
+func TestWhatCondaGives(t *testing.T) {
+	said := `[{"name":"numpy","version":"2.5.3"},{"name":"torch","version":"2.10.0"},{"name":"Typing_Extensions","version":"4.15.0"}]`
+	given, constraints, err := parseListed(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"numpy", "torch", "typing-extensions"} {
+		if !given[n] {
+			t.Errorf("%s is given by conda: %v", n, given)
+		}
+	}
+	if got := strings.Join(constraints, " "); got != "Typing_Extensions==4.15.0 numpy==2.5.3 torch==2.10.0" {
+		t.Errorf("constraints: %s", got)
+	}
+	if _, _, err := parseListed("warning: something\n[]"); err != nil {
+		t.Errorf("what uv says before the list: %v", err)
+	}
+}
 
 // The store keeps what a project's lock holds, and lets go of the rest once unused
 func TestTheStoreIsTidied(t *testing.T) {

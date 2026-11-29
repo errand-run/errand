@@ -486,7 +486,7 @@ func runMain(t *reach.Term, args []string) int {
 		if code != 130 {
 			epilogue(t, o, runs)
 		}
-		return code
+		return recorded(code, runs)
 	}
 	for i := range runs {
 		code := runs[i].run()
@@ -497,14 +497,31 @@ func runMain(t *reach.Term, args []string) int {
 			worst = code
 		}
 		if len(runs) == 1 {
-			return code
+			return recorded(code, runs)
 		}
 	}
 	epilogue(t, o, runs)
 	if worst != 0 {
 		return 1
 	}
-	return 0
+	return recorded(0, runs)
+}
+
+// recorded: the command's code, as its runs' records say it -- a run whose result says FAIL fails the command, whatever
+// code came back through the way it was followed ( a grid that ended FAIL everywhere must never exit 0 )
+func recorded(code int, runs []aRun) int {
+	if code != 0 && code != 77 {
+		return code
+	}
+	for _, r := range runs {
+		if r.leaf == nil || *r.leaf == "" {
+			continue
+		}
+		if res, ok := runinfo.ReadRecord(filepath.Join(*r.leaf, runinfo.ResultName)); ok && res.Status == "FAIL" {
+			return 1
+		}
+	}
+	return code
 }
 
 // epilogue: what came of several runs, said once, at the end -- what failed, and why; what was skipped: a skip is not a

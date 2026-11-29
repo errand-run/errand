@@ -160,6 +160,19 @@ if test( "this machine's values come first, then the providers, then the project
         C.providers.clear()
 
 
+if test( "a run reads the project's values without the providers: their packages are not imported before its code" ):
+    called = [ ]
+    C.providers.append( lambda root: called.append( root ) )
+    try:
+        with project( vars = "far_host = 'over-there'\n", a = "import errand\nerrand.envs[ 'a' ] = errand.Env( [ ] )\n" ) as root:
+            C.load( root, provide = False )
+            assert called == [ ] and errand.value( "far_host" ) == "over-there" and "a" in C.envs
+            C.load( root )
+            assert called == [ root ], "declaring the environments asks them"
+    finally:
+        C.providers.clear()
+
+
 if test( "the runners: added, replaced by kind, removed" ):
     with project( project = '''
 import errand

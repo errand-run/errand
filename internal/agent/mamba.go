@@ -381,36 +381,47 @@ func keys(m map[string]bool) []string {
 }
 
 // resolvePip: the pip part, resolved by uv against the conda part, in a prefix made for that and thrown away -- what
-// conda already gives is a constraint, and not pinned again
+// conda already gives is a constraint, and not pinned again.
+//
+// A constraint is resolved like any requirement: from PyPI's metadata of that version, which is not always what conda
+// built ( conda's torch 2.14.1 goes with its own mpmath; PyPI's asks for a sympy that refuses it ). When that leaves no
+// solution, what conda gives is left out of the resolution instead ( `--excludes` ): installed as conda made it, and what
+// the pip part asks of it no longer checked -- which is said.
 func (s setting) resolvePip(exe string, r layer.Resolution, d layer.Declaration, scratch string) ([]layer.PipPin, error) {
 	env := filepath.Join(scratch, "env")
 	if err := s.createFrom(exe, env, r.Conda, scratch, nil); err != nil {
 		return nil, err
 	}
 	python := filepath.Join(env, "bin", "python")
-	code, frozen := s.line(uvLine("pip", "freeze", "--python", python), nil)
-	if code != 0 {
-		return nil, fmt.Errorf("uv could not list what conda installed: %s", frozen)
-	}
-	given := map[string]bool{}
-	var constraints []string
-	for _, l := range strings.Split(frozen, "\n") {
-		if name, _, ok := strings.Cut(strings.TrimSpace(l), "=="); ok {
-			given[strings.ToLower(normal(name))] = true
-			constraints = append(constraints, strings.TrimSpace(l))
-		}
+	given, constraints, err := s.condaGives(python)
+	if err != nil {
+		return nil, err
 	}
 	in, cons, out := filepath.Join(scratch, "in.txt"), filepath.Join(scratch, "constraints.txt"), filepath.Join(scratch, "out.txt")
+	excl := filepath.Join(scratch, "excludes.txt")
 	if err := os.WriteFile(in, []byte(strings.Join(d.Pip, "\n")+"\n"), 0o644); err != nil {
 		return nil, err
 	}
 	if err := os.WriteFile(cons, []byte(strings.Join(constraints, "\n")+"\n"), 0o644); err != nil {
 		return nil, err
 	}
+	var names []string
+	for _, c := range constraints {
+		names = append(names, strings.SplitN(c, "==", 2)[0])
+	}
+	if err := os.WriteFile(excl, []byte(strings.Join(names, "\n")+"\n"), 0o644); err != nil {
+		return nil, err
+	}
+	compile := []string{"pip", "compile", "--python", python, "--generate-hashes", "--no-header", "--no-annotate", "-o", out}
 	var log strings.Builder
-	if code, _ := s.line(uvLine("pip", "compile", "--python", python, "--generate-hashes", "--no-header", "--no-annotate",
-		"-c", cons, "-o", out, in), &log); code != 0 {
-		return nil, fmt.Errorf("the pip packages cannot be resolved here: %s", kit.EndOf(log.String(), 800))
+	if code, _ := s.line(uvLine(append(compile, "-c", cons, in)...), &log); code != 0 {
+		constrained := log.String()
+		log.Reset()
+		if code, _ := s.line(uvLine(append(compile, "--excludes", excl, in)...), &log); code != 0 {
+			return nil, fmt.Errorf("the pip packages cannot be resolved here: %s", kit.EndOf(constrained, 800))
+		}
+		s.say("    the pip part does not resolve over conda's versions as PyPI describes them; resolved leaving out what conda " +
+			"gives, installed as conda made it: " + kit.EndOf(strings.TrimSpace(constrained), 300))
 	}
 	data, err := os.ReadFile(out)
 	if err != nil {
@@ -424,6 +435,39 @@ func (s setting) resolvePip(exe string, r layer.Resolution, d layer.Declaration,
 	}
 	sort.Slice(pins, func(i, j int) bool { return pins[i].Pin < pins[j].Pin })
 	return pins, nil
+}
+
+// condaGives: the Python distributions a conda prefix holds -> their names, normalised, and a constraint `name==version`
+// each. Asked as a list, not a freeze: a conda package is frozen as `torch @ file:///…/conda-bld/…`, with no version, and
+// read so it was not seen as given, and was installed again from PyPI over conda's ( a second libomp beside conda's ).
+func (s setting) condaGives(python string) (map[string]bool, []string, error) {
+	code, said := s.line(uvLine("pip", "list", "--python", python, "--format", "json"), nil)
+	if code != 0 {
+		return nil, nil, fmt.Errorf("uv could not list what conda installed: %s", kit.EndOf(said, 400))
+	}
+	return parseListed(said)
+}
+
+// parseListed: what `uv pip list --format json` says, read as condaGives returns it
+func parseListed(said string) (map[string]bool, []string, error) {
+	var listed []struct{ Name, Version string }
+	if i := strings.Index(said, "["); i >= 0 { // ( after what uv may say first )
+		said = said[i:]
+	}
+	if err := json.Unmarshal([]byte(said), &listed); err != nil {
+		return nil, nil, fmt.Errorf("uv's list of what conda installed is not JSON: %v", err)
+	}
+	given := map[string]bool{}
+	var constraints []string
+	for _, p := range listed {
+		if p.Name == "" || p.Version == "" {
+			continue
+		}
+		given[strings.ToLower(normal(p.Name))] = true
+		constraints = append(constraints, p.Name+"=="+p.Version)
+	}
+	sort.Strings(constraints)
+	return given, constraints, nil
 }
 
 // parseCompiled: what `uv pip compile --generate-hashes` wrote -- each requirement as it is said ( its marker with it ),

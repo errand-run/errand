@@ -44,7 +44,11 @@ def _read( files, tags_expr ):
     root = _root()
     with contextlib.suppress( Exception ):     # what only this machine can supply ( `errand.value`, `need` ): its files
         from . import config
-        config.load( root )
+        try:    # without the environments of installed packages: not a run's, and importing them would import their
+                # packages before the entry's own code ( loom, before the entry sets `LOOM_DEVICE` )
+            config.load( root, provide = False )
+        except Exception:                      # a file of the project that builds on one of them: read as it reads
+            config.load( root )
     found, modules = discovery.collect( [ ( root / f ).resolve() for f in files ], root )   # ( its sources: on PYTHONPATH )
     if tags_expr:
         found = [ e for e in found if E.matches( tags_expr, { t: True for t in e.tags } ) ]

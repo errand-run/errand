@@ -198,14 +198,18 @@ def reset( ):
     runner.reset()
 
 
-def load( root: Path ) -> bool:
+def load( root: Path, provide: bool = True ) -> bool:
     """Read the project's files, if there are any -> were there? Each one's plain values are offered to the files after it,
-    and to entries ( `errand.value`, `errand.need` )."""
+    and to entries ( `errand.value`, `errand.need` ).
+
+    `provide = False`: without the environments installed packages declare ( `errand.envs` entry points ). A run reads the
+    files for their values only, and a provider is a package imported: loom's would be, before the entry's own code, which
+    could then no longer set what loom reads at import ( `LOOM_DEVICE` )."""
     root = Path( root )
     reset()
     files = config_files( root )
     local.reset( files, root )
-    package, asked = _package( root ), False
+    package, asked = _package( root ), not provide
     for path in files:
         if not asked and path.name != local.VARS_FILE:
             _provide( root )
