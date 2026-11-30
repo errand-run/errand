@@ -231,7 +231,7 @@ func pipInstalled(prefix string) map[string]installed {
 			}
 			name, version := metadataOf(filepath.Join(info, "METADATA"))
 			if name != "" {
-				out[strings.ToLower(name)+"=="+version] = installed{name, version, "pip"}
+				out[pipKey(name, version)] = installed{name, version, "pip"}
 			}
 		}
 	}
@@ -281,7 +281,9 @@ func changedByHand(prefix string, r layer.Resolution) (said []string, declare []
 	pip := pipInstalled(prefix)
 	pins := map[string]bool{}
 	for _, p := range r.Pip {
-		pin := strings.ToLower(strings.TrimSpace(strings.SplitN(p.Pin, ";", 2)[0]))
+		head := strings.TrimSpace(strings.SplitN(p.Pin, ";", 2)[0])
+		_, version, _ := strings.Cut(head, "==")
+		pin := pipKey(requirementName(head), version)
 		pins[pin] = true
 		if _, ok := pip[pin]; !ok {
 			said = append(said, "  - "+p.Pin+" ( pip, taken out or changed )")
@@ -499,8 +501,16 @@ func requirementName(r string) string {
 	return r
 }
 
+// normal: a distribution's name as PEP 503 compares it -- `ML_dtypes`, `ml.dtypes`, `ml-dtypes` are one
 func normal(n string) string {
-	return strings.NewReplacer("_", "-", ".", "-").Replace(strings.ToLower(n))
+	return separators.ReplaceAllString(strings.ToLower(n), "-")
+}
+
+var separators = regexp.MustCompile(`[-_.]+`)
+
+// pipKey: `name==version`, the name as PEP 503 compares it -- what the lock says and what is installed, met
+func pipKey(name, version string) string {
+	return normal(name) + "==" + strings.ToLower(strings.TrimSpace(version))
 }
 
 // uvLine: a line that finds or fetches uv, then runs it

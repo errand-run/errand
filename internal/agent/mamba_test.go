@@ -98,3 +98,28 @@ func TestTheStoreIsTidied(t *testing.T) {
 		t.Errorf("a project that is gone: %v", gone)
 	}
 }
+
+// A distribution is one name however it is spelt ( PEP 503 ): the lock's `ml-dtypes` is the installed `ml_dtypes`
+func TestSpellingIsNotAChange(t *testing.T) {
+	prefix := t.TempDir()
+	site := filepath.Join(prefix, "lib", "python3.12", "site-packages")
+	for name, version := range map[string]string{"ml_dtypes": "0.7.0", "Opt_Einsum": "3.4.0", "zope.interface": "7.2"} {
+		info := filepath.Join(site, name+"-"+version+".dist-info")
+		if err := os.MkdirAll(info, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(filepath.Join(info, "METADATA"), []byte("Metadata-Version: 2.1\nName: "+name+"\nVersion: "+version+"\n\n"), 0o644)
+		os.WriteFile(filepath.Join(info, "INSTALLER"), []byte("uv\n"), 0o644)
+	}
+	r := layer.Resolution{Pip: []layer.PipPin{{Pin: "ml-dtypes==0.7.0"}, {Pin: "opt-einsum==3.4.0 ; python_version >= '3.9'"}, {Pin: "zope-interface==7.2"}}}
+	if said, _ := changedByHand(prefix, r); len(said) > 0 {
+		t.Fatalf("one spelling for another is not a change:\n%s", strings.Join(said, "\n"))
+	}
+	r.Pip[0].Pin = "ml-dtypes==0.6.0"
+	if said, _ := changedByHand(prefix, r); len(said) != 2 {
+		t.Fatalf("another version is a change: %q", said)
+	}
+	if normal("Ml__Dtypes") != "ml-dtypes" || normal("a.-_b") != "a-b" {
+		t.Fatal("PEP 503: lowercase, a run of -_. is one -")
+	}
+}
