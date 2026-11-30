@@ -3,6 +3,8 @@ package system
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"time"
 )
 
 // WriteWhole: `data` at `path`, whole or not at all -- written beside it under a name of its own and renamed. The name
@@ -22,10 +24,24 @@ func WriteWhole(path string, data []byte, perm os.FileMode) error {
 		err = os.Chmod(part, perm)
 	}
 	if err == nil {
-		err = os.Rename(part, path)
+		err = renameOver(part, path)
 	}
 	if err != nil {
 		_ = os.Remove(part)
+	}
+	return err
+}
+
+// renameOver: `from` put in place of `to`. On Windows a file another writer is putting in place at that moment cannot be
+// replaced ( "Access is denied" ): tried again, for a second at most -- what the other one does lasts a few milliseconds.
+func renameOver(from, to string) error {
+	err := os.Rename(from, to)
+	for wait, until := time.Millisecond, time.Now().Add(time.Second); err != nil && runtime.GOOS == "windows" && time.Now().Before(until); wait = min(2*wait, 50*time.Millisecond) {
+		if _, gone := os.Stat(from); gone != nil {
+			return err // ( nothing left to put in place: not a matter of waiting )
+		}
+		time.Sleep(wait)
+		err = os.Rename(from, to)
 	}
 	return err
 }
