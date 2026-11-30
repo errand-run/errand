@@ -85,7 +85,7 @@ func zonesOf(doc *project.Document, kind string) []string {
 
 // pushTo: the machine an environment's first layer reaches, reached, and the project pushed to its copy there
 // -> the link, how the machine is reached, the copy's root there
-func pushTo(t *reach.Term, doc *project.Document, envName string, stack []project.Layer, loud, verbose, force bool) (*reach.Link, reach.HostSpec, string, error) {
+func pushTo(t *reach.Term, doc *project.Document, envName string, stack []project.Layer, loud, verbose, force bool, keep *filesync.Keep) (*reach.Link, reach.HostSpec, string, error) {
 	ssh, root := stack[0], doc.Root
 	h := reach.HostOf(ssh)
 	if h.Host == "" {
@@ -119,7 +119,7 @@ func pushTo(t *reach.Term, doc *project.Document, envName string, stack []projec
 	}
 	since := time.Now()
 	done := t.Working("work", "↑ push → "+h.Host) // under way: on the place line's right, and gone when it is over
-	sent, err := filesync.Push(l, root, remoteRoot, sel, filepath.Join(doc.OutputsDir(), "state", "sync", h.Key()+".json"), h.Host, force, t.Say)
+	sent, err := filesync.Push(l, root, remoteRoot, sel, filepath.Join(doc.OutputsDir(), "state", "sync", h.Key()+".json"), h.Host, force, keep, t.Say)
 	done()
 	if err == nil {
 		t.PlaceNumbers = fmt.Sprintf("↑ %d file%s · %s · %s", len(sent.Sent), reach.Plural(len(sent.Sent)), runinfo.Sized(sent.Bytes), runinfo.Took(time.Since(since).Seconds()))
@@ -144,7 +144,7 @@ func pushTo(t *reach.Term, doc *project.Document, envName string, stack []projec
 		plain, _ := filesync.NewSelection(runinfo.NotCopied, false, []filesync.Zone{{Pattern: "errand-outputs", Kind: "errand"}})
 		to := path.Join(remoteRoot, filepath.ToSlash(other))
 		done := t.Working("work", "↑ push "+other+" → "+h.Host)
-		_, err := filesync.Push(l, filepath.Join(root, other), to, plain, "", h.Host, force, t.Say)
+		_, err := filesync.Push(l, filepath.Join(root, other), to, plain, "", h.Host, force, keep, t.Say)
 		done()
 		if err != nil {
 			return nil, h, "", fmt.Errorf("%s could not be pushed to %s:%s: %w", other, h.Host, to, err)
@@ -175,7 +175,7 @@ func (r aRun) reach(stack []project.Layer, tags map[string]any) (*placed, int) {
 		t.PlaceOpen = true
 		t.Event(map[string]any{"place": where})
 	}
-	l, h, remoteRoot, err := pushTo(t, doc, r.envName, stack, loud, o.verbose, o.force)
+	l, h, remoteRoot, err := pushTo(t, doc, r.envName, stack, loud, o.verbose, o.force, o.keep)
 	if t.PlaceOpen {
 		t.Event(map[string]any{"placed": t.PlaceNumbers})
 		t.PlaceOpen, t.PlaceNumbers = false, ""

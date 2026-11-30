@@ -785,6 +785,7 @@ type ForeignError struct {
 	Where, Root string
 	Files       []finding
 	zones       string
+	kept        int // left there by --keep-remote=…, before what is still in the way stopped the push
 }
 
 const foreignShown = 20
@@ -808,9 +809,13 @@ func (e *ForeignError) Error() string {
 		}
 		fmt.Fprintf(&b, "\n    %s: %s ( %s )", f.key, how, when(f.mtimeNs))
 	}
-	fmt.Fprintf(&b, "\n  in %s on %s. Each is yours to keep or to remove there ( `rm` ); `--force` moves them aside, into %s/<when>/, and goes on."+
+	fmt.Fprintf(&b, "\n  in %s on %s. Each is yours to keep or to remove there ( `rm` ); `--force` moves them aside, into %s/<when>/, and goes on;"+
+		" `--keep-remote` leaves them there as they are, not pushed, and goes on ( `--keep-remote=PATH,…`: only those )."+
 		"\n  What a run writes there is kept by a zone: `errand.configure( zones = { \"path\": \"back\" } )` ( or \"build\", \"cache\" )%s",
 		e.Root, e.Where, spared, e.zones)
+	if e.kept > 0 {
+		fmt.Fprintf(&b, "\n  ( %d other%s, named by --keep-remote, would have been kept )", e.kept, map[bool]string{true: "", false: "s"}[e.kept == 1])
+	}
 	return b.String()
 }
 
@@ -874,6 +879,7 @@ type Report struct {
 	findings                                         []finding
 	conflicts                                        [][2]string
 	seen                                             *PushSeen
+	KeptThere                                        []string // in the way, not errand's, and left there by --keep-remote
 }
 
 func list(l []string) []string {

@@ -29,6 +29,7 @@ import (
 
 	"github.com/errand-run/errand/internal/download"
 	"github.com/errand-run/errand/internal/draw"
+	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/queue"
@@ -48,15 +49,16 @@ type runOptions struct {
 	quiet, plain     bool
 	verbose, noQueue bool
 	noSetup          bool
-	force            bool   // --force: what is in the way of a push, and is not errand's, is moved aside
-	open             bool   // -O: each run's page opened in the browser as it starts
-	raw              bool   // a shell: every key is its own
-	out              string // --out: the run's directory under another tree, or as a pattern
-	log              string // -l: its output goes there too
-	mem              string // -m: its memory ceiling
-	entryTags        string // -e: an expression over the tags written on entries
-	time             string // --time: how long the run may take, for a batch system
-	ranks            int    // --ranks: how many processes of the program
+	force            bool           // --force: what is in the way of a push, and is not errand's, is moved aside
+	keep             *filesync.Keep // --keep-remote[=PATH,…]: what is in the way of a push, and is not errand's, is left there as it is
+	open             bool           // -O: each run's page opened in the browser as it starts
+	raw              bool           // a shell: every key is its own
+	out              string         // --out: the run's directory under another tree, or as a pattern
+	log              string         // -l: its output goes there too
+	mem              string         // -m: its memory ceiling
+	entryTags        string         // -e: an expression over the tags written on entries
+	time             string         // --time: how long the run may take, for a batch system
+	ranks            int            // --ranks: how many processes of the program
 	exclusive, batch bool
 	needs            queue.Needs
 	pull             []string // --pull DIR: what else a run elsewhere brings back, from the project's root
@@ -79,7 +81,7 @@ func (o *runOptions) several(what, value string) ([]string, error) {
 
 // alone: the options that take no value
 var alone = map[string]bool{"-o": true, "-q": true, "-O": true, "--open": true, "-x": true, "--exclusive": true, "--batch": true, "--plain": true, "--no-setup": true,
-	"--no-queue": true, "--force": true, "-v": true, "--verbose": true}
+	"--no-queue": true, "--force": true, "--keep-remote": true, "-v": true, "--verbose": true}
 
 // takesValue: whether the word after an option is its value
 func takesValue(a string) bool {
@@ -233,6 +235,12 @@ func parseRun(args []string) (runOptions, error) {
 			o.noSetup = true
 		case a == "--force":
 			o.force = true
+		case name == "--keep-remote":
+			if glued && strings.Trim(value, ", ") == "" {
+				err = errors.New("--keep-remote=PATH,…: the paths there to keep, from the copy's root ( `--keep-remote` alone keeps whatever is in the way )")
+			} else {
+				o.keep = filesync.KeepOf(o.keep, value, !glued)
+			}
 		case strings.HasPrefix(name, "--") && len(name) > 2: // a tag's flag: it always takes a value
 			if v, err = take(); err == nil {
 				o.flags[name[2:]], err = o.several(name, v)

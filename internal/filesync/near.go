@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -83,6 +84,20 @@ func (s *Selection) wire() map[string]any {
 	return map[string]any{"excludes": list(s.excludes), "follow_links": s.followLinks, "zones": zones}
 }
 
+func sayKeptThere(kept []finding, where string, say func(string)) {
+	for i, f := range kept {
+		if i == 20 {
+			say(fmt.Sprintf("  ...and %d more, kept on %s as they are", len(kept)-20, where))
+			break
+		}
+		how := "not written by errand"
+		if f.what == "changed" {
+			how = "changed there since errand wrote it"
+		}
+		say(fmt.Sprintf("  %s: %s on %s ( %s ) -- kept there as it is ( --keep-remote ), not pushed", f.key, how, where, when(f.mtimeNs)))
+	}
+}
+
 func saySpared(spared [][]any, sparedIn, where string, say func(string)) {
 	var news []finding
 	for _, s := range spared {
@@ -122,10 +137,75 @@ func guarded(do func()) (err error) {
 var SaidOfCopy = func(root string) map[string]any { return nil }
 
 // Push: `remoteRoot`, where `l` leads, in line with `localRoot` here. A file there that errand did not write is neither
-// removed nor replaced: the push stops before it does anything ( a ForeignError ) -- unless `force` says to go on, and then
-// what it would lose is moved aside.
-func Push(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache, where string, force bool, say func(string)) (r *Report, err error) {
-	return push(l, localRoot, remoteRoot, sel, srcCache, where, force, false, say)
+// removed nor replaced: the push stops before it does anything ( a ForeignError ) -- unless `keep` names it, and then it
+// is left there as it is and the push goes on around it, or `force` says to go on, and then what it would lose is moved
+// aside. `keep` wins over `force` for what it names.
+func Push(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache, where string, force bool, keep *Keep, say func(string)) (r *Report, err error) {
+	return push(l, localRoot, remoteRoot, sel, srcCache, where, force, keep, false, say)
+}
+
+// Keep: what is in a push's way there, not errand's, and to be left as it is ( `--keep-remote[=PATH,…]` )
+type Keep struct {
+	All   bool     // whatever is in the way
+	Paths []string // only these, from the copy's root; a directory names what is under it
+}
+
+// KeepOf: `--keep-remote` ( "" and `all`: everything in the way ) or `--keep-remote=a,b` -> what it keeps, added to `k`
+func KeepOf(k *Keep, value string, all bool) *Keep {
+	if k == nil {
+		k = &Keep{}
+	}
+	if all {
+		k.All = true
+		return k
+	}
+	for _, p := range strings.Split(value, ",") {
+		p = strings.Trim(path.Clean("/"+filepath.ToSlash(strings.TrimSpace(p))), "/")
+		if p != "" {
+			k.Paths = append(k.Paths, p)
+		}
+	}
+	return k
+}
+
+// has: whether `key` is kept
+func (k *Keep) has(key string) bool {
+	if k == nil {
+		return false
+	}
+	if k.All {
+		return true
+	}
+	for _, p := range k.Paths {
+		if key == p || strings.HasPrefix(key, p+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// around: the plan, with nothing done to the kept keys -- nor to what holds them ( a directory not removed ) or what
+// they hold
+func (p *plan) around(kept []string) {
+	near := func(k string, holders bool) bool {
+		for _, f := range kept {
+			if k == f || strings.HasPrefix(k, f+"/") || (holders && strings.HasPrefix(f, k+"/")) {
+				return true
+			}
+		}
+		return false
+	}
+	drop := func(keys []string, holders bool) []string {
+		out := keys[:0]
+		for _, k := range keys {
+			if !near(k, holders) {
+				out = append(out, k)
+			}
+		}
+		return out
+	}
+	p.delete = drop(p.delete, true)
+	p.send, p.links, p.dirs, p.touch = drop(p.send, false), drop(p.links, false), drop(p.dirs, false), drop(p.touch, false)
 }
 
 // PushSeen: what a push would do, the copy there looked at whole, and nothing done
@@ -144,14 +224,14 @@ type ForeignFile struct {
 }
 
 func SeePush(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache, where string) (*PushSeen, error) {
-	r, err := push(l, localRoot, remoteRoot, sel, srcCache, where, false, true, func(string) {})
+	r, err := push(l, localRoot, remoteRoot, sel, srcCache, where, false, nil, true, func(string) {})
 	if err != nil {
 		return nil, err
 	}
 	return r.seen, nil
 }
 
-func push(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache, where string, force, dry bool, say func(string)) (r *Report, err error) {
+func push(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache, where string, force bool, keep *Keep, dry bool, say func(string)) (r *Report, err error) {
 	r = &Report{}
 	req := map[string]any{"op": "sync", "root": remoteRoot, "sel": sel.wire(), "check": dry, "dry": dry}
 	if srcCache != "" && !dry { // a project's: where it comes from, and the checkouts in it that a page's services run from
@@ -225,7 +305,7 @@ func push(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache,
 		// what the push removes, replaces or makes: nothing of it is somebody else's
 		at := append(append(append([]string{}, p.delete...), p.send...), p.links...)
 		at = append(at, p.dirs...)
-		if !force && len(at) > 0 {
+		if (!force || keep != nil) && len(at) > 0 {
 			ours := map[string]any{}
 			for _, k := range p.send {
 				ours[k] = src.entries[k].digest
@@ -242,8 +322,30 @@ func push(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache,
 					}
 				}
 			}
-			if len(foreign.Files) > 0 && !dry {
+			var kept []finding // named by --keep-remote: left there as they are, and the push goes on around them
+			if keep != nil && !dry {
+				still := foreign.Files[:0]
+				for _, f := range foreign.Files {
+					if keep.has(f.key) {
+						kept = append(kept, f)
+					} else {
+						still = append(still, f)
+					}
+				}
+				foreign.Files = still
+			}
+			if len(foreign.Files) > 0 && !dry && !force {
+				foreign.kept = len(kept)
 				panic(foreign)
+			}
+			if len(kept) > 0 {
+				keys := []string{}
+				for _, f := range kept {
+					keys = append(keys, f.key)
+					r.KeptThere = append(r.KeptThere, f.key)
+				}
+				p.around(keys)
+				sayKeptThere(kept, where, say)
 			}
 			if dry {
 				r.seen = &PushSeen{}

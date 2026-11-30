@@ -110,6 +110,7 @@ target, `run` runs `errand.default_run`, the targets the project declares in `er
 | `--out PATTERN` | the same under another tree, or a pattern: `"results/{env}/{when}"`, with `{path}` `{name}` `{when}` `{place}` `{env}` `{params}`; `{params:a,b}` keeps only those parameters, in that order ( a hash of all of them on the end when some are left out ) |
 | `--no-setup` | skip the freshness check for this run |
 | `--force` | on another machine: what is in the way of the push and is not errand's is moved aside, where the push stops otherwise ( [Smart sync](/guide/sync#the-copy-follows-the-project-carefully) ) |
+| `--keep-remote[=PATH,…]` | on another machine: what is in the way of the push and is not errand's is left there as it is, not pushed nor removed, and the push goes on around it; each is named. With paths ( from the copy's root; a directory names what is under it ), only those: anything else in the way still stops the push. Over `--force` for what it names ( [Smart sync](/guide/sync#the-copy-follows-the-project-carefully) ) |
 | `--no-queue` | this run does not wait, and does not hold |
 | `--pull DIR` | on another machine: bring DIR ( relative to the project root ) back afterwards. Repeatable |
 | `-x`, `--exclusive` | the machine to itself — what a measurement wants |

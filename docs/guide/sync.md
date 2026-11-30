@@ -64,7 +64,7 @@ The copy over there is kept identical to the project here, within what errand wr
 
   The first is something errand never put there; the second is an error to look at: a run changed a file of the project, and it
   was not brought back ( a file that was, by `--pull` or a `back` zone, is no obstacle ). They are yours to keep or to `rm` there; a path a run writes is declared a [zone](#zones); or
-  `errand run --force` moves them aside, into `.errand-copy-kept/<when>/` of the copy ( kept 30 days ), and goes on.
+  `errand run --force` moves them aside, into `.errand-copy-kept/<when>/` of the copy ( kept 30 days ), and goes on. `errand run --keep-remote` leaves them there as they are, and goes on without pushing them; `--keep-remote=a,b` only those, when it is clear which are somebody else's ( they stay in the way: the next push stops again unless they are removed or kept again ).
   What a directory held before errand came is never errand's: a file there that is the same as here is left as it is, and no
   obstacle until it would be replaced or removed. What another
   project's push wrote, in a copy that holds this one or that it holds, is errand's too.

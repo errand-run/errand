@@ -34,7 +34,7 @@ func placeOf(t *reach.Term, doc *project.Document, name string, env project.Env,
 			}
 			return l, env.Stack[1:], map[string]any{"root": root, "tags": env.Tags}, err
 		}
-		l, _, root, err := pushTo(t, doc, name, env.Stack, true, false, force)
+		l, _, root, err := pushTo(t, doc, name, env.Stack, true, false, force, nil)
 		return l, env.Stack[1:], map[string]any{"root": root, "tags": env.Tags}, err
 	}
 	l, err := reach.LinkTo(t, nil)

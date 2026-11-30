@@ -135,7 +135,7 @@ func (a *Place) copyView(req map[string]any, f *reach.FarChan) {
 	}
 	if err == nil {
 		all, _ := filesync.NewSelection(nil, false, nil)
-		_, err = filesync.Push(l, kit.Text(req["dir"]), root, all, "", h.Host, true, func(string) {}) // ( errand's own directory )
+		_, err = filesync.Push(l, kit.Text(req["dir"]), root, all, "", h.Host, true, nil, func(string) {}) // ( errand's own directory )
 	}
 	if err != nil {
 		f.Fail("%v", err)

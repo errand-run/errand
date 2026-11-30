@@ -217,3 +217,76 @@ func TestAPushThatIsCut(t *testing.T) {
 		t.Errorf("what errand wrote was not errand's")
 	}
 }
+
+// --keep-remote: what is in the way and not errand's is left there as it is, not pushed, and the push goes on;
+// --keep-remote=a,b only those, anything else still stops it
+func TestKeepRemoteLeavesWhatIsNotErrands(t *testing.T) {
+	p := newPlace(t)
+	p.write("errand-envs.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", root = \"copy/proj\" ) ] )\n")
+	p.write("job.sh", "#!/bin/sh\necho ran\n")
+	p.write("bench/simd_r", "ours\n")
+	p.write("bench/solve3_r", "ours too\n")
+	there := filepath.Join(p.far, "home", "copy", "proj")
+	at := func(rel string) string { return filepath.Join(there, rel) }
+	put := func(rel, text string) {
+		t.Helper()
+		_ = os.MkdirAll(filepath.Dir(at(rel)), 0o755)
+		if err := os.WriteFile(at(rel), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(more ...string) outcome {
+		t.Helper()
+		return p.errand("", append(append([]string{"run", "--env", "box"}, more...), "./job.sh")...)
+	}
+	if o := run(); o.code != 0 {
+		t.Fatalf("exit %d, %q", o.code, o.err)
+	}
+	// another session's binaries, written over what errand wrote
+	put("bench/simd_r", "a benchmark's\n")
+	put("bench/solve3_r", "a benchmark's too\n")
+	p.write("bench/simd_r", "ours, changed\n")
+	p.write("bench/solve3_r", "ours too, changed\n")
+	p.write("new.txt", "new\n")
+	o := run()
+	if o.code == 0 || !strings.Contains(o.err, "--keep-remote") {
+		t.Fatalf("without it: exit %d, %q", o.code, o.err)
+	}
+	// only one named: the other still stops it, and nothing is touched
+	o = run("--keep-remote=bench/simd_r")
+	if o.code == 0 || !strings.Contains(o.err, "bench/solve3_r") || strings.Contains(o.err, "bench/simd_r:") || !strings.Contains(o.err, "would have been kept") {
+		t.Fatalf("one of two named: exit %d, %q", o.code, o.err)
+	}
+	if read(t, at("bench/simd_r")) != "a benchmark's\n" || read(t, at("bench/solve3_r")) != "a benchmark's too\n" {
+		t.Fatalf("a push that stopped touched something")
+	}
+	if _, err := os.Stat(at("new.txt")); err == nil {
+		t.Fatalf("a push that stopped sent something")
+	}
+	// both named, by their directory: kept, said, and the rest goes
+	o = run("--keep-remote=bench/")
+	if o.code != 0 || !strings.Contains(o.out, "ran") || !strings.Contains(o.err, "bench/simd_r: changed there") || !strings.Contains(o.err, "kept there as it is") {
+		t.Fatalf("both named: exit %d, %q %q", o.code, o.out, o.err)
+	}
+	if read(t, at("bench/simd_r")) != "a benchmark's\n" || read(t, at("bench/solve3_r")) != "a benchmark's too\n" || read(t, at("new.txt")) != "new\n" {
+		t.Fatalf("kept, or the rest sent: %q %q", read(t, at("bench/simd_r")), read(t, at("bench/solve3_r")))
+	}
+	if kept, _ := filepath.Glob(filepath.Join(there, ".errand-copy-kept", "*")); len(kept) != 0 {
+		t.Errorf("moved aside: %v", kept)
+	}
+	// kept is not errand's: the next push stops again
+	if o = run(); o.code == 0 || !strings.Contains(o.err, "bench/simd_r") {
+		t.Fatalf("afterwards: exit %d, %q", o.code, o.err)
+	}
+	// alone, it keeps whatever is in the way, a file errand never wrote too; with --force, what it names is kept all the same
+	put("stray.txt", "somebody's\n")
+	if o = run("--keep-remote", "--force"); o.code != 0 || strings.Contains(o.err, "moved aside") || !strings.Contains(o.err, "kept there") {
+		t.Fatalf("alone, with --force: exit %d, %q", o.code, o.err)
+	}
+	if read(t, at("bench/simd_r")) != "a benchmark's\n" || read(t, at("stray.txt")) != "somebody's\n" {
+		t.Fatalf("not kept")
+	}
+	if o = run("--keep-remote=,"); o.code != 2 {
+		t.Errorf("an empty list: exit %d, %q", o.code, o.err)
+	}
+}

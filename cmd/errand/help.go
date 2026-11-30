@@ -27,6 +27,7 @@ var verbs = []struct{ name, what, usage, options string }{
   --no-queue                   this run does not wait, and does not hold
   --pull DIR                   on another machine: bring DIR back afterwards. Repeatable
   --force                      on another machine: what is in the way there and is not errand's is moved aside, not waited for
+  --keep-remote[=PATH,…]       on another machine: what is in the way there and is not errand's is left as it is, not pushed
   -x, --exclusive              the machine to itself
   --cpus N  --ram 8G  --gpus N  --gpu-ram 40G|75%   what it needs
   --ranks N                    N MPI processes, each running the target
@@ -45,6 +46,7 @@ var verbs = []struct{ name, what, usage, options string }{
 	{"shell", "an interactive shell in an environment", "errand shell [--env NAME]", `
   --pull DIR                   on another machine: bring DIR back afterwards. Repeatable
   --force                      on another machine: what is in the way there and is not errand's is moved aside
+  --keep-remote[=PATH,…]       on another machine: what is in the way there and is not errand's is left as it is, not pushed
   --no-setup                   the environment used as it is`},
 	{"envs", "the declared environments, and the state they are in", "errand envs [--json]", `
   --json                       everything the project declares, as one document`},

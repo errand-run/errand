@@ -183,7 +183,7 @@ func (r aRun) carry(p aRun) error {
 		}
 		sel, _ := filesync.NewSelection(nil, false, nil)
 		// ( the build directory is errand's: whatever is in it )
-		if _, err := filesync.Push(r.placed.l, here, path.Join(filepath.ToSlash(r.placed.root), dir), sel, "", r.placed.h.Host, true, r.t.Say); err != nil {
+		if _, err := filesync.Push(r.placed.l, here, path.Join(filepath.ToSlash(r.placed.root), dir), sel, "", r.placed.h.Host, true, nil, r.t.Say); err != nil {
 			return err
 		}
 	}
