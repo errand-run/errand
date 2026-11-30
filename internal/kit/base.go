@@ -226,11 +226,7 @@ func WriteRecord(path string, v any) error {
 	if err := enc.Encode(v); err != nil {
 		return err
 	}
-	part := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".part")
-	if err := os.WriteFile(part, b.Bytes(), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(part, path)
+	return system.WriteWhole(path, b.Bytes(), 0o644)
 }
 
 func HashOfFile(path string) (string, error) {

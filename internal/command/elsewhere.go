@@ -278,6 +278,9 @@ func (r aRun) runThere(spec runinfo.LaunchSpec) int {
 	if r.leaf != nil {
 		*r.leaf = note.Leaf
 	}
+	if r.id != nil {
+		*r.id = note.ID
+	}
 	v := viewOf(o)
 	v.lock = lockTaker(t, r.doc)
 	return follow(t, note, v, banner, r.cwd, true)

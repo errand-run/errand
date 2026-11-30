@@ -39,6 +39,13 @@ func (n RunNote) Write() {
 
 func (n RunNote) Forget() { _ = os.Remove(n.path()) }
 
+// Held: its note is still here -- it was followed and not ended here ( the way to it broke, its files did not come
+// back ): `errand attach` takes it again
+func Held(id string) bool {
+	_, err := os.Stat(RunNote{ID: id}.path())
+	return id != "" && err == nil
+}
+
 // Notes: the runs this machine knows, the oldest first. One nothing is left of is forgotten as it is noticed.
 func Notes(t *reach.Term) []RunNote {
 	var out []RunNote

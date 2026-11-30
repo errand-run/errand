@@ -371,10 +371,7 @@ func LoadIn(root string, declared bool, environ []string) (*Document, error) {
 	d.environ = environ
 	if len(d.NotData) == 0 && !named { // ( something that is not data is asked again each time: its answer may change )
 		if err := os.MkdirAll(filepath.Dir(kept(&d)), 0o755); err == nil {
-			part := kept(&d) + ".part"
-			if os.WriteFile(part, out.Bytes(), 0o644) == nil {
-				_ = os.Rename(part, kept(&d))
-			}
+			_ = system.WriteWhole(kept(&d), out.Bytes(), 0o644)
 		}
 	}
 	return &d, nil

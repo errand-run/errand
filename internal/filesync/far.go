@@ -103,11 +103,7 @@ func writeJSONWhole(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".part")
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return system.WriteWhole(path, b, 0o644)
 }
 
 // NoteCopy: a copy of a project held here -- written down, with its id ( storage.note_copy ). Never fatal.

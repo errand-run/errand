@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/errand-run/errand/internal/kit"
+	"github.com/errand-run/errand/internal/system"
 )
 
 const (
@@ -530,11 +531,7 @@ func saveManifest(path string, m *manifest) error {
 	if err != nil {
 		return err
 	}
-	part := path + ".part"
-	if err := os.WriteFile(part, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(part, path)
+	return system.WriteWhole(path, b, 0o644)
 }
 
 // compareManifests: what `found` ( a walk of the disk ) says changed since `trusted` was written. What a cache zone

@@ -312,6 +312,7 @@ type aRun struct {
 	missing        string
 	aside          string  // a run errand makes for itself: a listing
 	leaf           *string // where the run's directory is said, for whoever started it to look in
+	id             *string // and the run's id: what `errand attach` takes, when its files did not come back
 }
 
 func runMain(t *reach.Term, args []string) int {
@@ -477,9 +478,9 @@ func runMain(t *reach.Term, args []string) int {
 		// ( what a file holds is named by the file: where it runs is said with it only when there are several places )
 		runs[i].when, runs[i].only = when, len(runs) == 1 || (runs[i].as != "" && len(choices) == 1)
 	}
-	leaves := make([]string, len(runs))
+	leaves, ids := make([]string, len(runs)), make([]string, len(runs))
 	for i := range runs {
-		runs[i].leaf = &leaves[i]
+		runs[i].leaf, runs[i].id = &leaves[i], &ids[i]
 	}
 	if o.jobs > 1 && len(runs) > 1 {
 		code := severalAtOnce(t, runs, o.jobs)
@@ -530,7 +531,7 @@ func epilogue(t *reach.Term, o runOptions, runs []aRun) {
 	if o.quiet || o.batch {
 		return
 	}
-	var failed, skipped []string
+	var failed, skipped, away []string
 	for _, r := range runs {
 		if r.leaf == nil || *r.leaf == "" {
 			continue
@@ -545,6 +546,8 @@ func epilogue(t *reach.Term, o runOptions, runs []aRun) {
 			why = kit.FirstLine(*res.Error)
 		}
 		switch {
+		case !ok && r.id != nil && runinfo.Held(*r.id): // not back: the way to it broke, it may well go on over there
+			away = append(away, fmt.Sprintf("  NOT BACK %s  `errand attach %s` follows it again and brings it back", what, (*r.id)[:min(8, len(*r.id))]))
 		case !ok || res.Status == "FAIL":
 			failed = append(failed, "  FAILED "+what+"  "+why)
 		case res.Status == "SKIP":
@@ -555,9 +558,13 @@ func epilogue(t *reach.Term, o runOptions, runs []aRun) {
 	if len(skipped) > 0 {
 		t.Sayf("  %d skipped:\n%s", len(skipped), strings.Join(skipped, "\n"))
 	}
+	if len(away) > 0 {
+		t.Say(strings.Join(away, "\n"))
+	}
 	switch {
 	case len(failed) > 0:
 		t.Say(strings.Join(failed, "\n"))
+	case len(away) > 0:
 	case len(skipped) > 0:
 		t.Sayf("  all good  ( %d skipped )", len(skipped))
 	default:
@@ -690,6 +697,9 @@ func (r aRun) run() int {
 	}
 	if r.leaf != nil {
 		*r.leaf = got.Note.Leaf
+	}
+	if r.id != nil {
+		*r.id = got.Note.ID
 	}
 	v := viewOf(o)
 	v.lock = lockTaker(t, r.doc)

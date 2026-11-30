@@ -293,11 +293,7 @@ func writeJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	part := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".part")
-	if err := os.WriteFile(part, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(part, path)
+	return system.WriteWhole(path, b, 0o600)
 }
 
 // read: a file of the queue
