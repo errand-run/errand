@@ -342,7 +342,15 @@ function selIndex() {
 let marked = new Set(), anchor = null, greyed = new Set();   // rows chosen together ( ⇧ ), rows greyed before the page knows
 
 async function ask(path, opts) {
-  const r = await fetch(path, opts);
+  // what is read has 45 s to come: an answer that never comes would hold what waits for it ( the lists, the detail ) for
+  // good. What is done ( a POST ) takes the time it takes.
+  let r;
+  if (!opts || !opts.method || opts.method == "GET") {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
+    try { r = await fetch(path, {...opts, signal: ctl.signal}); }
+    catch (e) { throw e.name == "AbortError" ? new Error("no answer in 45 s: " + path.split("?")[0]) : e; }
+    finally { clearTimeout(t); }
+  } else r = await fetch(path, opts);
   if (r.status == 401) { location.reload(); throw new Error("signed out"); }
   const got = await r.json().catch(() => ({error: r.status + " " + r.statusText}));
   if (!r.ok || got.error) throw new Error(got.error || r.statusText);
@@ -1592,20 +1600,36 @@ foot(); refresh();
 // What changes is pushed ( `/events`, ADR 0024 ): the lists read again when they changed, the detail when it is the one
 // shown, and nothing otherwise. A stream that was cut is reopened by the browser: all is read again then, as what a page
 // nobody saw did not read is when it is seen.
-let missed = false;
+// The stream says something at least every 20 s ( `alive` ): one silent for longer, or one the browser gave up on ( an
+// answer that was not a stream ), is opened again, and all is read again. A stream opened on another errand than the
+// one that served the page ( a new one took it over ) loads the page again, whole: its code may have changed.
+let missed = false, es = null, heardAt = 0, served = null;
 function listen() {
-  const es = new EventSource("/events");
-  es.onopen = refresh;
+  if (es) es.close();
+  es = new EventSource("/events"); heardAt = Date.now();
+  const heard = () => { heardAt = Date.now(); };
+  es.onopen = () => { heard(); refresh(); };
+  es.addEventListener("hello", e => {
+    heard();
+    let h; try { h = JSON.parse(e.data); } catch (_) { return; }
+    if (served && h.build && h.build != served) { location.reload(); return; }
+    served = served || h.build;
+  });
+  es.addEventListener("alive", heard);
+  es.onerror = () => { if (es.readyState == EventSource.CLOSED) setTimeout(() => { if (es.readyState == EventSource.CLOSED) listen(); }, 3000); };
   es.onmessage = e => {
+    heard();
     let m; try { m = JSON.parse(e.data); } catch (_) { return; }
     if (m.said) say(m.said);
     if (document.hidden) { missed = true; return; }
+    if (m.whole) { refresh(); foot(); return; }                                 // ( what it was told is not all of it )
     if (m.lists) { JOB && det && !det.kind ? detail() : state(); foot(); }      // ( a run not known yet )
     const work = det && (det.kind == "proc" || det.kind == "run");
     if (sel && (m.details.includes(sel) || (m.details.includes("*") && !work))) detail();
   };
 }
 listen();
+setInterval(() => { if (Date.now() - heardAt > 60000) { say("the page's stream went silent: opened again"); listen(); } }, 10000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && missed) { missed = false; refresh(); foot(); } });
 // the ages in the lists ( "3 min ago" ), once a minute; the gauges are measured while the machines are looked at, which is said here
 setInterval(() => { if (!document.hidden && !JOB && Date.now() - statedAt > (tab == "machines" ? 18000 : 58000)) state(); }, 20000);

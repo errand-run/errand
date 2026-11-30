@@ -117,7 +117,17 @@ echo said-at-last
 
 	// nothing happens: nothing is said
 	time.Sleep(time.Second)
-	asked := func() int { return strings.Count(events(t, b, 2*time.Second), "data:") }
+	// ( a notice is a message without a name: `hello` and `alive` only say the stream is there )
+	notices := func(s string) int {
+		n := 0
+		for _, block := range strings.Split(s, "\n\n") {
+			if strings.HasPrefix(strings.TrimLeft(block, "\n"), "data:") {
+				n++
+			}
+		}
+		return n
+	}
+	asked := func() int { return notices(events(t, b, 2*time.Second)) }
 	if n := asked(); n != 0 {
 		t.Errorf("while nothing happens, %d notices", n)
 	}
@@ -126,7 +136,7 @@ echo said-at-last
 	go func() { got <- events(t, b, 4*time.Second) }()
 	time.Sleep(500 * time.Millisecond)
 	open("gate2")
-	if said := <-got; !strings.Contains(said, "data:") {
+	if said := <-got; notices(said) == 0 {
 		t.Errorf("its end is not said: %q", said)
 	}
 	_ = over.Wait()

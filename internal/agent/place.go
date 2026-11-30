@@ -182,8 +182,11 @@ func (a *Place) watch(f *reach.FarChan) {
 			b, _ := json.Marshal(map[string]any{"table": doc.Rows, "overview": doc})
 			f.Out(kit.NOTE, b)
 			sent = time.Now()
+		} else if time.Since(sent) >= reach.WatchAlive { // nothing new, said all the same: a silence is then a way that broke
+			f.Out(kit.NOTE, []byte(`{"alive":true}`))
+			sent = time.Now()
 		}
-		sweep := 60 * time.Second
+		sweep := reach.WatchAlive
 		if handed {
 			sweep = 2 * time.Second
 		}

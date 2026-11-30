@@ -244,6 +244,12 @@ type webServer struct {
 
 func listenUser(port int) (net.Listener, error) {
 	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	// the errand this one takes the page over from may not have let its port go yet: the open pages are at that
+	// address, and come back to it -- another port would leave them talking to nobody
+	for until := time.Now().Add(5 * time.Second); err != nil && port != 0 && time.Now().Before(until); {
+		time.Sleep(100 * time.Millisecond)
+		l, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	}
 	if err != nil {
 		l, err = net.Listen("tcp", "127.0.0.1:0")
 	}
@@ -333,11 +339,7 @@ func (w *webServer) model() (*Ui, error) {
 	if w.u != nil {
 		return w.u, nil
 	}
-	u, err := NewUI()
-	if err != nil {
-		return nil, err
-	}
-	u.Changed = func(lists bool, details []string) {
+	changed := func(lists bool, details []string) {
 		w.mu.Lock()
 		w.n++
 		w.notices = append(w.notices, notice{w.n, lists, details})
@@ -347,7 +349,10 @@ func (w *webServer) model() (*Ui, error) {
 		w.cond.Broadcast()
 		w.mu.Unlock()
 	}
-	u.Said = w.tell
+	u, err := NewUI(func(u *Ui) { u.Changed, u.Said = changed, w.tell })
+	if err != nil {
+		return nil, err
+	}
 	w.u = u
 	return u, nil
 }
@@ -785,7 +790,9 @@ func (w *webServer) events(rw http.ResponseWriter, r *http.Request) {
 	}
 	rw.Header().Set("Content-Type", "text/event-stream")
 	rw.Header().Set("Cache-Control", "no-store")
-	_, _ = rw.Write([]byte(": errand\n\n"))
+	// which server speaks: a page served by another errand ( a new one, that took the page over ) loads again, whole
+	hello, _ := json.Marshal(map[string]any{"build": w.said.Build, "pid": w.said.Pid})
+	_, _ = fmt.Fprintf(rw, "event: hello\ndata: %s\n\n", hello)
 	fl.Flush()
 	w.mu.Lock()
 	after := w.n
@@ -801,6 +808,7 @@ func (w *webServer) events(rw http.ResponseWriter, r *http.Request) {
 		}
 		lists := false
 		details := map[string]bool{}
+		whole := len(w.notices) > 0 && w.notices[0].n > after+1 // what it was not told is no longer known: all of it
 		for _, n := range w.notices {
 			if n.n > after {
 				lists = lists || n.lists
@@ -818,8 +826,9 @@ func (w *webServer) events(rw http.ResponseWriter, r *http.Request) {
 		if r.Context().Err() != nil {
 			return
 		}
-		if !lists && len(details) == 0 && told == "" { // nothing: the stream is kept, and one that is cut is seen to be
-			if _, err := rw.Write([]byte(": still here\n\n")); err != nil {
+		if !lists && len(details) == 0 && told == "" && !whole { // nothing: said all the same, so that the page sees
+			// a stream that stays silent as one that broke ( a comment would not reach it )
+			if _, err := rw.Write([]byte("event: alive\ndata: {}\n\n")); err != nil {
 				return
 			}
 			fl.Flush()
@@ -829,7 +838,7 @@ func (w *webServer) events(rw http.ResponseWriter, r *http.Request) {
 		for d := range details {
 			names = append(names, d)
 		}
-		b, _ := json.Marshal(map[string]any{"lists": lists, "details": names, "said": told})
+		b, _ := json.Marshal(map[string]any{"lists": lists || whole, "details": names, "said": told, "whole": whole})
 		if _, err := fmt.Fprintf(rw, "data: %s\n\n", b); err != nil {
 			return
 		}

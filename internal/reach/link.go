@@ -50,9 +50,26 @@ type Call struct {
 	L     *Link
 	ch    uint32
 	inbox chan LinkMsg
+	cut   chan struct{} // closed when what was said on it can no longer be trusted whole: `why` says how
+	once  sync.Once
+	why   error
 }
 
 var errLinkLost = errors.New("the connection was lost")
+
+// A watch ( an agent's `watch` ) says something at least every WatchAlive, were it only that it is there: one that
+// says nothing for WatchSilent is a way that broke without a word, and is opened again -- what it then says is all of it.
+const (
+	WatchAlive  = 30 * time.Second
+	WatchSilent = 100 * time.Second
+)
+
+var unread = 5 * time.Minute // a channel nobody reads for this long is let go of, and said broken
+
+// lose: the channel said broken -- its reader is told rather than left to wait, or to go on with what is missing
+func (c *Call) lose(err error) {
+	c.once.Do(func() { c.why = err; close(c.cut) })
+}
 
 func NewLink(r io.Reader, w io.WriteCloser, where string) *Link {
 	l := &Link{w: w, chans: map[uint32]*Call{}, Dead: make(chan struct{}), Where: where}
@@ -71,7 +88,13 @@ func NewLink(r io.Reader, w io.WriteCloser, where string) *Link {
 			}
 			select {
 			case c.inbox <- LinkMsg{kind, payload}:
-			case <-time.After(5 * time.Minute): // nobody reads this channel any more: the others are not held for it
+			case <-c.cut:
+			case <-time.After(unread): // nobody reads this channel any more: the others are not held for it,
+				// and what it was told is not quietly short of a message: whoever comes back to it hears so
+				l.mu.Lock()
+				delete(l.chans, ch)
+				l.mu.Unlock()
+				c.lose(fmt.Errorf("a message was lost on the way: nobody read this channel for %v", unread))
 			}
 		}
 	}()
@@ -91,10 +114,12 @@ func (l *Link) Open(req any) *Call {
 	}
 	l.mu.Lock()
 	l.next++
-	c := &Call{L: l, ch: l.next, inbox: make(chan LinkMsg, 64)}
+	c := &Call{L: l, ch: l.next, inbox: make(chan LinkMsg, 64), cut: make(chan struct{})}
 	l.chans[c.ch] = c
 	l.mu.Unlock()
-	_ = l.write(kit.FrameJSON(c.ch, kit.OPEN, req))
+	if err := l.write(kit.FrameJSON(c.ch, kit.OPEN, req)); err != nil { // not sent: said at once, not waited for
+		c.lose(fmt.Errorf("the request could not be sent: %v", err))
+	}
 	return c
 }
 
@@ -115,6 +140,11 @@ func (l *Link) Close() {
 }
 
 func (c *Call) Send(kind byte, payload []byte) error {
+	select {
+	case <-c.cut:
+		return c.why
+	default:
+	}
 	return c.L.write(kit.Frame(c.ch, kind, payload))
 }
 
@@ -122,6 +152,8 @@ func (c *Call) SendJSON(kind byte, v any) error { return c.L.write(kit.FrameJSON
 
 func (c *Call) Recv() (byte, []byte, error) {
 	select {
+	case <-c.cut:
+		return 0, nil, c.why
 	case m := <-c.inbox:
 		return m.Kind, m.Payload, nil
 	default:
@@ -129,6 +161,8 @@ func (c *Call) Recv() (byte, []byte, error) {
 	select {
 	case m := <-c.inbox:
 		return m.Kind, m.Payload, nil
+	case <-c.cut:
+		return 0, nil, c.why // ( what came before is not given: it is not all of it )
 	case <-c.L.Dead:
 		select { // ( what arrived before it went is still read )
 		case m := <-c.inbox:
@@ -167,7 +201,10 @@ func (c *Call) Close() {
 	c.L.mu.Lock()
 	delete(c.L.chans, c.ch)
 	c.L.mu.Unlock()
+	c.lose(errClosed) // ( whoever still waits on it is let go )
 }
+
+var errClosed = errors.New("the channel was closed")
 
 // Abandon: the channel left without a word -- what was asked on it goes on, and is no longer listened to
 func (c *Call) Abandon() {

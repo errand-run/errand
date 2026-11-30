@@ -88,7 +88,9 @@ type Ui struct {
 	closed   bool
 }
 
-func NewUI() (*Ui, error) {
+// NewUI: the model, watching. What it is given ( `Changed`, `Said` ) is set before anything is watched: what the
+// machines first say is not said to nobody.
+func NewUI(with ...func(*Ui)) (*Ui, error) {
 	conn, err := reach.ReachAgent()
 	if err != nil {
 		return nil, err
@@ -97,6 +99,9 @@ func NewUI() (*Ui, error) {
 		return nil, err
 	}
 	u := &Ui{l: reach.NewLink(conn, conn, "this machine's agent"), going: map[string]bool{}, bringing: map[string]*bringing{}, Changed: func(bool, []string) {}, Said: func(string) {}}
+	for _, f := range with {
+		f(u)
+	}
 	u.refresh()
 	go u.measuring()
 	return u, nil
@@ -187,6 +192,8 @@ func (u *Ui) Close() {
 	u.l.Close()
 }
 
+var watchSilent = reach.WatchSilent
+
 func (u *Ui) watch(m *UiMachine, stop chan struct{}) {
 	for {
 		l, err := u.link()
@@ -197,7 +204,7 @@ func (u *Ui) watch(m *UiMachine, stop chan struct{}) {
 			}
 			c := l.Open(req)
 			if _, err = c.Reply(); err == nil {
-				got := make(chan reach.LinkMsg)
+				got, quit := make(chan reach.LinkMsg), make(chan struct{})
 				go func() {
 					defer close(got)
 					for {
@@ -209,14 +216,20 @@ func (u *Ui) watch(m *UiMachine, stop chan struct{}) {
 						case got <- reach.LinkMsg{Kind: kind, Payload: payload}:
 						case <-stop:
 							return
+						case <-quit:
+							return
 						}
 					}
 				}()
+				silent := false
 				for on := true; on; {
 					select {
 					case <-stop:
 						c.Close()
 						return
+					case <-time.After(watchSilent): // nothing, not even that it is there: opened again, said again whole
+						silent, on = true, false
+						close(quit)
 					case msg, more := <-got:
 						if !more {
 							on = false
@@ -231,6 +244,10 @@ func (u *Ui) watch(m *UiMachine, stop chan struct{}) {
 					}
 				}
 				err = errors.New("the connection was lost")
+				if silent {
+					c.Close()
+					continue // ( said broken only if it cannot be opened again )
+				}
 			}
 			c.Close()
 		}
