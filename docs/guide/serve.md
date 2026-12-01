@@ -30,7 +30,7 @@ to that server or to nothing**. Nothing is started by the request. A connection 
 
 ```text
 $ errand serve --keep 2h -- ollama serve
-ollama  http://127.0.0.1:24997  ( rests, kept 2 h )
+ollama  http://127.0.0.1:24997  ( rests, kept 1 h 59 )
 ```
 
 - `--keep` says for how long after the last request or connection; a day, if it is not said; two hours at most on a machine shared with others.
@@ -181,7 +181,7 @@ as `{port:NAME}`, and the environment as `$PORT_NAME`:
 ```bash
 errand serve --name triton --gpus 1 --port http=8000 --port grpc=8001:18001 --port metrics= -- \
        tritonserver --model-repository /models --http-port {port:http} --grpc-port {port:grpc} --metrics-port {port:metrics}
-# triton  http http://127.0.0.1:8000  grpc http://127.0.0.1:8001  metrics http://127.0.0.1:23817  ( rests, kept 24 h )
+# triton  http http://127.0.0.1:8000  grpc http://127.0.0.1:8001  metrics http://127.0.0.1:23817  ( rests, kept 23 h 59 )
 errand serve triton --url grpc      # http://127.0.0.1:8001  ( by its name, once it was asked for )
 ```
 
@@ -197,7 +197,8 @@ every port answering.
 
 On 127.0.0.1, a port is open to every account of the machine. errand closes, at once, a connection
 that comes from another account: on Linux it reads, in `/proc/net/tcp`, which uid opened it. A tunnel
-of yours ( `ssh -L`, `errand serve connect` ) is yours, and passes. `keeper.log` notes each one closed.
+of yours ( `ssh -L`, `errand serve connect` ) is yours, and passes. The port's detail on errand's page
+counts those closed ( `refused` ).
 
 With `--others`, every account of the machine may connect. Elsewhere ( macOS, Windows ) errand cannot tell, and relays every
 connection; the server's own access control is then the protection.
@@ -239,7 +240,7 @@ Clients talk to the **announced** port, never to
 
 ```bash
 $ errand serve --name ollama [...] -- ollama serve
-ollama  http://127.0.0.1:24997  ( rests, kept 24 h )
+ollama  http://127.0.0.1:24997  ( rests, kept 23 h 59 )
 
 $ curl -s http://127.0.0.1:24997/api/generate \
        -d '{ "model": "qwen3:14b", "prompt": "Why is the sky blue?", "stream": false }'
@@ -315,7 +316,7 @@ whole process group. Then its claim is released.
 ## Those who may not say a command: authorizations
 
 A page, and an ssh key meant for one server, must not send a command. Both give a **hash**, which the machine that serves
-knows or refuses ( ADR 0040 ). What is authorized is written on that machine, in full, in `~/.config/errand/authorized-services.json`
+knows or refuses ( ADR 0040 ). What is authorized is written on that machine, in full, in `~/.config/errand/main/authorized-services.json`
 ( its user's alone ):
 
 ```bash
@@ -422,10 +423,14 @@ of the terminal it was typed in, nor of what started errand's agent.
 $ errand serve
   ollama               busy       127.0.0.1:11435 1 connection  kept 23 h 59
 $ errand status
-running   ( on lmo: this machine )
+nothing runs   ( on lmo )
   lmo: service ollama busy  1 connection
 $ errand queue
-  ollama ( service )  gpus=1, gpu_ram=10G  gpu 0  12 min  pid 4121
+
+The machine (lmo)
+  has  cpus=32  ram=128000M  gpus=2
+  ollama ( service )  gpus=1, gpu_ram=10240  gpu 0  720s  pid 4121
+  /run/user/1000/errand-queue-1000-lmo
 ```
 
 ## errand hold
@@ -458,7 +463,7 @@ A directory already written opens with
 errand open path/to/scene.sviz
 ```
 
-which serves it beside `errand web` ( the host agent started if need be ) and opens it in the browser. Opened as a
+which serves it beside `errand web` ( the page's program started if need be ) and opens it in the browser. Opened as a
 file, its page cannot read the files beside it: it shows that line, with its path.
 
 ### The page describes its service
@@ -553,7 +558,7 @@ errand serve authorize --to pages --on lmo --spec - < blender.json      # shown,
 - `errand serve fetch --on M URL#sha256=H`, `git:URL@COMMIT`, `--for NAME~HASH git+URL@COMMIT` fetch by hand, and
   `errand serve probe --on M -- PROG --version` reads a version once: what the window does, typed.
 - The list of trusted sources holds PyPI, conda-forge and download.blender.org by default, and what you add:
-  `errand serve source URL` ( `--off` ), in `~/.config/errand/config.json`. The repository of a package already installed
+  `errand serve source URL` ( `--off` ), in `~/.config/errand/main/config.json`. The repository of a package already installed
   here counts too.
 - `errand serve authorized` lists what pages may ask for, and the page's Machines tab shows them; `withdraw` takes one back.
 
@@ -597,8 +602,8 @@ errand serve prune --dry-run          # what the purge would remove
 errand serve pin blender~63ecc287     # kept whatever happens ( unpin to undo )
 ```
 
-One not run nor authorized for 14 days, and not pinned, goes at the host agent's daily purge, with its env; the code
-fetched for it goes with the last that needed it. `errand serve prune --unused DAYS` does it now. The storage tab of
+Nothing goes by itself: `errand serve prune` removes the versions not run nor authorized for 14 days, and not pinned, with
+their envs; the code fetched for one goes with the last that needed it. `--unused DAYS` sets the delay. The storage tab of
 `errand web` lists them under the disk of errand's directory, `d` removes one.
 
 ## Next

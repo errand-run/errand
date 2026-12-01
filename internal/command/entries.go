@@ -277,6 +277,9 @@ func (r aRun) listing(name string, runner project.Runner, files []string, infos 
 				}
 			}
 		}
+		if !found && code == 77 { // nothing here, by the files' own word ( they withdrew while being read ): their runs say it
+			continue
+		}
 		if !found && (code != 0 || len(groups) == 1) {
 			if code == 127 && runner.Missing != "" {
 				t.Sayln("errand:", agent.Fill([]string{runner.Missing}, nil, nil, one)[0])
@@ -463,9 +466,12 @@ func (r aRun) entries(held, rest []string) ([]aRun, int) {
 		}
 	}
 	listed, declared := map[string][]string{}, map[string]map[string]bool{}
-	names := make([]string, 0, len(toList))
-	for name := range toList {
+	names, fromListing := make([]string, 0, len(toList)), map[string]bool{}
+	for name, fs := range toList {
 		names = append(names, name)
+		for _, f := range fs {
+			fromListing[f] = true
+		}
 	}
 	sort.Strings(names)
 	infos := map[string]runinfo.FileInfo{}
@@ -498,7 +504,7 @@ func (r aRun) entries(held, rest []string) ([]aRun, int) {
 			for i, e := range listed[f] {
 				sets[i%n] = append(sets[i%n], e)
 			}
-		case a.whole:
+		case a.whole, fromListing[f] && len(listed[f]) == 0: // ( a file that holds nothing here: its tool says why, in its run )
 			sets = [][]string{nil}
 		default:
 			var chosen []string

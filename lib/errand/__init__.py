@@ -17,6 +17,7 @@ from .entries import (          # noqa: F401  -- the public surface of a file of
     experiment,
     has_tag,
     library_cache,
+    local_path,
     memo,
     out_dir,
     require,
@@ -48,7 +49,7 @@ _LAZY = {
 }
 
 __all__ = [ "Args", "Lin", "Log", "Param", "Skipped", "Static", "bench", "build_dir", "cache_dir", "default_env", "default_run", "download", "entry",
-            "experiment", "has_tag", "have", "library_cache", "memo", "need", "out_dir", "require", "result", "row", "skip", "step", "tag",
+            "experiment", "has_tag", "have", "library_cache", "local_path", "memo", "need", "out_dir", "require", "result", "row", "skip", "step", "tag",
             "test", "track", "value", "view", *_LAZY ]
 
 from typing import TYPE_CHECKING

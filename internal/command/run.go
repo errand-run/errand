@@ -27,6 +27,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/errand-run/errand/internal/data"
 	"github.com/errand-run/errand/internal/download"
 	"github.com/errand-run/errand/internal/draw"
 	"github.com/errand-run/errand/internal/filesync"
@@ -62,6 +63,7 @@ type runOptions struct {
 	exclusive, batch bool
 	needs            queue.Needs
 	pull             []string // --pull DIR: what else a run elsewhere brings back, from the project's root
+	data             []string // --data ADDRESS: what the run reads, copied where it runs before it takes its turn ( ADR 0045 )
 	jobs             int      // -j N: how many runs of the command at a time
 	runner           string   // -r NAME: the runner asked, whatever the files say
 	words            []string // the targets, and what is theirs
@@ -99,7 +101,7 @@ func (o runOptions) belongs(verb string) error {
 		takes string
 	}{{o.batch, "--batch", ""}, {o.own, "-o", ""}, {o.out != "", "--out", ""}, {o.jobs != 0, "-j", ""}, {o.plain, "--plain", ""}, {o.log != "", "-l", ""},
 		{o.mem != "", "-m", ""}, {o.time != "", "--time", ""}, {o.runner != "", "-r", "list"}, {o.entryTags != "", "-e", "list"}, {o.noQueue, "--no-queue", "shell"},
-		{o.ranks != 0, "--ranks", "shell"}, {len(o.pull) > 0, "--pull", "shell"}} {
+		{o.ranks != 0, "--ranks", "shell"}, {len(o.pull) > 0, "--pull", "shell"}, {len(o.data) > 0, "--data", ""}} {
 		if one.said && one.takes != verb {
 			return fmt.Errorf("%s is not an option of `errand %s` ( it belongs to run )", one.name, verb)
 		}
@@ -171,6 +173,10 @@ func parseRun(args []string) (runOptions, error) {
 		case name == "--pull":
 			if v, err = take(); err == nil {
 				o.pull = append(o.pull, strings.Trim(filepath.ToSlash(v), "/"))
+			}
+		case name == "--data":
+			if v, err = take(); err == nil {
+				o.data = append(o.data, v)
 			}
 		case name == "-n" || name == "--label":
 			o.label, err = take()
@@ -320,6 +326,7 @@ type aRun struct {
 	missing        string
 	aside          string  // a run errand makes for itself: a listing
 	leaf           *string // where the run's directory is said, for whoever started it to look in
+	refused        *string // or why it was not started at all ( its environment is Missing, its agent refused it )
 	id             *string // and the run's id: what `errand attach` takes, when its files did not come back
 }
 
@@ -486,9 +493,9 @@ func runMain(t *reach.Term, args []string) int {
 		// ( what a file holds is named by the file: where it runs is said with it only when there are several places )
 		runs[i].when, runs[i].only = when, len(runs) == 1 || (runs[i].as != "" && len(choices) == 1)
 	}
-	leaves, ids := make([]string, len(runs)), make([]string, len(runs))
+	leaves, ids, refused := make([]string, len(runs)), make([]string, len(runs)), make([]string, len(runs))
 	for i := range runs {
-		runs[i].leaf, runs[i].id = &leaves[i], &ids[i]
+		runs[i].leaf, runs[i].id, runs[i].refused = &leaves[i], &ids[i], &refused[i]
 	}
 	if o.jobs > 1 && len(runs) > 1 {
 		code := severalAtOnce(t, runs, o.jobs)
@@ -541,14 +548,19 @@ func epilogue(t *reach.Term, o runOptions, runs []aRun) {
 	}
 	var failed, skipped, away []string
 	for _, r := range runs {
-		if r.leaf == nil || *r.leaf == "" {
-			continue
-		}
-		res, ok := runinfo.ReadRecord(filepath.Join(*r.leaf, runinfo.ResultName))
 		what := r.what
 		if what == "" {
 			what = strings.Join(r.words, " ")
 		}
+		if r.leaf == nil || *r.leaf == "" { // never started: it did not pass either
+			why := "it was not started"
+			if r.refused != nil && *r.refused != "" {
+				why = kit.FirstLine(*r.refused)
+			}
+			failed = append(failed, "  NOT RUN "+what+"  "+why)
+			continue
+		}
+		res, ok := runinfo.ReadRecord(filepath.Join(*r.leaf, runinfo.ResultName))
 		why := ""
 		if res.Error != nil {
 			why = kit.FirstLine(*res.Error)
@@ -617,6 +629,15 @@ func (r aRun) needs() queue.Needs {
 	return n
 }
 
+// notStarted: a run that could not be started, said now, and kept for the command's epilogue
+func (r aRun) notStarted(why string) int {
+	r.t.Sayln("errand:", why)
+	if r.refused != nil {
+		*r.refused = why
+	}
+	return 1
+}
+
 // run: the run started, followed to its end -> its exit code
 func (r aRun) run() int {
 	t, o, doc, root := r.t, r.o, r.doc, r.doc.Root
@@ -659,14 +680,23 @@ func (r aRun) run() int {
 		spec.Tty.One, spec.Tty.Gutter, spec.Tty.Colors = true, 0, false
 	}
 	spec.BuildDir, spec.Src, spec.Requires, spec.Missing, spec.Tools = r.buildDir(), doc.Settings.Src, r.requires, r.missing, r.env.Tools
+	for _, address := range o.data { // what the run reads: copied where it runs, by the agent there, before its turn is taken
+		ask := runinfo.DataAsk{Address: address}
+		if a, err := data.Parse(address); err != nil {
+			t.Sayln("errand: --data", err)
+			return 2
+		} else if a.Scheme == "errand" {
+			ask.Via, _ = a.Route() // how this machine reaches the source's: tried from there when that one does not know it
+		}
+		spec.Data = append(spec.Data, ask)
+	}
 	if len(spec.Stack) > 0 && spec.Stack[0].Type() == "Ssh" {
 		return r.runThere(spec)
 	}
 	spec.Environ = t.Environ // typed here, run here: in the surroundings it was typed in
 	l, err := reach.LinkTo(t, nil)
 	if err != nil {
-		t.Sayln("errand:", err)
-		return 1
+		return r.notStarted(err.Error())
 	}
 	if !o.noSetup { // an image that is built in another environment is made there, and brought here, first
 		err := carryImages(t, doc, nil, l, map[string]any{"root": root, "outputs": doc.OutputsDir(), "tags": r.tags, "environ": t.Environ}, spec.Stack, false, o)
@@ -674,8 +704,7 @@ func (r aRun) run() int {
 			return 130
 		}
 		if err != nil {
-			t.Sayln("errand:", err)
-			return 1
+			return r.notStarted(err.Error())
 		}
 	}
 	answer, err := askLaunch(t, l, map[string]any{"op": "launch", "spec": spec}, o.quiet)
@@ -689,8 +718,7 @@ func (r aRun) run() int {
 		}
 	}
 	if err != nil {
-		t.Sayln("errand:", strings.TrimPrefix(err.Error(), "this machine's agent: "))
-		return 1
+		return r.notStarted(strings.TrimPrefix(err.Error(), "this machine's agent: "))
 	}
 	got.Note.Write()
 	if got.Said != "" && !o.quiet {
@@ -919,7 +947,7 @@ func follow(t *reach.Term, note runinfo.RunNote, o view, banner, cwd string, min
 				}
 			}
 			if w, ok := download.WantFrom(n["want"]); ok && note.Host != nil { // the machine it runs on has no way to a URL
-				go download.RelayWant(t, l, note, w)
+				go data.Relay(t, l, note.There.Name, w)
 			}
 		case kit.EXIT:
 			var e map[string]any
@@ -1098,8 +1126,8 @@ func ending(t *reach.Term, note runinfo.RunNote, o view, cwd string, code int) i
 			if len(res.Again) > 0 {
 				end.Tail += " · asked for " + res.Again[0].Asked + ", run again"
 			}
-			counted := len(res.Entries) > 0 // what its tool reported: how many passed, failed, were skipped, when any
-			if counted {
+			counted := len(res.Entries) > 0      // what its tool reported: how many passed, failed, were skipped, when any
+			if counted && len(res.Entries) > 1 { // ( one entry alone: its status is the run's )
 				for _, k := range []string{"passed", "failed", "skipped"} {
 					if n := kit.Num(res.Results[k], 0); n > 0 {
 						end.Tail += fmt.Sprintf(" · %.0f %s", n, k)
@@ -1110,7 +1138,10 @@ func ending(t *reach.Term, note runinfo.RunNote, o view, cwd string, code int) i
 				if counted && (k == "passed" || k == "failed" || k == "skipped") {
 					continue
 				}
-				end.Tail += fmt.Sprintf(" · %s %v", k, v)
+				end.Tail += fmt.Sprintf(" · %s %s", k, runinfo.Short(v))
+			}
+			if len(res.Entries) == 1 && res.Entries[0].Message != "" && len(res.Again) == 0 { // what its tool said of it: why it failed, was skipped
+				end.Tail += "  " + kit.FirstLine(res.Entries[0].Message)
 			}
 		}
 		if end.Status == "FAIL" {

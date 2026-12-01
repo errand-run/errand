@@ -27,7 +27,7 @@ The first word after errand's options is the **target**. What follows it belongs
   targets too, up to the first word that is not one; a file meant as an argument goes after `--`.
 - A comma separates targets ( `prep.py,train.py` ); `\,` is a comma that is only a comma.
 - **No target** runs `errand.default_run`, the targets the project declares in `errand-project.py`.
-  With none declared, errand prints the help and says so.
+  With none declared, `errand run` says there is nothing to run, and how to name a target ( exit 2 ).
 
 A target that designates nothing is an error, not an empty run: a file must exist, a command must be
 on the place's `PATH`. That check happens in the environment, since only the place knows what it has.
@@ -64,15 +64,16 @@ several environments, errand returns non-zero when one of them failed. Ctrl-C re
 | option | |
 |---|---|
 | `--env NAME` | the [environment](./environments). Several, under `--grid` |
-| `-t EXPR`, `--<tag> VALUE` | environments by [tag](./tags) |
+| `-t`, `--env-tags EXPR`; `--<tag> VALUE` | environments by [tag](./tags) |
 | `--grid=SEP` | several values make [several runs](./matrices), split on SEP |
-| `-o` | a [directory for the run's own files](./output#its-own-directory-o), handed as `$ERRAND_OUT_DIR` and brought back |
+| `-o` | the run's own directory handed as `$ERRAND_OUT_DIR`, for the files it writes: they come back with its [record](./output#its-own-directory-o). An entry has it without asking |
 | `--out PATTERN` | the same, under another tree or a pattern of your own |
-| `--pull DIR` | from another machine, bring this directory of the project back after the command. Repeatable |
+| `--pull DIR` | from another machine, bring this directory of the project back after the command. Repeatable. A last resort: two runs that write the same directory write over each other, and `-o` does not |
+| `--force`, `--keep-remote[=PATH,…]` | on another machine, files in the push's way that are not errand's: moved aside, or left as they are ( [Smart sync](./sync#the-copy-follows-the-project-carefully) ) |
 | `--batch` | launch it and give the shell back ( [Let it run](./detached) ) |
 | `--no-setup` | do not check that the environment is up to date ( [Keeping environments current](./upkeep) ) |
 | `-x`, `--exclusive` | the machine to itself ( [Sharing a machine](./machine) ) |
-| `--cpus N`, `--ram 8G`, `--gpus N` | what it needs, counted against the machine, or asked of Slurm |
+| `--cpus N`, `--ram 8G`, `--gpus N`, `--gpu-ram 40G` | what it needs, counted against the machine, or asked of Slurm |
 | `--ranks N` | that many MPI processes ( [Several processes](./mpi) ) |
 | `--time T` | how long it may take, for Slurm: `30`, `2:00:00`, `1-12` |
 | `-m`, `--mem 8G` | a memory ceiling for the command, where systemd allows it |
@@ -80,10 +81,11 @@ several environments, errand returns non-zero when one of them failed. Ctrl-C re
 | `-n`, `--label NAME` | its name in `errand queue` |
 | `-l`, `--log FILE` | its output goes there too |
 | `-q` | no banners |
-| `-v`, `--verbose` | print every command errand starts, here and over there ( [When something breaks](./upkeep#when-something-breaks) ) |
+| `-O`, `--open` | each run's [page](./web) opened in the browser as it starts |
+| `-v`, `--verbose` | print the command the run starts, as its layers wrapped it ( [When something breaks](./upkeep#when-something-breaks) ) |
 | `--root DIR` | the project root, when it cannot be found from the current directory |
 
-`-j`, `-k`, `-e` and `-r` are about tests and entries: see [Running a suite](/guide/runners/).
+`-j`, `-e` and `-r` are about tests and entries: see [Running a suite](/guide/runners/).
 Every option, for every verb: [Command line](/reference/cli).
 
 ## Seeing what it does
@@ -92,8 +94,8 @@ Every option, for every verb: [Command line](/reference/cli).
 errand -v run --env cluster python train.py
 ```
 
-`-v` prints, on stderr, every process errand starts before it starts: the ssh line, the
-image build, the `sbatch`, the errand over there. Nothing errand does to reach the place is hidden.
+`-v` prints, before the output, the command line the run starts where it runs: the target, with
+what its layers put around it. A push to another machine also lists what it removed there.
 → [When something breaks](./upkeep#when-something-breaks)
 
 ## A shell in an environment: `errand shell`
@@ -101,7 +103,6 @@ image build, the `sbatch`, the errand over there. Nothing errand does to reach t
 ```bash
 errand shell --env cluster            # in the allocation, the container, the environment
 errand shell --env gpu --pull plots   # bring plots/ back when the shell exits
-errand shell --env win                # cmd.exe in the Windows machine
 ```
 
 The same place a run would go to, through the same layers, with the project pushed and the
@@ -109,8 +110,8 @@ environment brought up to date first ( `--no-setup` skips that ). It is your own
 place has it, else `sh`. It is a real terminal: colours, line editing, full-screen programs, Ctrl-C
 as a key, resizing.
 
-`errand shell` takes no command: `errand run` runs one. Besides choosing the environment, its options
-are `--pull`, `--no-setup` and `--grid` ( one shell after the other ).
+`errand shell` takes no command: `errand run` runs one. It goes to one environment, chosen by name or
+tags; its other options are `--pull`, `--no-setup`, `--force` and `--keep-remote`, as for a run.
 
 ## Next
 

@@ -44,11 +44,11 @@ LocalHostName` ), not `hostname`, which changes with the network.
 | an agent | 15 minutes | `ERRAND_KEEP_ALIVE` ( seconds ) |
 | ... that keeps a port for a server | as long as its [lease](./serve#a-port-and-until-when) | `errand serve --keep` |
 | a Slurm allocation | 1 minute by default; `0`: one job per command | [`Slurm( keep_alive = "30m" )`](./layers/slurm) |
-| a Windows virtual machine | 5 minutes | [`Windows( keep = "5m" )`](./layers/windows) |
+| a virtual machine | 5 minutes | [`Windows( keep = "5m" )`](./layers/windows) |
 
 An allocation kept warm means the next command that fits in it starts at once, without a new
-`sbatch` and without entering the layers again. "Unused" means no request and nothing running; an
-open connection does not count. So the chain comes down from the far end.
+`sbatch` and without entering the layers again. "Unused" means no request, nothing running, and
+nobody connected to it; a retired agent goes with its last job, whoever is still connected.
 
 ## On a shared machine
 
@@ -95,8 +95,8 @@ shared cluster, a short `keep_alive` is the polite choice.
 
 ## Ctrl-C stops the work
 
-Ctrl-C reaches the work wherever it runs: over ssh, in a container, in an allocation, in a Windows
-guest. The work gets an interrupt, then a terminate after 2 s, then a kill after 5 s, with everything
+Ctrl-C reaches the work wherever it runs: over ssh, in a container, in an allocation, in a virtual
+machine. The work gets an interrupt, then a terminate after 2 s, then a kill after 5 s, with everything
 in its process group. The agent over there does this, so it happens even if your connection is
 already gone. errand exits with code 130.
 
@@ -107,66 +107,64 @@ Windows. Colours, line editing, full-screen programs, Ctrl-C as a key, window re
 
 ```bash
 errand shell --env cluster      # a shell in the allocation, the container, the environment
-errand shell --env win          # cmd.exe in the Windows guest
 ```
 
 ## Listing and stopping agents
 
 ```bash
-errand agents              # the hub, and each agent it keeps a connection to
-errand agents stop gpu     # those whose name contains "gpu"
-errand agents stop         # all of them, and the hub
-errand agents restart      # all of them stopped, then this machine's agent started again, with its page
+errand agents              # the agents of this machine and of every machine work was sent to
+errand agents stop lmo     # those of the machines whose name contains "lmo"
+errand agents stop         # all of them, this machine's last
+errand agents restart      # all of them stopped, then this machine's agent started again
 ```
 
 ```text
-  hub  pid 79636  up 3 s   ~/.cache/errand/hub-c81a3d1d455a
-    lmo                              last used 0 s ago, 1 open; kept 15 min unused
-    lmo:env-c81a3d1d455a-32772dfcfc  last used 0 s ago; kept 15 min unused
+  mac              machine    pid 75519   up 3 min      1 running  ( release 1 )
+  mac              machine    pid 34267   up 63 min     idle 0 s of 15 min, retired: it goes with its last job  ( release 1 )
+  lmo              machine    pid 3207652 up 17 min     idle 2 min of 15 min  ( release 1 )
+  cinaps           machine    pid 1961742 up 17 h 35    1 running  ( release 1 )
+  cinaps           slurm job 53270 running on node14, 41 min left
+  jz  dormant, not asked
 ```
 
-Stopping goes from the far end: an environment before the machine or the allocation it runs in. An
-agent that runs something goes all the same, and says what goes on without it: each run has its own
-keeper, and the next agent follows it again. `--force` stops the runs too. Two kinds of agents cannot
-let go and are left alone while they run something, unless forced: an allocation's ( its Slurm job ends
-with it ) and a container's ( it goes with the command that entered the container: a run you wait for
-in a container is followed for as long as its command is there; `--batch` is what outlives it ).
+One line per agent: its machine, its kind ( `machine`, `container`, `node` for an allocation's ), how
+long it has been up, and what it does; then what a machine keeps besides, such as a warm allocation.
+A machine no work was sent to for a day is not asked ( [dormant](./status#the-machines-asked) ).
 
-It does not depend on the hub: every agent of this machine is found by its directory, whichever errand
-started it ( an agent of older sources too, and the one serving the page ), and on each machine reached
-lately, the agent there does the same. After a change to errand itself, `errand agents restart` starts
-from nothing: everything stopped, then this machine's agent started again from these sources, and the
-address of its page said ( the same port and token: a tab already open just reloads ).
+An agent that holds something -- a run, a service, a virtual machine, an agent under it -- is not
+stopped: it says so ( `kept: 1 running ( --force stops them )` ). `--force` stops what it holds first,
+then the agent. The agents of the other machines go first, this machine's last: one of them carries the
+command out. Every agent of a machine is found by its directory, whichever errand started it.
 
-While working on errand, a restart is not needed for what runs: an agent belongs to the sources that
-started it, and owns no run. A command after an edit goes to agents of the new sources; this machine's
-agent of the new sources asks those of the old ones to go, which each does as soon as nobody follows a
-run through it -- a command still showing its run keeps its agent until it is done. The runs go on
-under their keepers. Then the old agents' directories are removed, and the copies of errand's sources
-nothing runs from. Only `--force`, or `errand stop`, ends what runs.
+An update needs no restart: the next command starts an agent of the new errand, which asks the older
+ones to retire. A retired agent takes nothing new, still answers for its runs, and goes with its last
+one ( `retired` above ). `errand agents restart` is for starting from nothing: everything that holds
+nothing stopped, then this machine's agent started again. What runs is only ended by `--force`, or by
+`errand stop`.
 
 ## Watching, without asking again
 
-`errand tui` does not ask each machine what runs there every few seconds: its agent says what changes as it changes -- a run that starts or
-ends, the resources when they move, a run recorded in the history.
+`errand tui`, `errand watch` and `errand web` do not ask each machine what runs there every few
+seconds: its agent says what changes as it changes -- a run that starts, waits or ends, the resources
+when they move, a run recorded in the history.
 
 ## What stays on disk
 
-Under `~/.cache/errand` (or `$ERRAND_CACHE_DIR`), errand keeps only what is live: sockets, locks,
-pids, the records of running processes, and the copies of itself what runs was started from. Each agent removes, at its start and every
-hour, what nothing used for a week. What
-piles up belongs to the project, in its `errand-outputs/`:
+Under `~/.cache/errand/main/` ( or `$ERRAND_CACHE_DIR` ), errand keeps little besides what is live:
+each agent's socket, lock and log, the record of each job it holds ( `place/<host>/<version>/jobs/<id>/`:
+its process, how it ended ), the programs that run, and the environments no declaration puts
+elsewhere. Each agent removes, at its start and every hour, what nothing used for a week. What piles
+up belongs to the project, in its `errand-outputs/`:
 
 | what | where | until |
 |---|---|---|
-| a command's output, kept for `errand attach` | `errand-outputs/state/procs/` | it is brought back |
-| run records | `errand-outputs/runs/` | you remove them |
-| Windows images | `errand-outputs/builds/windows/` | a newer one is ready |
+| each run's record and output, written as it runs ( what `errand attach` shows ) | `errand-outputs/runs/` | you remove them |
+| virtual machine images | `errand-outputs/builds/windows/` | a newer one is ready |
 
 → [Where errand writes](./storage)
 
-`ERRAND_WARM=0` starts every session anew, even with a `Preload`. `-v` prints every command errand
-starts, including those it hands to an agent. → [When something breaks](./upkeep#when-something-breaks)
+`ERRAND_WARM=0` starts every session anew, even with a `Preload`. `-v` says the command each run is
+started with, as its agent starts it. → [When something breaks](./upkeep#when-something-breaks)
 
 The design: [ADR 0005](https://github.com/errand-run/errand/blob/main/docs/adr/0005-the-local-side-orchestrates-agents-execute.md),
 [ADR 0008](https://github.com/errand-run/errand/blob/main/docs/adr/0008-nothing-runs-unowned.md),

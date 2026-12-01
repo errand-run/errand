@@ -370,9 +370,13 @@ func entryView(e map[string]any, now, days float64) map[string]any {
 	if cost == nil {
 		cost = 0.0
 	}
-	return map[string]any{"size": asInt(e["size"]), "used": e["used"], "created": e["created"], "dead": e["dead"],
+	out := map[string]any{"size": asInt(e["size"]), "used": e["used"], "created": e["created"], "dead": e["dead"],
 		"shared": Truthy(e["shared"]), "needs": needs, "view": view, "cost_s": cost,
 		"unused": !Truthy(e["shared"]) && now-isoSeconds(e["used"]) >= days*day}
+	if label, _ := e["label"].(string); label != "" {
+		out["label"] = label
+	}
+	return out
 }
 
 // CacheSummary: one cache as the screens show it. Compacted first when its lock is free and `compacted`; otherwise

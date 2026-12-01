@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/caches"
+	"github.com/errand-run/errand/internal/data"
 	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/draw"
 	"github.com/errand-run/errand/internal/kit"
@@ -171,6 +172,7 @@ func (j *job) end(code int, began time.Time, usage *syscall.Rusage, why string) 
 	results := filepath.Join(j.leaf, "results.jsonl")
 	rec.Results = runinfo.MergeResults(results)
 	_ = os.Remove(results)
+	rec.Data = servedTo(j.leaf) // what data it was given, and which version of it
 	if why == "" {
 		rec.Reported(j.spec.Report, j.leaf, code) // what its tool says of the entries it ran
 	}
@@ -186,7 +188,7 @@ func (j *job) end(code int, began time.Time, usage *syscall.Rusage, why string) 
 				j.say("errand: asked for " + runinfo.AsksSaid(asks) + ": run again\n")
 			}
 		}
-		rec.NoteAsked(asks, j.spec.Redo == nil, next, said, refused)
+		rec.NoteAsked(asks, j.spec.Redo == nil || code == 75, next, said, refused) // ( 75: the whole run stopped, every entry of it asked )
 	}
 	out := runinfo.StreamNames["both"]
 	rec.Output = &out
@@ -253,6 +255,8 @@ func (j *job) run() {
 			env = append(env, "PYTHONUTF8=1")
 		}
 	}
+	// the data it reads ( --data ): copied while its environment is made, and before it takes its turn ( ADR 0045 )
+	dataThere := j.fetchData(env)
 	// its environment, built or brought up to date first: by this agent, whether or not who asked stays ( ADR 0035 )
 	if !j.spec.NoSetup {
 		st := setting{root: j.rec.Project, outputs: j.outputs, tags: j.rec.Tags, environ: env, say: j.note, tell: j.tell, stop: j.quit}
@@ -321,6 +325,11 @@ func (j *job) run() {
 	if j.spec.Verbose {
 		j.note("errand: " + strings.Join(j.argv, " "))
 	}
+	if why := dataThere(); why != "" { // nothing of the machine is held while its data comes
+		j.say("errand: " + why + "\n")
+		j.end(1, time.Time{}, nil, strings.SplitN(why, "\n", 2)[0])
+		return
+	}
 	// its place on the machine: waited for, then held until the work is done
 	surroundings := map[string]string{}
 	for _, kv := range j.spec.Environ {
@@ -388,6 +397,8 @@ func (j *job) run() {
 	set("ERRAND_TAGS", runinfo.TagsSaid(j.rec.Tags))
 	set("ERRAND_PROC_DIR", j.dir)
 	set("ERRAND_ROOT", j.rec.Project)
+	set(data.EnvAgent, j.a.Dir)                            // what it asks of its data, asked of this agent
+	set(data.EnvServed, filepath.Join(j.leaf, servedName)) // and what it was given, kept in its record
 	if j.spec.Own {
 		set("ERRAND_OUT_DIR", j.leaf)
 	}
@@ -841,4 +852,80 @@ func endOrphan(dir string, m jobMeta) {
 		}
 	}
 	_ = kit.WriteWhole(filepath.Join(dir, "exit"), strconv.Itoa(-int(syscall.SIGKILL)))
+}
+
+// ── its data ─────────────────────────────────────────────────────────────────
+
+const servedName = "data.jsonl" // what a run was given of its data, line by line, until its record says it
+
+// fetchData: the data the run was launched with, asked of this agent at once, each on its own -> what waits for all of
+// them, and says why not when one could not be had. While it waits, the run says what it waits for.
+func (j *job) fetchData(env []string) func() string {
+	if len(j.spec.Data) == 0 {
+		return func() string { return "" }
+	}
+	type got struct {
+		s   data.Served
+		err error
+	}
+	all := make([]chan got, len(j.spec.Data))
+	for i, ask := range j.spec.Data {
+		all[i] = make(chan got, 1)
+		go func(ask runinfo.DataAsk, out chan got) {
+			s, err := data.Ensure(data.Request{Address: ask.Address, Root: j.rec.Project, Environ: env, Via: ask.Via, Wait: true}, data.Hooks{
+				Say:      j.note,
+				Progress: func(t data.Transfer) { j.waitingFor("its data: " + t.Said()) },
+				Want:     j.a.leaveWant,
+				Stop:     j.quit,
+			})
+			out <- got{s, err}
+		}(ask, all[i])
+	}
+	return func() string {
+		j.waitingFor("its data")
+		defer j.waitingFor("")
+		var why []string
+		for _, c := range all {
+			r := <-c
+			if r.err != nil {
+				why = append(why, r.err.Error())
+				continue
+			}
+			if r.s.Said != "" {
+				j.note("errand: " + r.s.Said)
+			}
+			_ = kit.AppendLine(filepath.Join(j.leaf, servedName), r.s)
+		}
+		return strings.Join(why, "\n")
+	}
+}
+
+// waitingFor: what the run waits for before its turn, said to whoever looks ( "" once it is there )
+func (j *job) waitingFor(what string) {
+	j.mu.Lock()
+	if what != "" && j.waiting == "" {
+		j.waitingSince = time.Now()
+	}
+	j.waiting = what
+	j.wake()
+	j.mu.Unlock()
+	j.a.touched()
+}
+
+// servedTo: what the run's code and its launch were given of their data
+func servedTo(leaf string) []map[string]any {
+	path := filepath.Join(leaf, servedName)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var out []map[string]any
+	for _, line := range strings.Split(string(raw), "\n") {
+		var one map[string]any
+		if json.Unmarshal([]byte(line), &one) == nil && one != nil {
+			out = append(out, one)
+		}
+	}
+	_ = os.Remove(path)
+	return out
 }

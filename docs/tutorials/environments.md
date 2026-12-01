@@ -11,15 +11,17 @@ cd examples/01-environments
 errand-project.py      what the project does: where its code is
 errand-envs.py         where and how things run
 requirements.txt       what the local environment installs
-containers/cuda.def    what the image is built from
+containers/cuda.def    what the apptainer image is built from
+containers/Dockerfile  the same, for docker
 src/solver.py          the work; knows nothing about errand
 bench_solver.py        the entries
 ```
 
-::: info These places do not exist on your machine
-`gpu-box`, `login.hpc`, the `demo` micromamba environment and the CUDA image are somebody else's.
-Read the file, adapt it, and `errand envs` tells you what is and is not built here. The file also
-declares a `windows` environment; [tutorial 3](./cluster-and-vm) walks through that one.
+::: info Most of these places do not exist on your machine
+`gpu-box`, `login.hpc` and `lmo` are somebody else's machines, and the images need apptainer or
+docker. `local` builds anywhere: errand fetches micromamba itself. Read the file, adapt it, and
+`errand envs` tells you what is and is not built here. The file also declares a `windows`
+environment, a virtual machine; [tutorial 3](./cluster-and-vm) walks through one.
 :::
 
 ## Look first
@@ -29,20 +31,27 @@ errand envs
 ```
 
 ```text
-Environments
-  local    driver=cpu                    micromamba:demo -> vars                                    <- default
-  gpu      cuda  driver=cuda             apptainer:cuda.sif -> vars                     stale
-  boxed    boxed  driver=cpu             docker:errand-demo:1 -> vars                   not built
-  box      cuda  driver=cuda  remote     ssh:gpu-box -> apptainer:cuda.sif -> vars      unknown
-  cluster  cuda  driver=cuda  fp=64  remote  ssh:login.hpc -> slurm:gpu -> …         unknown
+  box              unreachable ( cannot reach gpu-box: ssh: Could not resolve hostname gpu-box: … ) ssh:gpu-box -> apptainer:cuda.sif -> vars  cuda,driver=cuda,remote
+  boxed            not built    docker:errand-demo:1 -> vars  boxed,driver=cpu
+  cluster          unreachable ( cannot reach login.hpc: … ) ssh:login.hpc -> slurm:gpu -> apptainer:cuda.sif -> vars  cuda,driver=cuda,fp=64,remote
+  gpu              not built    apptainer:cuda.sif -> vars  cuda,driver=cuda
+  local            not built    micromamba:demo -> vars  driver=cpu  <- default
+  windows          unreachable ( cannot reach lmo: … ) windows on lmo  driver=msvc,remote
 ```
 
-`unknown` means only the other machine can say what it has.
+One line per environment: its name, its state, its stack from the outside in, its tags. The state
+of an environment behind `Ssh` is asked of that machine, so a host that does not answer is
+`unreachable`. Otherwise it is `ok`, `stale` ( its declaration changed since it was built ) or
+`not built`.
 
 You do not have to act on `stale` or `not built`. The next run that needs the environment builds it
 first: a changed `requirements.txt`, a new pip spec, an edited `.def`, all the same.
-`errand setup` builds now and does nothing else. `--no-setup` skips the check.
-`errand setup --dry-run` says what it would run.
+`errand setup` builds the default environment now, and does nothing else; `errand setup gpu,boxed`
+builds those. `errand setup --dry-run` says what it would run. `--no-setup` on a run skips the
+check.
+
+`local` is declared by its contents, so errand resolves it once and writes what it found in
+`errand-envs.lock`, to commit: the next machine builds the same thing.
 
 ## The declaration
 
@@ -124,52 +133,58 @@ line, which is what lets one command run it in four places at once.
 `bench` and `Param` are errand's own entries, which are optional: a plain script or a pytest suite
 works the same way. → [Writing entries](/guide/declaring-work)
 
-The code reads `DEMO_FTYPE` like any environment variable. The [`Vars` layer](/guide/tags#tags-only-select)
+The code reads `DEMO_FTYPE` like any environment variable. The [`Vars` layer](/guide/layers/vars)
 puts the value there.
 
 ## Choosing where
 
 ```bash
 errand run --env gpu "bench_solver.py::*"            # by name
-errand run --driver cuda "bench_solver.py::*"        # by tag: every tag name is a flag
-errand run --fp 32 "bench_solver.py::*"
-errand run -t 'cuda & !remote' "bench_solver.py::*"  # by expression
+errand run --env gpu --fp 32 "bench_solver.py::*"    # and a tag it leaves open: FP32
+errand run -t 'cuda & !remote' "bench_solver.py::*"  # by expression: gpu
 errand run --env gpu nvidia-smi                      # any command, in that place
 ```
 
-`bench_solver.py::*` is every entry of that file. Without the `::`, `bench_solver.py` would run as
-a plain script, which is what a `train.py` wants.
+`bench_solver.py::*` is every entry of that file, in one run. Without the `::`, `bench_solver.py`
+would run as a plain script, which is what a `train.py` wants.
 
-Tags are the keyword arguments of `errand.Env( … )`. Nothing declares them in advance, and an
-environment that omits a tag matches any value of it. → [Tags](/guide/tags)
+Tags are the keyword arguments of `errand.Env( … )`. Nothing declares them in advance, every tag
+name is a flag ( `--driver`, `--fp` ), and an environment that omits a tag matches any value of it.
+→ [Tags](/guide/tags)
 
 ## Several places at once
 
 ```bash
 errand run --grid=, --env local,gpu "bench_solver.py::*"
-errand run --grid=, --fp 32,64 "bench_solver.py::*"
-errand run --grid=, -o --env local,gpu "bench_solver.py::*" --n=10000,100000  # 4 runs
-errand run -t 'cuda=True' "bench_solver.py::*"                                 # every cuda environment
+errand run --grid=, --env gpu --fp 32,64 "bench_solver.py::*"
+errand run --grid=, --env local,gpu "bench_solver.py::*" --n=10000,100000  # 4 runs
+errand run --driver cuda "bench_solver.py::*"        # every environment it fits: gpu, box, cluster
+errand run -t 'cuda=True' "bench_solver.py::*"       # the same, by expression
 ```
 
 `--grid=,` says that a comma separates values. Without it, a value is one value.
 → [Grids](/guide/matrices)
 
-Each combination gets its own record, side by side:
+A tag picks every environment it fits, grid or not: `--driver cuda` alone is three runs. errand
+says how many before it starts.
+
+Each run gets its own directory, side by side:
 
 ```text
-errand-outputs/runs/bench_solver.py/solve/
-  2026-09-24_18h04m11-local@thishost-method=cg,n=10000/result.json
-  2026-09-24_18h04m11-gpu@thishost-method=cg,n=10000/result.json
-  2026-09-24_18h04m11-local@thishost-method=cg,n=100000/result.json
-  2026-09-24_18h04m11-gpu@thishost-method=cg,n=100000/result.json
+errand-outputs/runs/bench_solver.py/
+  2026-09-24_18h04m11-local@thishost-n=10000/
+  2026-09-24_18h04m11-gpu@thishost-n=10000/
+  2026-09-24_18h04m11-local@thishost-n=100000/
+  2026-09-24_18h04m11-gpu@thishost-n=100000/
   latest -> the newest of them
   summary.json                        <- one row per run: the comparison
 ```
 
-The runs of one command share a stamp. `{place}` is the environment and the machine: the same
-environment on two machines gives two sets of numbers, and so does one machine with two
-environments. → [Results and records](/guide/output)
+Each holds the run's `result.json` and `output.txt`, and one directory per entry ( `solve/`,
+`convergence/`, … ) with what that entry wrote. The terminal shows the path of each as it starts,
+and `errand web` shows them all. The runs of one command share a stamp. `{place}` is the
+environment and the machine: the same environment on two machines gives two sets of numbers, and so
+does one machine with two environments. → [Results and records](/guide/output)
 
 ## Letting it run
 
@@ -178,15 +193,22 @@ errand run --grid=, --batch --env gpu,cluster --fp 32,64 "bench_solver.py::*"
 ```
 
 ```text
-  submitted b7f3 - gpu on this machine (local 41288), gpu on this machine (local 41290), cluster on login.hpc (batch 918273)
-  errand status    errand watch
+  3 runs: env = gpu | cluster, fp = 32 | 64
+5d1c2e7a90b3f468  bench_solver.py::*  · gpu fp=32
+  launched: errand attach 5d1c2e7a90b3f468 to follow it, errand status to see how it goes
+a07f3b19c4e2d685  bench_solver.py::*  · gpu fp=64
+  launched: errand attach a07f3b19c4e2d685 to follow it, errand status to see how it goes
+e93b0c5d71a8f246  bench_solver.py::*  · cluster fp=64
+  launched on login.hpc: errand attach e93b0c5d71a8f246 to follow it, errand status to see how it goes
 ```
 
-Three places, not four: `cluster` pins `fp = "64"`, so `--fp 32` does not select it.
+Three runs, not four: `cluster` pins `fp = "64"`, so `--fp 32` does not select it. Each line is a
+run's id and what it is; `errand status` lists them, `errand watch` says when each starts and ends.
 
-`--batch` is a mode, not an environment. Here it is a detached process. Over `Ssh` it is a command
-started and let go of. On `cluster` it is an `sbatch`, which returns once the job is queued. Paths,
-records and output stay the same. → [Let it run](/guide/detached)
+`--batch` is a mode, not an environment. Here, errand's agent on this machine holds the run, and
+the terminal is free. Over `Ssh`, the agent over there holds it. On `cluster` it is an `sbatch`,
+which returns once the job is queued. Paths, records and output stay the same.
+→ [Let it run](/guide/detached)
 
 ## What to notice
 
@@ -196,13 +218,13 @@ records and output stay the same. → [Let it run](/guide/detached)
 - **Saying nothing means every value; saying one means only that one.** That is why `cluster` drops
   out of `--fp 32`.
 - **`Ssh` and `Slurm` are layers like the others.** No remote mode, no host file, no second config.
-- **`boxed` is `gpu` without apptainer.** Same tags, same output paths. Only the layer differs,
-  because a Mac has docker and not apptainer.
+- **`boxed` is a container where apptainer does not exist.** The same idea as `gpu`, through
+  docker, because a Mac has docker and not apptainer.
 - **Requirements live in the layer that installs them.** `requirements.txt` on the micromamba
   layer, `pip = [ … ]` on the container: whichever changes is rebuilt.
 
 ## Next
 
 [2 · Numbers over two machines](./two-machines) puts this to work on a real server.
-[3 · A cluster, a Windows VM, and what is running](./cluster-and-vm) goes further: an allocation
-kept warm, a Windows build, and `errand status`.
+[3 · A cluster, a virtual machine, and what is running](./cluster-and-vm) goes further: an
+allocation kept warm, a build in a virtual machine, and `errand status`.

@@ -18,11 +18,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -69,6 +71,8 @@ type Record struct {
 	// what its code asked for and it did not have, and the runs made after it for that ( agent/rerun.go )
 	Asked []Ask       `json:"asked,omitempty"`
 	Again []madeAgain `json:"again,omitempty"`
+	// the data it was given ( errand.local_path, --data; ADR 0045 ): its address, its path, the hash of what it was
+	Data []map[string]any `json:"data,omitempty"`
 }
 
 func ReadRecord(path string) (Record, bool) {
@@ -107,6 +111,12 @@ func paramsName(params map[string]any) string {
 	parts := make([]string, len(keys))
 	for i, k := range keys {
 		parts[i] = k + "=" + fmt.Sprint(params[k])
+		if f, ok := params[k].(float64); ok { // a number as it is typed: --n=1000000 is n=1000000, never n=1e+06
+			parts[i] = k + "=" + strconv.FormatFloat(f, 'g', -1, 64)
+			if f == math.Trunc(f) && math.Abs(f) < 1e15 {
+				parts[i] = k + "=" + strconv.FormatFloat(f, 'f', -1, 64)
+			}
+		}
 	}
 	whole := strings.Join(parts, ",")
 	name := NameOf(whole)

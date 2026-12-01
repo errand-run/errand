@@ -68,35 +68,64 @@ if test( "what declares environments may be named by the surroundings, and says 
         assert "nothing.there" in r.stderr, r.stderr
 
 
-if test( "with no program: a file at a URL is fetched to the place the program has it, whole or not there" ):
+if test( "with no program: data at a URL is fetched to the copies the program keeps, whole or not there; a path is itself" ):
     import hashlib
+    import http.server
     import json
+    import threading
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path( tmp ).resolve()
         ( tmp / "here" ).mkdir()
-        ( tmp / "a b.bin" ).write_bytes( b"data" * 1000 )
-        url, sha = ( tmp / "a b.bin" ).as_uri(), hashlib.sha256( b"data" * 1000 ).hexdigest()
-        get = lambda *a, **env: alone( f"import errand\nprint( errand.download( { ', '.join( map( repr, a ) ) } ) )", tmp / "here", **env )
-        d = tmp / "here" / "errand-cache" / "downloads"
+        ( tmp / "srv" ).mkdir()
+        ( tmp / "srv" / "a b.bin" ).write_bytes( b"data" * 1000 )
+        ( tmp / "srv" / "c.bin" ).write_bytes( b"other" )
+        handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler( *a, directory = str( tmp / "srv" ), **k )
+        http.server.SimpleHTTPRequestHandler.log_message = lambda *a: None
+        server = http.server.ThreadingHTTPServer( ( "127.0.0.1", 0 ), handler )
+        threading.Thread( target = server.serve_forever, daemon = True ).start()
+        base = f"http://127.0.0.1:{server.server_address[ 1 ]}"
+        url, sha = base + "/a%20b.bin", hashlib.sha256( b"data" * 1000 ).hexdigest()
+        cache = tmp / "cache"
+        get = lambda *a, **env: alone( f"import errand\nprint( errand.local_path( { ', '.join( map( repr, a ) ) } ) )", tmp / "here",
+                                       **{ "ERRAND_CACHE_DIR": str( cache ), **env } )
+        d = cache / "main" / "held" / "data"
         want = d / sha / "a_b.bin"
         r = get( url )
         assert r.returncode == 0 and r.stdout.strip() == str( want ) and want.read_bytes() == b"data" * 1000, r
-        index = json.loads( ( d / "by-url" / ( hashlib.sha256( url.encode() ).hexdigest()[ :32 ] + ".json" ) ).read_text() )
-        assert index == { "url": url, "sha256": sha, "name": "a_b.bin" }, index
-        ( tmp / "a b.bin" ).unlink()                                    # there already: not asked again, by its URL or by its hash
-        assert get( url ).stdout.strip() == str( want ) and get( "file:///nowhere/a_b.bin", sha ).stdout.strip() == str( want )
-        r = get( "file:///nowhere/other.bin" )
-        assert r.returncode != 0 and "RuntimeError: file:///nowhere/other.bin" in r.stderr, r
-        ( tmp / "c.bin" ).write_bytes( b"other" )
-        r = get( ( tmp / "c.bin" ).as_uri(), sha.replace( sha[ 0 ], "0" ) )
+        index = json.loads( ( d / "by-address" / ( hashlib.sha256( url.encode() ).hexdigest()[ :32 ] + ".json" ) ).read_text() )
+        assert index[ "sha256" ] == sha and index[ "name" ] == "a_b.bin", index
+        journal = [ json.loads( l ) for f in ( d / "errand-cache-journal" ).iterdir() for l in f.read_text().splitlines() ]
+        assert [ l[ "op" ] for l in journal ] == [ "create", "use" ] and journal[ 0 ][ "entry" ] == sha, journal
+        ( tmp / "srv" / "a b.bin" ).unlink()                            # there already: not asked again, by its URL or by its hash
+        assert get( url ).stdout.strip() == str( want ) and get( base + "/gone.bin", sha, "a_b.bin" ).stdout.strip() == str( want )
+        r = alone( f"import errand\nprint( errand.download( {url!r} ) )", tmp / "here", ERRAND_CACHE_DIR = str( cache ) )
+        assert r.stdout.strip() == str( want ), r                       # its name of before
+        r = get( base + "/nowhere.bin" )
+        assert r.returncode != 0 and "404" in r.stderr, r
+        r = get( base + "/c.bin", sha.replace( sha[ 0 ], "0" ) )
         assert r.returncode != 0 and "as asked -- removed" in r.stderr, r
         assert not list( ( d / ".errand-work" / "parts" ).iterdir() ) and not list( ( d / ".errand-work" / "locks" ).iterdir() )
         r = get( "http://127.0.0.1:9/x" )                               # nobody answers there
         assert r.returncode != 0 and "RuntimeError: http://127.0.0.1:9/x" in r.stderr, r
         r = get( "http://127.0.0.1:9/x", ERRAND_NO_INTERNET = "1" )
         assert r.returncode != 0 and "ERRAND_NO_INTERNET" in r.stderr, r
-        r = get( url, None, "../up" )
+        r = get( base + "/c.bin", None, "../up" )
         assert r.returncode != 0 and "the name of a file" in r.stderr, r
+        # the project's downloads of before are read, and not filled
+        old = tmp / "here" / "errand-cache" / "downloads"
+        ( old / ( "f" * 64 ) ).mkdir( parents = True )
+        ( old / ( "f" * 64 ) / "old.bin" ).write_text( "old" )
+        ( old / "by-url" ).mkdir()
+        ( old / "by-url" / ( hashlib.sha256( ( base + "/old.bin" ).encode() ).hexdigest()[ :32 ] + ".json" ) ).write_text(
+            json.dumps( { "url": base + "/old.bin", "sha256": "f" * 64, "name": "old.bin" } ) )
+        assert get( base + "/old.bin" ).stdout.strip() == str( old / ( "f" * 64 ) / "old.bin" )
+        # a path of this machine is itself; another machine's needs the program
+        assert get( ( tmp / "srv" / "c.bin" ).as_uri() ).stdout.strip() == str( tmp / "srv" / "c.bin" )
+        r = get( "file:///nowhere/other.bin" )
+        assert r.returncode != 0 and "RuntimeError: file:///nowhere/other.bin" in r.stderr, r
+        r = get( "errand://lmo/data/x" )
+        assert r.returncode != 0 and "program is needed" in r.stderr, r
+        server.shutdown()
 
 
 if test( "a cache zone outside any project, a library's cache by hand, in a run, and with nowhere of one's own" ):

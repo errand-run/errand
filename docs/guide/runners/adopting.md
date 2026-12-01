@@ -99,9 +99,9 @@ compiles with `cargo test --no-run` during the preparation.
 - **A file is one run of its tool.** pytest gets the file and the `::name` as a node id, the Catch2
   binary gets it as a test spec, and errand reads their reports back: counts, failed names.
 - **Filters are the tools' own.** `-m "not slow"` for pytest, `::~[slow]` for Catch2.
-- **A missing pytest is installed when the environment is errand's.** Into a venv, a micromamba
-  environment or a container, errand installs it and says so. Into the system interpreter it
-  declines and tells you what to run.
+- **A missing pytest is installed into a venv, not into the system.** Into a venv or a conda
+  environment, errand installs it and says so. Into the system interpreter it declines and says
+  what to do instead.
 - **Nothing was converted.** `pytest tests/` and `./cpp/test_geometry` still work as before.
 
 Each runner has its page: [Pytest](./pytest), [Catch2](./catch2), [Cargo](./cargo).

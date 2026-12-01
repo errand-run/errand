@@ -22,15 +22,18 @@ if p := bench( "cost", n      = Param( 100_000, help = "number of unknowns" ),
     p.results[ "residual" ] = residual( x )
 ```
 
-This uses errand's own entries. `bench` does three things: the numbers are kept, the entry takes
-the machine to itself while it runs (these are timings), and a bare `errand run` does not fire it by
-accident. For numbers that are not timings, `track` is the same without the exclusivity.
-→ [Writing entries](/guide/declaring-work)
+This uses errand's own entries. What `p.results` holds is kept with the run, and gathered with the
+other runs' numbers. `bench` says what the entry is for; `track`, `test` and `experiment` declare
+the same way. That these are timings is said on the command line, with `-x`: the run then has the
+machine to itself. → [Writing entries](/guide/declaring-work)
 
-Check that errand sees it:
+`mypkg` is the project's own code, under `src/`. `errand-project.py`, versioned with it, says so:
 
-```bash
-errand list bench/solvers.py::cost
+```python
+# errand-project.py
+import errand
+
+errand.configure( src = [ "src" ] )          # prepended to every child's PYTHONPATH
 ```
 
 ## The places
@@ -41,47 +44,52 @@ import errand
 
 errand.default_env = "here"
 
-errand.envs[ "here" ] = errand.Env( [ errand.Venv( python = ".venv/bin/python", requirements = "requirements.txt" ) ],
+errand.envs[ "here" ] = errand.Env( [ errand.Uv( requirements = "requirements.txt" ) ],
                                     driver = "cpu" )
 
 errand.envs[ "there" ] = errand.Env( [ errand.Ssh( host = errand.value( "ssh_host", "gpu-box" ),
                                                    root = errand.value( "ssh_root", "/home/me/proj" ) ),
-                                       errand.Venv( python = ".venv/bin/python", requirements = "requirements.txt",
-                                                    create = True ) ],
+                                       errand.Uv( requirements = "requirements.txt" ) ],
                                      driver = "cpu", remote = True )
 ```
 
-The project's own settings (`errand.configure( out = …, src = [ "src" ] )` and the like) go in
-`errand-project.py`, which is versioned. This file is yours.
+`Uv` is a venv that errand makes with uv, from `requirements.txt`, on each machine.
 
 Two things to notice:
 
-**`Ssh` comes first**, and everything after it happens over there. The `Venv` layer is the same in
+**`Ssh` comes first**, and everything after it happens over there. The `Uv` layer is the same in
 both environments: they differ by one layer, not by two configurations. → [Ssh](/guide/layers/ssh)
 
 **The host name is not committed.** `errand.value( "ssh_host", "gpu-box" )` reads a value another
 `errand-*.py` defined, with a default for whoever wrote the file:
 
 ```python
-# errand-0-hosts.py -- not tracked; add it to .gitignore ( the 0 makes it load before errand-envs.py )
+# errand-vars.py -- not tracked: add it to .gitignore. errand reads it before the other files.
 ssh_host = "bigbox.lab.example"
 ssh_root = "/home/me/scratch/proj"
 ```
 
 ::: danger If you add Slurm later, the root must be shared
-A batch job runs on a compute node, and `/tmp` there is not the `/tmp` you pushed to. errand checks
-before submitting, but a home or a `/scratch` is the right choice from the start.
+A batch job runs on a compute node, and `/tmp` there is not the `/tmp` you pushed to. The run then
+stops on the node, saying that the project's root must be on a file system the nodes share. A home
+or a `/scratch` is the right choice from the start.
 :::
 
 ## Get the places ready
 
 ```bash
-errand envs             # what is declared, and the state of each
-errand setup --dry-run  # what building them would run
-errand setup            # build them, and nothing else
+errand envs                        # what is declared, and the state of each
+errand setup --dry-run here,there  # what building them would run
+errand setup here,there            # build them, and nothing else
+errand list bench/solvers.py::cost # what errand sees in the file, in `here`
 ```
 
-`errand envs` says `unknown` for `there`: only the other machine can say what it has. Ask it:
+Without names, `errand setup` builds the default environment only. For `there`, both commands ask
+the other machine: the first time, errand puts its own program there, under `~/.cache/errand`.
+Nothing is installed by hand. The first build also writes `errand-envs.lock`, what uv resolved: commit
+it, and both machines install the same versions.
+
+Then run something over there:
 
 ```bash
 errand run --env there python -c "import sys; print( sys.version )"
@@ -89,19 +97,27 @@ errand run --env there python -c "import sys; print( sys.version )"
 
 Everything after errand's options is a command to run in the environment. The project is pushed,
 the environment prepared if needed, the command run over there and its output shown here. Add `-v`
-to see every command errand starts, here and over there.
+to see the commands errand starts.
 
 ## Take the number, in both places
 
 ```bash
-errand run --grid=, -o --env here,there bench/solvers.py::cost --n=100000
+errand run --grid=, -x --env here,there bench/solvers.py::cost --n=100000
 ```
 
+`-x` gives each run its machine to itself: another errand there, from any terminal or project,
+waits for it to end. The part of `there` reads:
+
 ```text
-  -> there  ssh:bigbox.lab.example -> venv:.venv/bin/python
-    sync push -> bigbox.lab.example:/home/me/scratch/proj
-  ...
+▸ bigbox.lab.example → uv                                        ↑ 14 files · 52 kB · 640 ms
+  ▸ bench/solvers.py::cost --n=100000  · there
+    ↗ file:///home/me/proj/errand-outputs/runs/bench/solvers.py/cost/2026-10-02_14h22m07-there@bigbox-n=100000/
+    │ PASS bench/solvers.py::cost --n=100000  · there  7.5 s · residual 3.2e-09 · seconds 7.081
 ```
+
+The first line is where it runs, and what pushing the project there took. The `↗` line is the run's
+own directory, here: once the run ends over there, its directory is brought back to that path.
+`errand web` shows the same runs in a browser.
 
 The comma makes a [grid](/guide/matrices): two runs, one per place, sharing one timestamp. The grid
 is expanded here, so the paths to bring back are known before anything starts. Every run is
@@ -109,57 +125,67 @@ recorded here, in `errand-outputs/runs/`:
 
 ```text
 errand-outputs/runs/bench/solvers.py/cost/
-  2026-10-02_14h22m07-here@laptop-n=100000/result.json
-  2026-10-02_14h22m07-there@bigbox-n=100000/result.json
+  2026-10-02_14h22m07-here@laptop-n=100000/
+  2026-10-02_14h22m07-there@bigbox-n=100000/
+  latest -> the newest of them
   summary.json
 ```
+
+Each directory holds the run's `result.json`, its output, and whatever the entry wrote in
+`p.out_dir`.
 
 ```bash
 cat errand-outputs/runs/bench/solvers.py/cost/summary.json
 ```
 
-One row per run, with the extents across them. It is recomputed from the `result.json` files beside
+One row per run, and each number across them. It is recomputed from the `result.json` files beside
 it on every run, so it is always right. → [Results and records](/guide/output)
 
 ## Make it a sweep, and let go of it
 
 ```bash
-errand run --grid=, --batch --env here,there bench/solvers.py::cost --n=100000,1000000 --method=newton,lbfgs
+errand run --grid=, --batch -x --env here,there bench/solvers.py::cost --n=100000,200000 --method=newton,lbfgs
 ```
 
 ```text
-  submitted 4c1e - here on this machine (local 41288), there on bigbox.lab.example (ssh 20114)
-  errand status    errand watch
+  8 runs: env = here | there
+fe717041804417b9  bench/solvers.py::cost --n=100000 --method=newton  · here
+  launched: errand attach fe717041804417b9 to follow it, errand status to see how it goes
+55a0202e1e5fdcfd  bench/solvers.py::cost --n=100000 --method=lbfgs  · here
+  launched: errand attach 55a0202e1e5fdcfd to follow it, errand status to see how it goes
+…
+8e01b7d45a6c9f32  bench/solvers.py::cost --n=200000 --method=lbfgs  · there
+  launched on bigbox: errand attach 8e01b7d45a6c9f32 to follow it, errand status to see how it goes
 ```
 
-Eight runs, and your shell back. `--batch` is a detached process here, and a command started and
-let go of over there. Nothing else about the runs changes. → [Let it run](/guide/detached)
+Eight runs, and your shell back: each line is a run's id and what it is. Here, each run is held by
+errand's agent on this machine; over there, by the agent on that one. They wait their turn, since
+each has its machine to itself. Nothing else about the runs changes. → [Let it run](/guide/detached)
 
 ```bash
 errand watch
 ```
 
 ```text
-4c1e  run --grid=, --env here,there bench/solvers.py::cost --n=100000,1000000 --method=newton,lbfgs   2026-10-02 14:30:12   6/8 [######  ]
-    here: local 41288 on this machine - finished
-    there: ssh 20114 on bigbox.lab.example - running
-                                  here@laptop             there@bigbox
-      cost  method=lbfgs, n=100000    ok seconds=18.9         ...
-      cost  method=lbfgs, n=1000000   ...                     ...
-      cost  method=newton, n=100000   ok seconds=12.4         ok seconds=7.1
-      cost  method=newton, n=1000000  ok seconds=61.2         ok seconds=34.8
+  this machine  fe717041  running  bench/solvers.py::cost --n=100000 --method=newton  · here
+  this machine  55a0202e  waiting: room on laptop: the machine to itself (1 running)  bench/solvers.py::cost --n=100000 --method=lbfgs  · here
+  bigbox.lab.example  3c9d27e1  running  bench/solvers.py::cost --n=100000 --method=newton  · there
+  this machine  fe717041  ended: PASS  bench/solvers.py::cost --n=100000 --method=newton  · here
+  this machine  55a0202e  running  bench/solvers.py::cost --n=100000 --method=lbfgs  · here
+  …
 ```
 
-Illustrative output. The grid reads as a table: parameters down, places across. `errand watch`
-reads the records and keeps nothing of its own: stop it, restart it, run two.
+A line each time a run starts, waits, or ends, until Ctrl-C. `errand watch` keeps nothing of its
+own: stop it, restart it, run two.
 
 Close the terminal and come back tomorrow: `errand status` says what still runs, on every machine
-work was sent to, and how each submission is doing. → [What is running](/guide/status)
+work was sent to, and what ended since. `errand attach ID` shows a run's output from the start, and
+brings its directory back from over there. → [What is running](/guide/status)
 
 ## A month later
 
 ```bash
-errand run --grid=, -o --env here,there bench/solvers.py::cost --n=100000
+errand run --grid=, -x --env here,there bench/solvers.py::cost --n=100000
 cat errand-outputs/runs/bench/solvers.py/cost/summary.json
 ```
 
@@ -179,11 +205,11 @@ from. Deciding what may be compared is yours.
 - Two places that differ by one layer, each built from its own declaration.
 - A path per run that you could have written down in advance, which is why the remote ones could be
   brought back.
-- A queue that keeps a second terminal from spoiling the measurement, without your asking for one.
+- With `-x`, a queue that keeps a second terminal from spoiling the measurement.
 
 ## Next
 
-- [3 · A cluster, a Windows VM, and what is running](./cluster-and-vm): the same over Slurm, plus a
-  Windows build.
-- [Sharing the machine](/guide/machine): what `exclusive`, `cpus` and `gpus = 1` do.
+- [3 · A cluster, a virtual machine, and what is running](./cluster-and-vm): the same over Slurm,
+  plus a build in a virtual machine.
+- [Sharing the machine](/guide/machine): what `-x`, `--cpus` and `--gpus` do.
 - [Adopting a suite](/guide/runners/adopting): the same treatment for a pytest, Catch2 or cargo suite.

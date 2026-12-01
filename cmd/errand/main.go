@@ -11,7 +11,7 @@ import (
 
 	"github.com/errand-run/errand/internal/agent"
 	"github.com/errand-run/errand/internal/command"
-	"github.com/errand-run/errand/internal/download"
+	"github.com/errand-run/errand/internal/data"
 	"github.com/errand-run/errand/internal/draw"
 	"github.com/errand-run/errand/internal/page"
 	"github.com/errand-run/errand/internal/reach"
@@ -80,8 +80,8 @@ func main() {
 		os.Exit(reach.ThereMain(args[1:]))
 	case len(args) >= 1 && args[0] == "place":
 		os.Exit(agent.PlaceMain(args[1:]))
-	case len(args) >= 1 && args[0] == "download":
-		os.Exit(download.DownloadMain(args[1:]))
+	case len(args) >= 1 && (args[0] == "local-path" || args[0] == "download"): // ( download: its name of before )
+		os.Exit(data.LocalPathMain(args[0], args[1:]))
 	case len(args) == 2 && args[0] == "forked":
 		os.Exit(agent.ForkedMain(args[1:]))
 	case len(args) >= 1 && args[0] == "say":

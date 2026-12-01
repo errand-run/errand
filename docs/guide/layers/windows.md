@@ -30,7 +30,7 @@ in it (cl, link, msbuild, cmake, ninja) and calls `vcvars64` before every comman
 | `iso`, `key`, `index` | another Windows: a path or a URL, its product key, which image of the ISO |
 | `cpus`, `ram` | the size of the machine — how it is *booted*, so changing it reinstalls nothing |
 | `disk` | the size of the system disk, which grows as it is written up to this |
-| `python` | the python.org release installed and on `PATH`, which errand runs in: `"3.13.16"` by default |
+| `python` | the python.org release installed and on `PATH`, for the commands: `"3.13.16"` by default |
 | `provision` | more to install: a `.ps1` of the project, or a line of PowerShell |
 | `fetch` | paths of the project brought back after each command — `build`, `dist` |
 | `also` | sibling checkouts the work needs ( `../loom` ), copied in beside the project |
@@ -44,24 +44,24 @@ What it costs, and when:
   it, `--dry-run` says it would. The installed image is named by what it was installed from ( the ISO, the
   key, the index, the Build Tools, the Python, the provisioning ) and kept in errand's directory of the machine
   that boots it, `~/.cache/errand/main/windows/` ( or under the `cache` of the `Ssh` ): every project that
-  installs the same boots the same image, installed once ( [ADR 0044](../../adr/0044-what-a-layer-builds-is-named-by-what-defines-it) ).
-  The ISO is downloaded beside it and removed once the install is done. An image nothing booted for 30 days
-  ( 7 on a shared machine ) is removed. What is the project's — its data disk, `E:` — stays in
+  installs the same boots the same image, installed once ( [ADR 0044](https://github.com/errand-run/errand/blob/main/docs/adr/0044-what-a-layer-builds-is-named-by-what-defines-it.md) ).
+  The ISO is downloaded beside it and removed once the install is done. An image nothing boots any more is
+  listed by `errand caches`, and removed by `errand caches --unused DAYS`. What is the project's — its data disk, `E:` — stays in
   `errand-outputs/builds/windows/` of the project's copy over there ( or under `builds_directory` ).
 - **A boot** starts from a fresh copy-on-write layer over that image — nothing a run left behind
   survives a restart — and the machine then stays up while a command uses it, or something errand
   started runs in it (a command whose laptop closed included), then `keep` more. All that time
   it holds its cores and memory, so it holds them **in the queue**, and shows in `errand queue`.
 - **A command** costs a sync of the project in: what changed since the last command, onto `E:`
-  (all of it with `data = None`). Then `fetch` comes back. Both go straight between here and an
-  errand agent in the guest, as for an `Ssh`. The machine that runs QEMU
-  holds no copy of the project. A file removed from the project is removed over there too, except
+  (all of it with `data = None`). Then `fetch` comes back. Both go between here and errand's agent
+  in the guest, as for an `Ssh`, through the agent of the machine that runs QEMU, which holds no copy
+  of the project. A file removed from the project is removed over there too, except
   in a zone (`build`, errand's outputs, the project's own). Commands on one machine take turns.
 
-The guest needs nothing for that beyond the Python errand runs in. The machine that runs QEMU needs
-`qemu-system-x86_64` and `qemu-img`, and an **x86-64 host**: KVM on Linux, HVF on an Intel
-Mac. Without hardware virtualization it works, in hours. When QEMU is missing, or `/dev/kvm` is there
-but not yours (the usual case over ssh), errand says which command fixes it on that machine.
+The guest needs nothing for that: the machine that runs QEMU sends it errand's own `errand.exe`,
+by `scp`. That machine needs `qemu-system-x86_64` and `qemu-img`, and an **x86-64 host**: KVM on
+Linux, HVF on an Intel Mac. Without hardware virtualization it works, in hours. When QEMU is missing,
+or `/dev/kvm` is there but not yours (the usual case over ssh), errand says which command fixes it on that machine.
 
 Apple Silicon cannot boot it, but can reach a machine that does — an `Ssh` in front:
 
@@ -70,22 +70,20 @@ errand.envs[ "win" ] = errand.Env( [ errand.Ssh( host = "x86-box", root = "/home
                                      errand.Windows( fetch = [ "build" ] ) ] )
 ```
 
-The layer does its own work through the machine `Ssh` leads to — `ctx.host`, a way to run a shell
-line over there and read its answer. What keeps the machine is over there too, with QEMU: a small
-**keeper** process, which errand's agent on that machine starts and owns, and whose child QEMU is.
-Whatever ends the keeper ends QEMU; whatever ends the agent ends the keeper, at the latest when the
-next agent starts there. A command holds the machine through that agent for as long as it runs,
-and a command killed or cut off lets go of it at once. The machine counts in that machine's
+What keeps the machine is over there, with QEMU: errand's agent on that machine starts QEMU and
+holds it, as it holds a service. An agent that is killed leaves it without a holder, and the next
+agent to start there stops it. A command holds the machine through that agent for as long as it
+runs, and a command killed or cut off lets go of it at once. The machine counts in that machine's
 [queue](../machine), and `errand vm stop` stops it there, through each `Ssh` of the project.
 → [ADR 0008](https://github.com/errand-run/errand/blob/main/docs/adr/0008-nothing-runs-unowned.md)
 `ERRAND_VM_VNC=1` shows the screen on `vnc://127.0.0.1:5901`, for watching an install go wrong.
 
 ## errand runs in it
 
-Every guest has a Python, and the guest is a place like any other. errand copies its
-own sources in, starts an agent there through the layer (`cd`, `vcvars64`, the variables of the
-layers after it), and runs everything through it: entries ( a `::` target ), files, commands, `-j`,
-with the same report and the same records, which come back here. `errand shell --env win` is
+The guest is a place like any other. errand sends its own `errand.exe` in, once per version
+( into `E:\errand-cache`, on the disk that is kept, or `C:\errand\cache` without one ), starts its
+agent there, and runs everything through it, each command after `vcvars64` and the variables of the
+layers after it: entries ( a `::` target ), files, commands, `-j`, with the same report and the same records, which come back here. `errand shell --env win` is
 `cmd.exe` in a pseudo-console, with colours, Ctrl-C and resizing.
 
 The machine is held for as long as the command runs, and `keep` says how long it stays up after

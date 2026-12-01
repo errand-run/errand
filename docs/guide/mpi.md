@@ -15,8 +15,8 @@ brings back one result. The script is the program of one rank: `from mpi4py impo
 The same command runs here, on another machine and on a cluster. Nothing about the launcher goes in
 the environment:
 
-- **here or over ssh**, the `mpiexec` beside the interpreter of the place ( the MPI of a conda or
-  micromamba environment, the one mpi4py was built against ), else the one on its `PATH`;
+- **here or over ssh**, the `mpiexec` the place finds where it finds the command, through its layers:
+  the MPI of a conda or micromamba environment, the one mpi4py was built against, else the system's;
 - **under [Slurm](/guide/layers/slurm)**, the allocation is asked for one task per rank, errand runs
   in it once, and starts the ranks with `srun`, spread over the nodes as the environment says
   ( `Slurm( nodes = 2, ntasks_per_node = 4 )` );
@@ -31,7 +31,7 @@ container in the stack, the ranks start outside it: the agent out there runs the
 rank enters the container on its own node.
 
 ```text
-srun --mpi=pmix --nodes 2 --ntasks 8 apptainer exec image.sif python parallel.py
+srun --overlap --mpi=pmix --nodes 2 --ntasks 8 apptainer exec image.sif python parallel.py
 ```
 
 The MPI of the image gets its rank from Slurm ( PMIx for Open MPI, PMI-2 for MPICH ). An `Mpi` layer
@@ -50,8 +50,9 @@ is asked for.
 
 ## An entry that needs ranks
 
-An [entry](./declaring-work) that only makes sense on several processes says so, as a default
-`--ranks` overrides:
+An [entry](./declaring-work) that only makes sense on several processes says so. It is a minimum:
+run on fewer, the entry asks errand for its ranks and is run again with them; `--ranks` can give
+more:
 
 ```python
 if test( "distributed", ranks = 4 ):
@@ -60,11 +61,8 @@ if test( "distributed", ranks = 4 ):
     assert comm.allreduce( 1 ) == comm.Get_size()
 ```
 
-For an entry, each rank runs its body. The ranks' lines arrive prefixed by the rank ( `[2] …` ),
-each rank writes `rank-<r>.json` beside `output.txt`, and the entry fails when one rank failed
-( `rank 2: AssertionError: …` ), is skipped when all of them skipped. Its results are rank 0's. A
-rank that fails calls `MPI.COMM_WORLD.Abort` once its record is written ( when mpi4py is loaded ),
-so the others are not left waiting in a collective.
+For an entry, each rank runs its body. Rank 0 speaks for it: its line, its status and its results
+are rank 0's. What the other ranks print is in the output, as the launcher passes it on.
 
 ## Next
 

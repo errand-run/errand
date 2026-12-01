@@ -7,7 +7,7 @@ Venv( python = "python" )
 ```
 
 An interpreter that is there: a venv's python, or any installed one. errand never builds it, nor installs anything
-into it ( [ADR 0044](../../adr/0044-what-a-layer-builds-is-named-by-what-defines-it) ): a venv of errand's is a `Uv` one.
+into it ( [ADR 0044](https://github.com/errand-run/errand/blob/main/docs/adr/0044-what-a-layer-builds-is-named-by-what-defines-it.md) ): a venv of errand's is a `Uv` one.
 
 ```python
 errand.Env( [ errand.Venv( python = ".venv-313/bin/python" ) ] )

@@ -9,9 +9,9 @@ for i in range( n ):
 ```
 
 ```text
-$ errand run --env cluster python solve.py
-…the output scrolls here…
-iteration 41 · ▕████▏      ▏ 41 % · 2 min left · residual 3e-07 ↘
+$ errand run --env cluster solve.py
+    │ …the output scrolls here…
+    ┆ 3 min 12 s · iteration 41 · ▕████      ▏ 41 % · 2 min left · residual 3e-07
 ```
 
 A run that takes hours says nothing until it ends: an iteration count, a residual going down, a
@@ -31,7 +31,7 @@ One call, three kinds of content, all optional:
 |---|---|---|
 | `text` | the current state, as a person reads it. It stays until another one is given | the text |
 | `done` | a fraction from 0 to 1 | a bar, and an estimated end |
-| `name = number` | named numbers, one **curve** each | the last value and its trend; a sparkline in the TUI, a [plot](#the-curves) on the page |
+| `name = number` | named numbers, one **curve** each | the last value; a sparkline in the TUI, a [plot](#the-curves) on the page |
 
 ```python
 errand.step( "assembling" )                       # just the text
@@ -85,8 +85,8 @@ A program that calls `view` prints nothing of it: where to look depends on who l
   said where it is **on the machine one looks from**, a link a terminal opens with a click:
 
   ```text
-  ╰ PASS solve  12 s
-      ↗ convergence.html  file:///Users/me/proj/errand-outputs/runs/solve/2026-11-18_10h02m11-lin@lmo/convergence.html
+      │ PASS solve.py  12 s
+      ↗ convergence.html  file:///Users/me/proj/errand-outputs/runs/solve.py/2026-11-18_10h02m11-lin@lmo/convergence.html
   ```
 
 - **Outside errand**, for a script run by hand, `view` says it itself, once per view, on the error output:
@@ -141,15 +141,18 @@ no merging: each call is a line.
 
 ## Where it shows
 
-**`errand run`**: on a terminal, one line at the bottom, rewritten in place while the output scrolls
-above it, and erased when the case ends. Off a terminal ( a pipe, a CI log ) nothing is drawn: the
-journal is in the record. A run on another machine sends its line back with the rest, and it is
-drawn here; it never gets into `output.txt`.
+**`errand run`**: on a terminal, one line at the bottom, after how long the run has taken. It is
+drawn once the output has paused for a second, rewritten in place, and erased when the output goes
+on or the run ends. Off a terminal ( a pipe, a CI log ) nothing is drawn: the journal is in the
+record. A run on another machine sends its line back with the rest, and it is drawn here; it never
+gets into `output.txt`.
 
-**`errand status`**: the same line, after `running`:
+**`errand status`**: the text and the bar, after `running`:
 
 ```text
-    lmo   3f2a9c1e  run solve.py  --env lin  12 min  running · iteration 41 · ▕████▏      ▏ 41 % · 2 min left · residual 3e-07 ↘
+running   ( on lmo )
+  proj
+    lmo  3f2a9c1e  solve.py  --env lin  12 min   running · iteration 41 · ▕███▎    ▏ 41 %
 ```
 
 **`errand tui`**: the process row shows the text and a bar. Its detail shows:

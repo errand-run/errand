@@ -67,7 +67,7 @@ errand.default_env = "here"
 		t.Errorf("errand check: %d %q %q", o.code, o.out, o.err)
 	}
 
-	// what goes first: what is made again by itself, after a while; the rest stays
+	// what goes first, when it is asked for: what is made again by itself, after a while; the rest stays
 	dir := filepath.Join(builds, "here", "cmake")
 	object := "\x7fELF\x02\x01" + strings.Repeat("o", 1000)
 	for name, text := range map[string]string{"lib.so": "\x7fELF\x02\x01so", "a.o": object, "sub/deep/b.o": object, "mesh.obj": "v 0 0 0\n", "c.gch": "gch", "notes.o": "not an object"} {
@@ -77,13 +77,18 @@ errand.default_env = "here"
 		}
 	}
 	there := func(name string) bool { _, err := os.Stat(filepath.Join(dir, name)); return err == nil }
+	asked := 1000.0 // ( by hand: what was not used for 1000 days goes whole )
 	purge := func(days float64) map[string]any {
 		t.Helper()
-		r := caches.PurgeCache(builds, caches.Clock()+days*86400, false, 1, "", nil)
+		r := caches.PurgeCache(builds, caches.Clock()+days*86400, false, 1, "", &asked)
 		if r == nil {
 			t.Fatal("not purged")
 		}
 		return r
+	}
+	// by itself ( the agent's round ), nothing goes for being unused only ( ADR 0045 )
+	if r := caches.PurgeCache(builds, caches.Clock()+20*86400, false, 1, "", nil); r["thinned"] != 0 || !there("a.o") {
+		t.Errorf("by itself: %v", r)
 	}
 	if r := purge(2); r["thinned"] != 0 || !there("a.o") {
 		t.Errorf("too soon: %v", r)
@@ -120,10 +125,14 @@ func TestIntermediatesOfACache(t *testing.T) {
 	}
 	now := caches.NowIso(caches.Clock())
 	write(`{"op": "create", "entry": "k", "product": ["k"], "intermediate": ["k/kernel.o", "../other.o"], "size": 2, "at": "` + now + `"}`)
-	purge := func(days float64) { caches.PurgeCache(root, caches.Clock()+days*86400, false, 1, "", nil) }
+	asked := 1000.0
+	purge := func(days float64) { caches.PurgeCache(root, caches.Clock()+days*86400, false, 1, "", &asked) }
 	there := func(rel string) bool { _, err := os.Stat(at(rel)); return err == nil }
 	if purge(1); !there("k/kernel.o") {
 		t.Error("too soon")
+	}
+	if caches.PurgeCache(root, caches.Clock()+20*86400, false, 1, "", nil); !there("k/kernel.o") {
+		t.Error("by itself")
 	}
 	if purge(20); there("k/kernel.o") || !there("k/lib.so") || !there("other.o") {
 		t.Errorf("after a while: %v %v %v", there("k/kernel.o"), there("k/lib.so"), there("other.o"))

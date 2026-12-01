@@ -6,14 +6,19 @@ errand status --mine   # this project in full, one line per other project
 ```
 
 ```text
-running   ( on mac, lmo: this machine, and every machine work was sent to from it )
+running   ( on mac, lmo, cinaps )
   guitar_2000
-    lmo          9d41c0e2  run scripts/train_v0.py  --env lmo  41 min  running
-    lmo          b6e07a15  run scripts/eval.py  --env lmo     3 min   running
+    lmo  9d41c0e2  scripts/train_v0.py  --env lmo  41 min   running · iteration 41 · ▕███▎    ▏ 41 %
+    lmo  b6e07a15  scripts/eval.py  --env lmo      3 min    waiting: room on lmo: gpus (0 free of 2, needs 1), 3 min
   sdot-ffi
-    lmo          3f2a9c1e  run tests/test_w2.py::*  --env lin  12 min  running
-    jz           7c01d2aa  run train.py  --env jz            2 min   waiting: slurm job 81234 pending, 2 min
-  lmo: windows vm 80103674 ready, 8 cpus 16G
+    cinaps  3f2a9c1e  tests/test_w2.py  --env cin  2 min    waiting: slurm job 81234: pending, 2 min
+  mac: agent ( machine, pid 75519 ) idle 12 s
+  lmo: agent ( machine, pid 3207652 ) 2 running
+  cinaps: agent ( machine, pid 1961742 ) 1 running
+  cinaps: slurm job 81234 pending
+  dormant, not asked: jz ( 3 d )
+launched, or left to be looked at   ( errand attach ID )
+  c7de7f9b  ended: PASS           local  2 h  bench.py
 ```
 
 One command answers the question you otherwise answer with an ssh per machine, a `ps`, a
@@ -21,21 +26,18 @@ One command answers the question you otherwise answer with an ssh per machine, a
 
 ## What it shows
 
-- **Runs**, wherever they are: here, over ssh, in an allocation, in a container, in a Windows guest.
-- **Where a run is**, when it says so with [`errand.step`](./steps): `running · iteration 41 · ▕████▏      ▏ 41 %`.
+- **Runs**, wherever they are: here, over ssh, in an allocation, in a container.
+- **Where a run is**, when it says so with [`errand.step`](./steps): `running · iteration 41 · ▕███▎    ▏ 41 %`.
 - **What waits** for something that is not there yet, in place of `running`:
-  `waiting: slurm job 81234 pending, 2 h 10`, `waiting: room on lmo: gpus (0 free of 2, needs 1)`,
-  `waiting: windows vm 80103674 booting`.
-- **What is kept warm**: an allocation held between commands, a Windows VM, environment agents and
-  processes with torch already imported (`Preload`). Each is listed; with `--mine`, agents and
-  zygotes are counted on one line.
-- **Orphans**: a process whose keeper died ( each run has one, which holds it whatever becomes of the
-  agents ). The next agent on that machine stops it.
-- **Unowned** processes (Linux): something errand started that no record holds any more, an older
-  errand's for instance. It is shown with the `kill` that stops it.
-- **Commands whose connection was lost**: still running, or finished and waiting for
-  [`errand attach`](./detached#close-the-laptop) to bring the results back.
-- **`--batch` submissions**, and how they are doing. → [Let it run](./detached)
+  `waiting: slurm job 81234: pending, 2 h 10`, `waiting: room on lmo: gpus (0 free of 2, needs 1), 3 min`.
+- **What is kept between commands**: the agents, an allocation held warm, a virtual machine, a
+  service, processes with torch already imported ( `Preload` ). With `--mine`, the agents of a machine
+  are counted on one line.
+- **Unowned** processes ( Linux ): something errand started that no agent holds any more, a run's
+  child left in a session of its own for instance. It is shown with the `kill` that stops it.
+- **What was launched, or left to be looked at**: a `--batch` run, or a command whose connection was
+  lost, that ended and was not followed to its end yet, or whose machine does not answer.
+  [`errand attach`](./detached#close-the-laptop) brings it back. → [Let it run](./detached)
 
 A machine that cannot be reached is listed as `cannot say`, with the reason, not silently skipped.
 
@@ -44,42 +46,40 @@ A machine that cannot be reached is listed as `cannot say`, with the reason, not
 ```bash
 errand stop 6575aafc            # that one, wherever it runs ( a prefix of its id is enough )
 errand stop 6575aafc ea9ec989   # several
-errand stop b7f3                # a --batch submission, by its id
 errand stop --mine              # everything this project runs, on every machine
 errand stop                     # at a terminal: what runs or waits, numbered; answer 1 3, 2-4 or all
 ```
 
+```text
+  6575aafc  stopped
+```
+
 The id is the one `errand status` shows on each run's line ( with `--mine`: at the end of the line of
-another project ). The run is found where `errand status` finds it, then its
-machine's agent stops it as `k` in `errand tui` does: INT, TERM after 2 s, KILL after 5 s, to its
-whole process group, then what it said must happen when it stops (a Slurm job it queued is
-cancelled). `errand stop` comes back once it is gone, and `errand status` no longer lists it.
+another project ), or the one `--batch` printed: a `--batch` run is stopped like any other. The run
+is found where `errand status` finds it, then the agent that holds it stops it: INT, TERM after 2 s,
+KILL after 5 s, to its whole process group. `errand stop` comes back once it is gone. Its record stays, with what it wrote; `errand forget ID` drops it from
+the list once it is over.
 
 A run **waiting** for room in a machine's queue ( `waiting: room on node14: the machine to itself` )
-is stopped the same way: its place in the queue goes with it, and what waited behind it moves up.
-This is how work left queued by a command stopped on this side is removed, without `errand tui`.
-
-A `--batch` submission is stopped by the id it was given: its session is a process of its
-environment's agent like any other; a Slurm job is `scancel`led. Its record stays, with what it wrote;
-`errand forget ID` drops it. A process in a Windows guest, or on a node of an allocation, is not
-stopped from here: `errand vm stop`, `errand agents stop`, or its own command.
+is stopped the same way: its place in the queue goes with it, and what waited behind it moves up. A
+run waiting for its Slurm job is stopped too, and the job cancelled, unless another run uses it.
 
 ## How it knows
 
-Every machine errand runs work on has an [agent](./agents). The agent writes down each process it
-starts, in its own directory, on that machine: the process group, its start time, the project.
+Every machine errand runs work on has an [agent](./agents). The agent writes down each job it
+starts, in its own directory on that machine ( `~/.cache/errand/main/place/<host>/<version>/jobs/` ):
+its process group, its start time, the project.
 
-`errand status` reads those records. It reads this machine directly, and every machine work was
-sent to from here over one ssh each. The list of those machines is the **ledger**,
-`~/.cache/errand/ledger/`, which keeps a machine for two weeks after its last use. Nothing is
-started to answer: no agent, no allocation, no VM.
+`errand status` asks each agent what it holds. It asks this machine's directly, and every machine
+work was sent to from here over the connection kept to it, or one ssh. The list of those machines is
+the **ledger**, `~/.cache/errand/main/machines/`, which keeps a machine for two weeks after its last
+use. Over there, nothing is started to answer: no agent, no allocation, no virtual machine.
 
-A Slurm allocation kept warm runs its agents on a compute node, where the login node can read
-neither their locks nor their processes. So for each allocation whose job runs, `errand status` asks
-its first node the same question, with `srun --overlap` inside the job: nothing new is asked of
-Slurm. Its rows show as `login > node`.
+A run handed to a Slurm allocation is followed by the agent of the login node that handed it, through
+the files it writes on the disk the nodes share, and the state of its job is asked of Slurm: it shows
+on the login node's line, like any other.
 
-Typed on a machine that runs work (a lab server, say), `errand status` shows everything its agents
+Typed on a machine that runs work ( a lab server, say ), `errand status` shows everything its agents
 run, whoever started it and from wherever.
 
 ### The machines asked
@@ -120,12 +120,12 @@ each once confirmed. Forgetting a machine stops nothing over there: `k`, or `err
 | what | how |
 |---|---|
 | the command in front of you | **Ctrl-C**. It reaches the work through every layer |
-| everything kept warm ( what runs goes on ) | `errand agents stop` |
-| what matches a name | `errand agents stop gpu` |
-| an agent, and the runs it follows with it | `errand agents stop --force` |
-| everything, then this machine's agent and page again ( errand changed ) | `errand agents restart` |
-| Windows VMs, here and over every `Ssh` | `errand vm stop` |
-| a `--batch` submission | see [Let it run](./detached) |
+| a run, wherever it is | `errand stop ID` |
+| what is kept between commands ( what runs goes on ) | `errand agents stop` |
+| the agents of the machines whose name matches | `errand agents stop lmo` |
+| the agents, and what they hold | `errand agents stop --force` |
+| everything that holds nothing, then this machine's agent again ( errand changed ) | `errand agents restart` |
+| the virtual machines, here and where the project's environments boot theirs | `errand vm stop` |
 
 Ctrl-C is handled by the agent over there, not by the errand in front of you: an interrupt first,
 a terminate after 2 s, a kill after 5 s, on the whole process group. It happens even if your
@@ -135,13 +135,11 @@ laptop's connection is already gone. → [Agents: Ctrl-C](./agents#ctrl-c-stops-
 
 | what dies | what happens |
 |---|---|
-| your laptop sleeps, the network drops | the work goes on; `errand attach` picks it up |
-| the errand command you typed | its agent stops what it started (unless it was `--batch`) |
-| an agent, by SIGTERM or a logout | it goes; what it ran goes on, each under its own keeper |
-| an agent, by SIGKILL or the OOM killer | what it ran goes on, each under its own keeper; the next agent follows it again |
-| a run's keeper, by SIGKILL or the OOM killer | its agent ends that run, or the next agent on that machine does |
-| a VM's keeper | QEMU goes with it |
-| the command waiting for a Slurm job | the job is cancelled; an allocation kept warm ends on its own once unused |
+| your laptop sleeps, the network drops, the terminal closes | the work goes on; `errand attach` picks it up |
+| the errand command you typed, killed | the same: the run is its agent's, not the command's |
+| an agent, by SIGTERM | it stops what it holds first, and each run's record says so |
+| an agent, by SIGKILL or the OOM killer | the next agent on that machine ends what it held, and each run's record says why; a run handed to Slurm goes on, and is followed again |
+| a service, a virtual machine, when the agent that held it was killed | the next agent on that machine stops it |
 
 That is the rule behind the whole part: **nothing errand starts runs without someone on that
 machine keeping track of it.** The design is in
@@ -151,4 +149,4 @@ machine keeping track of it.** The design is in
 ## Next
 
 [Agents and keeping warm](./agents) · [Sharing a machine](./machine) ·
-[Slurm allocations](./layers/slurm) · [Windows VMs](./layers/windows)
+[Slurm allocations](./layers/slurm) · [Virtual machines](./layers/windows)

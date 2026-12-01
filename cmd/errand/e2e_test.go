@@ -1324,7 +1324,7 @@ func TestAFileByItsURL(t *testing.T) {
 errand.envs[ 'local' ] = errand.Env( [ ] )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
 `)
-	downloads := filepath.Join(p.root, "errand-cache", "downloads")
+	downloads := filepath.Join(p.cache(), "held", "data") // ( ADR 0045: the copies of this file system, not the project's )
 	// a run asks for a file by its URL, and is given its path: fetched once, under the hash of what came
 	get := `cat "$("$ERRAND" download ` + server.URL + `/data/a.txt)"`
 	o := p.errand("", "run", "-q", "sh", "-c", get+`; "$ERRAND" download `+server.URL+`/data/a.txt`)
@@ -1361,22 +1361,22 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj
 	if o.code != 0 || o.out != "contents of /data/far.txt\n" || !strings.Contains(o.err, "has no way to "+server.URL+"/data/far.txt -- downloading it here") {
 		t.Fatalf("a download for a machine with no way out: exit %d, %q %q", o.code, o.out, o.err)
 	}
-	copyOf := filepath.Join(p.far, "home", "copy", "proj")
-	if kept, _ := filepath.Glob(filepath.Join(copyOf, "errand-cache", "downloads", "*", "far.txt")); len(kept) != 1 {
-		t.Errorf("the file, in the copy over there: %v", kept)
+	farData := filepath.Join(p.farCache(), "held", "data")
+	if kept, _ := filepath.Glob(filepath.Join(farData, "*", "far.txt")); len(kept) != 1 {
+		t.Errorf("the file, in the copies over there: %v", kept)
 	}
 	if kept, _ := filepath.Glob(filepath.Join(downloads, "*", "far.txt")); len(kept) != 1 || hits["/data/far.txt"] != 1 {
-		t.Errorf("the file, in the project here: %v, fetched %d times", kept, hits["/data/far.txt"])
+		t.Errorf("the file, in the copies here: %v, fetched %d times", kept, hits["/data/far.txt"])
 	}
-	if left, _ := filepath.Glob(filepath.Join(copyOf, "errand-cache", "downloads", ".errand-work", "wanted", "*")); len(left) != 0 {
-		t.Errorf("a request left over there: %v", left)
+	if kept, _ := filepath.Glob(filepath.Join(p.far, "home", "copy", "proj", "errand-cache", "downloads", "*", "far.txt")); len(kept) != 0 {
+		t.Errorf("the project's downloads, filled: %v", kept)
 	}
 	// nobody follows: the request waits, the run with it; somebody comes, and it is answered
 	o = p.errand("", "run", "--batch", "-q", "--env", "box", "sh", "-c", `cat "$("$ERRAND" download `+server.URL+`/data/later.txt)"`)
 	id := strings.Fields(o.out + " x")[0]
 	time.Sleep(2 * time.Second)
-	if waiting, _ := filepath.Glob(filepath.Join(copyOf, "errand-cache", "downloads", ".errand-work", "wanted", "*")); len(waiting) != 1 || hits["/data/later.txt"] != 0 {
-		t.Fatalf("with nobody following, the request waits: %v, fetched %d times", waiting, hits["/data/later.txt"])
+	if hits["/data/later.txt"] != 0 {
+		t.Fatalf("with nobody following, the request waits: fetched %d times", hits["/data/later.txt"])
 	}
 	if o = p.errand("", "attach", id); o.code != 0 || o.out != "contents of /data/later.txt\n" {
 		t.Errorf("answered once somebody came: exit %d, %q %q", o.code, o.out, o.err)

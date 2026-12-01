@@ -220,6 +220,9 @@ func mergeLine(m map[string]any, line map[string]any) {
 			"shared": Truthy(line["shared"]), "size": asInt(line["size"]), "cost_s": cost, "deps": deps, "view": view,
 			"created": at, "used": later(old),
 		}
+		if label, _ := line["label"].(string); label != "" { // what a person reads for it, when its key does not say ( a hash )
+			entries[key].(map[string]any)["label"] = label
+		}
 	case "use":
 		for _, k := range ListOf(line["entries"]) {
 			if e, ok := entries[fmt.Sprint(k)].(map[string]any); ok {
@@ -514,9 +517,11 @@ func cacheReport(m map[string]any, gone []string, freed int64) map[string]any {
 	return map[string]any{"removed": removed, "freed": freed, "entries": n, "size": size}
 }
 
-// PurgeCache: compact, then remove what the rules say, judging the `deps` of `view`'s entries only, and marking
-// `dead` those found dead but used within a day. `unused`: also the entries not shared, not used for that many days,
-// and then the shared entries nothing needs, at once. -> nil if another compactor holds the cache.
+// PurgeCache: compact, then remove what is dead -- judging the `deps` of `view`'s entries only, and marking `dead`
+// those found dead but used within a day. `unused` ( asked by hand ): also the entries not shared, not used for that
+// many days, then the shared entries nothing needs, at once, and the intermediates of what was not used for two weeks
+// ( ADR 0039's first level ). Without it nothing goes for being unused only ( ADR 0045 ). -> nil if another compactor
+// holds the cache.
 func PurgeCache(root string, now float64, dry bool, wait float64, view string, unused *float64) map[string]any {
 	unlock := lockCache(root, wait)
 	if unlock == nil {
@@ -571,7 +576,10 @@ func PurgeCache(root string, now float64, dry bool, wait float64, view string, u
 		sizeBuilds(root, m)
 	}
 	freed := dropEntries(root, m, gone, dry)
-	thinned, lighter := thin(root, m, now, dry)
+	thinned, lighter := 0, int64(0)
+	if unused != nil { // what is only unused goes when it is asked for, never by itself ( ADR 0045 )
+		thinned, lighter = thin(root, m, now, dry)
+	}
 	if !dry {
 		m[purgedKey(view)] = NowIso(now)
 		_ = saveCache(root, m)

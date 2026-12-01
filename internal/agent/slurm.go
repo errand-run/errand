@@ -604,7 +604,7 @@ func (b *batchJob) again(code int) []runinfo.Launched {
 			f.Close()
 		}
 	}
-	rec.NoteAsked(asks, b.spec.Redo == nil, next, said, refused)
+	rec.NoteAsked(asks, b.spec.Redo == nil || code == 75, next, said, refused) // ( 75: the whole run stopped, every entry of it asked )
 	_ = kit.WriteRecord(path, rec)
 	runinfo.Settled(b.meta.Leaf, nil, "")
 	return next

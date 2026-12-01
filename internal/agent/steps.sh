@@ -34,8 +34,11 @@ result() {
     printf '{%s}\n' "$errand_line" >> "$ERRAND_RESULTS" 2>/dev/null
     return 0
 }
+local_path() {
+    "$ERRAND" local-path "$@"
+}
 download() {
-    "$ERRAND" download "$@"
+    "$ERRAND" local-path "$@"
 }
 require() {
     [ -n "$ERRAND_ASKS" ] || return 0

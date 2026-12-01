@@ -38,6 +38,7 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/caches"
+	"github.com/errand-run/errand/internal/data"
 	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/download"
 	"github.com/errand-run/errand/internal/filesync"
@@ -68,7 +69,6 @@ type Place struct {
 	claims     int // places in the machine's queue held for the runs of such agents
 	busy       int // commands in progress
 	idleSince  time.Time
-	prunedAt   time.Time // the versions of services, last purged
 	retired    bool
 	leaving    bool                // told to go: it answers nobody new
 	told       chan struct{}       // that it is time to
@@ -249,7 +249,7 @@ func makePlace(dir string, keep float64, kind, parent string) *Place {
 	return &Place{Dir: dir, Root: filepath.Dir(dir), kind: kind, parent: parent, keep: time.Duration(keep * float64(time.Second)),
 		jobs: map[string]*job{}, batch: map[string]*batchJob{},
 		held: &filesync.SyncedCopies{Of: map[string]*filesync.Selection{}}, idleSince: time.Now(), changed: make(chan struct{}), told: make(chan struct{}, 8),
-		wants: download.WantsBook{Tried: map[string]time.Time{}, Pending: map[string]download.Want{}}}
+		wants: download.WantsBook{Tried: map[string]time.Time{}, Pending: map[string]download.Want{}, Asked: map[string]bool{}}}
 }
 
 func PlaceMain(args []string) int {
@@ -345,6 +345,7 @@ func PlaceMain(args []string) int {
 			a.keep = time.Duration(sharedAgent * float64(time.Second))
 		}
 		go a.rounds()
+		data.Resume(a.dataHooks()) // what an agent that went left under way
 	}
 	if mine := filepath.Dir(kit.SelfPath()); filepath.Dir(mine) == filepath.Join(kit.LocalCache(), "bin") {
 		defer dirlock.Use(mine, "an agent")() // ( seen by the rounds of every machine that shares this directory )
@@ -646,6 +647,8 @@ func (a *Place) serve(req map[string]any, f *reach.FarChan) {
 		f.Reply(map[string]any{"ok": true, "version": system.Version, "release": reach.Release, "host": queue.Host(), "machine": system.MachineID(), "home": home, "cache": kit.LocalCache(), "running": a.running()})
 	case "want":
 		a.serveWant(req, f)
+	case "data", "data_look", "data_read", "data_via":
+		a.serveDataOp(req, f)
 	case "claim":
 		a.serveClaim(req, f)
 	case "depend":

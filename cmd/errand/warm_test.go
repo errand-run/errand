@@ -49,6 +49,11 @@ errand.default_env = "warm"
 	if o := p.errand("", "run", "--env", "not", "w.py", "0"); o.code == 0 || !strings.Contains(o.err, "needs a Mac reachable by ssh") || !strings.Contains(o.err, "name one in hosts.py") {
 		t.Errorf("an environment that is missing says what: exit %d %q", o.code, o.err)
 	}
+	// one of several runs not started because its environment is missing: the summary says so, as the exit code does
+	if o := p.errand("", "run", "--grid=,", "--env", "warm,not", "w.py", "0"); o.code == 0 || strings.Contains(o.out+o.err, "all good") ||
+		!strings.Contains(o.out+o.err, "NOT RUN w.py 0  the environment not: needs a Mac reachable by ssh") {
+		t.Errorf("a run whose environment is missing is not one that passed: exit %d %q %q", o.code, o.out, o.err)
+	}
 	tools := p.tools()
 	_ = os.WriteFile(filepath.Join(tools, "nix"), []byte("#!/bin/sh\necho \"nix $*\"\n"), 0o755)
 	if o := p.errand("", "run", "-q", "--env", "nix", "echo", "x"); o.out != "nix develop .#dev -c echo x\n" {

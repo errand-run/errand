@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .dirlock import DirLock
 
-ZONE = "errand-cache/downloads"      # as the program has it ( ADR 0013 )
+ZONE = "errand-cache/downloads"      # a project's downloads of before ADR 0045: read, never filled
 WORK = ".errand-work"
 TAG  = "Signature: 8a477f597d28d172789f06886806bc55\n# made by errand: regenerated when missing\n"
 
@@ -119,27 +119,64 @@ def name_of( url: str ) -> str:
     return name or "download"
 
 
-def download( url: str, sha256: str | None, name: str | None, root ) -> Path:
-    """As the program does: the file under its hash, one fetch of a URL at a time, whole or not there. With no way to the URL,
-    nobody is asked: an error."""
+def errand_dir() -> Path:
+    """errand's directory on this machine, for this account and instance ( as the program has it: `system.Cache` )"""
+    base = os.environ.get( "ERRAND_CACHE_DIR" ) or str( Path.home() / ".cache" / "errand" )
+    return Path( base ) / ( os.environ.get( "ERRAND_INSTANCE" ) or "main" )
+
+
+def copies() -> Path:
+    """The copies of data on this file system ( ADR 0045 ), where the program keeps them"""
+    return errand_dir() / "held" / "data"
+
+
+def _journal( line: dict ):
+    """a line of the copies' journal ( ADR 0020's format ), as the program writes it"""
+    import socket
+    d = copies() / "errand-cache-journal"
+    d.mkdir( parents = True, exist_ok = True )
+    line[ "at" ] = time.strftime( "%Y-%m-%dT%H:%M:%SZ", time.gmtime() )
+    with open( d / f"{socket.gethostname().split( '.' )[ 0 ]}-{os.getpid()}-errand.jsonl", "a" ) as f:
+        f.write( json.dumps( line ) + "\n" )
+
+
+def local_path( address: str, sha256: str | None, name: str | None, root ) -> Path:
+    """As the program does, for what this Python can reach alone: a file at a URL, under its hash, one fetch of it at a time,
+    whole or not there; a path of this machine as it is. With no way to it, nobody is asked: an error."""
     sha256 = sha256.lower() if sha256 else None
-    d = Path( root ) / ZONE
+    scheme = address.split( "://" )[ 0 ].lower() if "://" in address else ""
+    if scheme == "file" or ( scheme == "errand" and address.split( "/" )[ 2 ].lower() in ( "here", "localhost" ) ):
+        path = Path( "/" + address.split( "://", 1 )[ 1 ].split( "/", 1 )[ 1 ] ) if scheme == "errand" else Path( address[ len( "file://" ): ] )
+        if not path.exists():
+            raise RuntimeError( f"{address}: {path} is not there" )
+        if sha256 and path.is_file() and _sha_of( path ) != sha256:
+            raise RuntimeError( f"{address}: its sha256 is not {sha256} as asked" )
+        return path
+    if scheme not in ( "http", "https" ):
+        raise RuntimeError( f"{address}: errand's program is needed for it ( errand local-path ), and is not here" )
+    url = address
+    d = copies()
     key = hashlib.sha256( url.encode() ).hexdigest()[ :32 ]
     name = name or name_of( url )
     if name in ( ".", ".." ) or any( c in name for c in "/\\" ):
-        raise ValueError( f"download( {url!r}, name = {name!r} ): the name of a file" )
-    index = d / "by-url" / f"{key}.json"
+        raise ValueError( f"local_path( {url!r}, name = {name!r} ): the name of a file" )
+    index = d / "by-address" / f"{key}.json"
+    old = Path( root ) / ZONE
 
     def have():
-        sha, called = sha256, name
-        if not sha:
+        if sha256:
+            for at in ( d, old ):
+                if ( at / sha256 / name ).is_file():
+                    return at / sha256 / name
+        for at, f in ( ( d, index ), ( old, old / "by-url" / f"{key}.json" ) ):
             try:
-                got = json.loads( index.read_text() )
+                got = json.loads( f.read_text() )
                 sha, called = str( got[ "sha256" ] ), str( got.get( "name" ) or name )
             except ( OSError, ValueError, KeyError, TypeError ):
-                return None
-        p = d / sha / called
-        return p if p.is_file() else None
+                continue
+            if ( not sha256 or sha == sha256 ) and ( at / sha / called ).is_file():
+                return at / sha / called
+        return None
 
     found = have()
     if found:
@@ -183,11 +220,22 @@ def _fetch( url, sha256, name, d, index, have ) -> Path:
         os.replace( part, d / digest / name )
         index.parent.mkdir( parents = True, exist_ok = True )
         tmp = index.with_name( f".{index.name}.{os.getpid()}.part" )
-        tmp.write_text( json.dumps( { "url": url, "sha256": digest, "name": name } ) )
+        tmp.write_text( json.dumps( { "address": url, "sha256": digest, "kind": "file", "name": name, "size": size, "at": time.time() } ) )
         os.replace( tmp, index )
+        _journal( { "op": "create", "entry": digest, "product": [ digest ], "intermediate": [ ], "needs": [ ], "shared": False,
+                    "size": size, "cost_s": 0, "deps": { }, "label": name } )
+        _journal( { "op": "use", "entries": [ digest ] } )
         return d / digest / name
     finally:
         try:
             part.unlink()
         except OSError:
             pass
+
+
+def _sha_of( path: Path ) -> str:
+    h = hashlib.sha256()
+    with open( path, "rb" ) as f:
+        for chunk in iter( lambda: f.read( 1 << 20 ), b"" ):
+            h.update( chunk )
+    return h.hexdigest()

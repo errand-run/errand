@@ -41,9 +41,14 @@ matches everything: `cuda |` selects every environment.
 | `cuda = False` | `cuda=False`, `cuda=no`, `cuda=0`, and `cuda` alone: the tag is *present* |
 | `fp = "64"` | `fp=64` |
 | `fp = 64` | `fp=64`: the int and the string are the same here |
+| `fp = "32\|64"` | `fp=32` and `fp=64`: the environment covers either, and `--grid=, --fp 32,64` makes two runs in it |
 
 A tag used **without** `=` asks only whether it is there. That is why `cuda` matches
 `cuda = False`: the environment did mention it. Write `cuda=True` when you mean the value.
+
+`has_tag` reads the tags a run is given ( `$ERRAND_TAGS`, `fp=64,cuda` ), where a tag declared `False` is left out:
+inside the run, `has_tag( "cuda" )` and `has_tag( "cuda=False" )` are both false there, and `has_tag( "!cuda" )` is
+true. Test a false tag with `!`. Outside errand, a file run by hand, `has_tag` answers yes to everything.
 
 ## Examples
 

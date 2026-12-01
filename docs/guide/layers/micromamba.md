@@ -8,7 +8,7 @@ Micromamba( name = "", python = None, channels = [ "conda-forge" ], packages = [
 ```
 
 A conda environment. What it is depends on what the layer says
-( [ADR 0044](../../adr/0044-what-a-layer-builds-is-named-by-what-defines-it) ):
+( [ADR 0044](https://github.com/errand-run/errand/blob/main/docs/adr/0044-what-a-layer-builds-is-named-by-what-defines-it.md) ):
 
 - **declared by its contents** ( `python`, `packages`, `pip`, `requirements`, `develop` ): it is **errand's**. errand resolves
   it where it runs, writes the resolution down in the project's `errand-envs.lock`, builds it in its store on that machine,
@@ -38,7 +38,7 @@ errand.Env( [ errand.Micromamba( "demo", python = "3.12", packages = [ "numpy", 
 there ( micromamba for the conda part, uv for the pip part ), and the side you typed on writes the result into
 `errand-envs.lock`, beside `errand-envs.py`. Commit it: another machine like that one installs exactly those packages,
 without resolving. A changed declaration is resolved again, and is another environment; the old one stays until nothing uses
-it. `errand setup --update` is not needed to pick up a change: the declaration's hash says when.
+it. Nothing has to be run to pick up a change: the declaration's hash says when.
 
 **A machine like that one** has the same platform, a card or none as the solver saw it ( `__cuda` ), and meets what the
 packages need of the machine ( `__glibc >=2.28`, `__cuda >=12`… ). Two Linux machines with different drivers share a
@@ -62,8 +62,9 @@ runs in it as it is.
 **By hand**: `errand shell --env X`, or `errand python --env X`, which prints the interpreter to give an editor ( the
 overlay's, when there is one ). `micromamba activate demo` does not know it: it is not in your root prefix.
 
-**Tidied by itself**: an environment that a project's lock holds stays; one that no project declares any more goes after 30
-days unused ( 7 on a shared machine ), with the packages nothing links any more.
+**Tidied by hand**: `errand caches` says which environments no project declares any more, and since when they are unused;
+`errand caches --unused DAYS` removes them, with the packages nothing links any more. An environment a project's lock holds
+stays.
 
 ## An environment of yours
 

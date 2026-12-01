@@ -31,17 +31,20 @@ the next time its page needs it.
 
 ## A run's page
 
-`errand run` prints, under each run's head, the address of its page; `-O` ( `--open` ) opens it
-in the browser by itself, a tab per run for the first few, then the main page:
+`errand run` prints, under each run's head, the address of its page, then its directory, where its
+files come back; `-O` ( `--open` ) opens the page in the browser by itself, a tab per run for the
+first few, then the main page:
 
 ```text
-  ▸ train  lin  lmo
-    ↗ http://127.0.0.1:20501/r/3f2a9c1e
+  ▸ train.py
+    ↗ http://127.0.0.1:20501/r/3f2a9c1e5d7b0a42
+    ↗ file:///home/me/proj/errand-outputs/runs/train.py/2026-11-18_10h02m11-lmo@lmo/
 ```
 
 What it shows, as it happens:
 
-- **the console**, stdout and stderr, as the program writes them;
+- **the console**, stdout and stderr, as the program writes them; a long line is not wrapped, it
+  scrolls sideways;
 - **where the run is**: the text and bar of its last [step](./steps), the estimated end, how long
   since the last step ( a run that hangs shows ), a curve per value it reports;
 - **its curves**, drawn: the entry `steps`, after the console. A click on a value among the facts shows or
@@ -63,8 +66,8 @@ for it in range( n_iter ):
         errand.view( "mesh.png", title = "current mesh" )    # on the page a moment later
 ```
 
-The address holds no secret, and works for a run on any machine: the page is served by this
-machine's agent, which asks the others.
+The address holds no secret, and works for a run on any machine: the page is served on this
+machine, and asks the agents of the others.
 
 ## Runs
 
@@ -93,9 +96,10 @@ sdot-ffi/
 
 ## The detail
 
-Right of the list, the row chosen: its run's page ( above ), its facts, its views and outputs. The
-output chosen is shown below them, text, image or HTML, and opens whole in a tab of its own.
-A row can also be killed, through every layer, once confirmed.
+Right of the list, the row chosen: its run's page ( above ), its facts, its views and outputs. A run
+that waits says why under its name ( `waits: room on lmo: cpus …` ), until it starts. The output
+chosen is shown below them, text, image or HTML, and opens whole in a tab of its own. A row can also
+be killed, through every layer, once confirmed.
 
 ## Machines
 
@@ -114,7 +118,7 @@ Tab `3`. Where errand keeps things, one row per **mount**, with the machines tha
 
 ```text
 ▾ /home/h  nfs c3po:/users/anedp/h          shared by cinaps, node14 · 1 directory of errand's
-    errand's own    /home/h/.cache/errand · the same directory for cinaps, node14
+    errand's own    /home/h/.cache/errand/main · the same directory for cinaps, node14
 ▾ cinaps  /workdir2                          xfs on cinaps · nfs 10.15.25.1:/workdir2 on node14
   ▾ loom                                     1 place · 58 entries · 35.7 MB
 ▾ Lmo  /data                                 ext4 /dev/sdb1 · this machine's own
@@ -143,24 +147,25 @@ last served.
 
 ## Keeping its address
 
-The page is served by this machine's host agent, which stops when unused: a bookmark then finds nothing.
+The page is served by a program of its own, `errand web serve`, started when it is asked for and gone
+after 15 minutes without a request: a bookmark then finds nothing.
 
 ```bash
 errand web keep           # the system keeps the page's port and the stores'
-errand web keep off       # gives them back
+errand web unkeep         # gives them back
+errand web stop           # the page's program stops now
 ```
 
 With `keep`, `launchd` ( macOS ) or `systemd --user` ( Linux ) listens on the page's port and the stores' in errand's
-stead. At the first connection it starts a small relay, which starts the host agent if need be and passes the
-connection on; after five minutes without one the relay goes, and nothing of errand's runs until the next. The host
-agent listens behind it on ports of its own, so it can stop, restart, or hand over to a newer errand while the page
-keeps its address ( and its login ). `errand status` lists what the system keeps. Not on Windows for now, never on a
-shared machine.
+stead. At the first connection it starts a small relay, which starts the page's program if need be and passes the
+connection on; after five minutes without one the relay goes, and nothing of errand's runs until the next. The
+page's program listens behind it on ports of its own, so it can stop, restart, or hand over to a newer errand while
+the page keeps its address ( and its login ). Never on a shared machine or a cluster.
 
 ## From another machine
 
-`errand web` opens the page in the browser and prints its address. It is served by this machine's
-host agent, on `127.0.0.1` only, one per user and machine. The port is open to every user of the
+`errand web` opens the page in the browser and prints its address. It is served on `127.0.0.1` only,
+one page's program per user and machine. The port is open to every user of the
 machine, so the page is served only to who holds a token: `errand web` opens it with a code used once,
 then a cookie keeps it. `errand web token` prints the token, for another browser.
 

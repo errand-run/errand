@@ -2,7 +2,7 @@ import { defineConfig } from 'vitepress'
 
 export default defineConfig( {
   title: "errand",
-  description: "Run it there as if it were here: your command in a container, on a server over ssh, in a Slurm allocation or a Windows VM, with the place set up, the files synced both ways, and nothing left behind.",
+  description: "Run it there as if it were here: errand runs your work through layers of places, ssh, containers, Slurm, virtual machines, with files synced both ways, runs you watch and talk with, and caches on every machine.",
   lang: 'en-US',
 
   // GitHub Pages under github.com/errand-run/errand
@@ -39,20 +39,19 @@ export default defineConfig( {
           { text: 'Tutorials', link: '/tutorials/', collapsed: true, items: [
             { text: '1 · Four environments',              link: '/tutorials/environments' },
             { text: '2 · Numbers over two machines',      link: '/tutorials/two-machines' },
-            { text: '3 · A cluster and a Windows VM',     link: '/tutorials/cluster-and-vm' },
+            { text: '3 · A cluster and a virtual machine',     link: '/tutorials/cluster-and-vm' },
             { text: '4 · A parallel computation',         link: '/tutorials/parallel' },
           ] },
         ]
       },
       {
-        text: 'Places', collapsed: true,
+        text: 'Run it there', collapsed: true,
         items: [
-          { text: 'Environments',         link: '/guide/environments' },
+          { text: 'Running a command',        link: '/guide/running' },
+          { text: 'Environments',             link: '/guide/environments' },
           { text: 'Layers', link: '/guide/layers/', collapsed: true, items: [
             { text: 'Ssh',                       link: '/guide/layers/ssh' },
             { text: 'Slurm',                     link: '/guide/layers/slurm' },
-            { text: 'Windows',                   link: '/guide/layers/windows' },
-            { text: 'WindowsBox',                link: '/guide/layers/windows-box' },
             { text: 'Apptainer, Docker, Podman', link: '/guide/layers/containers' },
             { text: 'Micromamba, Conda',         link: '/guide/layers/micromamba' },
             { text: 'Venv, Uv',                  link: '/guide/layers/venv' },
@@ -61,36 +60,41 @@ export default defineConfig( {
             { text: 'Mpi',                       link: '/guide/layers/mpi' },
             { text: 'Preload',                   link: '/guide/layers/preload' },
             { text: 'Vars',                      link: '/guide/layers/vars' },
+            { text: 'Windows VM',                link: '/guide/layers/windows' },
+            { text: 'WindowsBox',                link: '/guide/layers/windows-box' },
             { text: 'Missing',                   link: '/guide/layers/missing' },
           ] },
-          { text: 'Automatic installations', link: '/guide/upkeep' },
-          { text: 'Choosing by tags',     link: '/guide/tags' },
-        ]
-      },
-      {
-        text: 'Running', collapsed: true,
-        items: [
-          { text: 'Running a command',        link: '/guide/running' },
-          { text: 'Results and records',      link: '/guide/output' },
+          { text: 'Choosing by tags',         link: '/guide/tags' },
           { text: 'Smart sync',               link: '/guide/sync' },
-          { text: 'Data and results, computed once', link: '/guide/caching' },
-          { text: 'Where a run is: steps',    link: '/guide/steps' },
-          { text: 'What a run says, in any language', link: '/guide/protocol' },
+          { text: 'Automatic installations',  link: '/guide/upkeep' },
           { text: 'Let it run: --batch, attach', link: '/guide/detached' },
-          { text: 'Several runs: grids',      link: '/guide/matrices' },
-          { text: 'Several processes (MPI)',  link: '/guide/mpi' },
-          { text: 'Every run, live: errand web', link: '/guide/web' },
-        ]
-      },
-      {
-        text: 'Nothing left behind', collapsed: true,
-        items: [
           { text: 'What is running',          link: '/guide/status' },
           { text: 'Agents and keeping warm',  link: '/guide/agents' },
+          { text: 'Several runs: grids',      link: '/guide/matrices' },
+          { text: 'Several processes (MPI)',  link: '/guide/mpi' },
+        ]
+      },
+      {
+        text: 'Watch it live', collapsed: true,
+        items: [
+          { text: 'Every run: errand web',    link: '/guide/web' },
+          { text: 'Steps, curves and views',  link: '/guide/steps' },
+          { text: 'Results and records',      link: '/guide/output' },
+        ]
+      },
+      {
+        text: 'A cache on every machine', collapsed: true,
+        items: [
+          { text: 'Caches',                   link: '/guide/caching' },
+          { text: 'Where errand writes',      link: '/guide/storage' },
+        ]
+      },
+      {
+        text: 'Talk with the run', collapsed: true,
+        items: [
           { text: 'Sharing a machine',        link: '/guide/machine' },
           { text: 'Servers kept while used',  link: '/guide/serve' },
-          { text: 'Slurm allocations',        link: '/guide/layers/slurm' },
-          { text: 'Windows VMs',              link: '/guide/layers/windows' },
+          { text: 'In any language',          link: '/guide/protocol' },
         ]
       },
       {
@@ -108,18 +112,12 @@ export default defineConfig( {
         ]
       },
       {
-        text: 'Project', collapsed: true,
-        items: [
-          { text: 'Configuration',       link: '/guide/configuration' },
-          { text: 'Where errand writes', link: '/guide/storage' },
-        ]
-      },
-      {
         text: 'Reference', collapsed: true,
         items: [
           { text: 'Command line',    link: '/reference/cli' },
           { text: 'Python API',      link: '/reference/python-api' },
           { text: 'Tag expressions', link: '/reference/expressions' },
+          { text: 'Configuration',   link: '/guide/configuration' },
         ]
       },
     ],

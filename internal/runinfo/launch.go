@@ -9,6 +9,7 @@ import (
 
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/queue"
+	"github.com/errand-run/errand/internal/reach"
 )
 
 // LaunchSpec is what a run is, said before it exists.
@@ -73,6 +74,8 @@ type LaunchSpec struct {
 	// the surroundings of whoever typed the command, when it was typed on the machine that runs it: an agent's own
 	// are those of the day it was started
 	Environ []string `json:"environ,omitempty"`
+	// the data it reads ( `--data`, ADR 0045 ): copied where it runs before it takes its turn
+	Data []DataAsk `json:"data,omitempty"`
 }
 
 // TtySpec: what a run's terminal is -- the terminal of whoever typed the command, as it was when the run was asked for.
@@ -99,3 +102,10 @@ type Launched struct {
 }
 
 func StampOf(when float64) time.Time { return time.Unix(0, int64(when*1e9)) }
+
+// DataAsk is data a run reads, said when it is launched: its address, and how the machine that launched it reaches the
+// source's machine ( nil: it does not, or the source is on that machine )
+type DataAsk struct {
+	Address string          `json:"address"`
+	Via     *reach.HostSpec `json:"via,omitempty"`
+}

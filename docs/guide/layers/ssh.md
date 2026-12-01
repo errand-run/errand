@@ -2,12 +2,12 @@
 
 ```python
 Ssh( host, root = None, python = "python3", options = [ ], also = [ ],
-     errand_outputs_directory = None, cache = None, user = None, jump = None )
+     errand_outputs_directory = None, cache = None, user = None, jump = None, shared = None )
 ```
 
 Everything after it runs on `host`. The project is pushed there before the command, and what the
 command wrote is brought back after it. Both go through errand's agent over there, so that
-machine needs ssh and a Python, nothing else.
+machine needs ssh, nothing else: errand sends its own program there.
 
 ```python
 # errand-envs.py
@@ -18,19 +18,22 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "gpu-box", root = "/home
 ```
 
 ```bash
-errand run --env box -o python train.py
+errand run --env box train.py
 ```
 
 ```text
-box · 1 entry  box@gpu-box
-▸ python  python · args=train.py
-  │ epoch 1  loss 0.41
-PASS python  12 min 03 s
+▸ gpu-box → apptainer:cuda.sif                                  ↑ 214 files · 3.1 MB · 2.4 s
+  ▸ train.py
+    ↗ file:///home/me/proj/errand-outputs/runs/train.py/2026-11-30_14h02m11-box@gpu-box/
+    │ epoch 1  loss 0.41
+    │ PASS train.py  12 min
 ```
 
-The push before and the pull after are said at the bottom of the terminal while they last
-( `↑ sync push → gpu-box:/home/me/proj · 3 s` ), then gone: what they came to — files, bytes,
-seconds — is in the run's journal, `steps.jsonl` ( [Results and records](../output#on-the-terminal) ).
+The first line says where the run goes. While the project is pushed, its right side says so
+( `↑ push → gpu-box · 3 s` ), then what the push came to: files, bytes, seconds. The pull after
+the run is said while it lasts, and on a line of its own when it took more than two seconds
+( `↓ pull ← gpu-box: 3 files, 48 MB, 4.1 s` ). The run's directory, here, is the one it had over
+there, brought back ( [Results and records](../output#on-the-terminal) ).
 
 It **must be the first layer**: `errand.Env()` refuses a stack where it is not.
 
@@ -38,39 +41,39 @@ It **must be the first layer**: `errand.Env()` refuses a stack where it is not.
 |---|---|
 | `host` | what ssh reaches: a name from your `~/.ssh/config`, or `user@host` |
 | `root` | where the project goes over there. Default: the same path as here |
-| `python` | the interpreter to try first over there, when no later layer chooses one ( [below](#nothing-to-install-over-there) ) |
+| `python` | what a command's first word `python` runs over there, when no later layer chooses the interpreter ( [below](#nothing-to-install-over-there) ) |
 | `options` | passed to ssh: a port, an identity |
 | `user` | the login over there, when `host` does not say it ( `User` in `~/.ssh/config` ) |
 | `jump` | a gateway to go through, or a list of them in order ( `ProxyJump` in `~/.ssh/config` ): `"me@gate.example.org"`. See [below](#a-gateway-on-the-way) |
 | `also` | sibling checkouts the work needs ( `[ "../loom" ]` ), pushed to the same relative place over there |
 | `cache` | where errand keeps what is its own over there ( its program, its agent, what it downloads ), in place of `~/.cache/errand`: `"/workdir/me/errand"`, `"$SCRATCH/errand"`. See [below](#where-errand-keeps-its-own) |
+| `shared` | a machine shared with others: what errand leaves there goes sooner, and no port is kept. `None`: as the machine says ( Slurm there: shared ). See [On a shared machine](../agents#on-a-shared-machine) |
 | `errand_outputs_directory` | where errand writes for the project over there: runs, builds, state. Say `/scratch/me/proj-out`; the project's copy then holds a symlink `errand-outputs` to it. See [Where errand writes](../storage) |
 
 ## Nothing to install over there
 
-errand needs nothing installed on the other machine:
+errand needs nothing installed on the other machine, not even a Python:
 
-- **Its sources travel.** The package is copied to `~/.cache/errand/src/<version>-<checkout>/`, one
-  copy per checkout here, and started from there. The errand that answers is the one that asked.
-- **It finds a Python to start on.** When a later layer chooses the interpreter ( `Venv`,
-  `Micromamba`, `Uv`, a container ), that one. Otherwise it looks where the command starts, after
-  `Module`, `Nix` or `Vars`: the `python` named here, then `python3`, `python3.14` … down to 3.8.
-- **Or it makes one for itself.** With none recent enough, it makes one for errand alone in
-  `~/.cache/errand/python`: with `uv` if the machine has it, else micromamba, mamba or conda, else
-  with a `uv` fetched from astral.sh into `~/.cache/errand/uv`. Nothing is put on the `PATH`, no shell
-  profile is touched. A couple of seconds, once.
+- **Its program travels.** errand asks the machine what it is ( `uname` ), and sends it the errand
+  built for that system, once per version, into `~/.cache/errand/main/bin/<hash>/errand`. The errand
+  that answers is the one that asked.
+- **A command's Python is the place's.** When a later layer chooses the interpreter ( `Venv`,
+  `Uv`, `Micromamba`, a container ), that one. Otherwise a first word `python` is the first of the
+  `python` named here, `python`, `python3` that the place has, after `Module`, `Nix` or `Vars`.
+  errand itself runs on none.
+
+The first command to reach a machine says it, under the line of where the run goes:
 
 ```text
-  errand: no python >= 3.8 here: making one for errand alone, in /home/me/.cache/errand/python
-  errand: neither uv nor micromamba nor conda: fetching uv into /home/me/.cache/errand/uv
+▸ gpu-box → apptainer:cuda.sif                                  ↑ 214 files · 3.1 MB · 2.4 s
+  ┆ errand: sending itself to gpu-box ( linux/amd64, 4.8 MB )
 ```
 
-Under a scheduler, the command starts on a compute node that may have no network. The search is then
-made once on the machine ssh reaches, before submitting, and the job finds the result in
-`~/.cache`, in the home directory the nodes share.
+Under a scheduler, the command starts on a compute node. The node's agent is the same file, started
+from the home the nodes share, or from the `cache` below, which must then be a directory they see too.
 
-Everything errand made for itself is in `~/.cache/errand` ( `main/`, and an instance's beside it ): removing that directory
-undoes it.
+Everything errand made for itself is in `~/.cache/errand` ( `main/`, the errand in use, and an instance's beside it ):
+removing that directory undoes it.
 
 ### Under a name that does not change
 
@@ -102,33 +105,30 @@ machine's queue is one all the same.
 
 ## One connection, kept
 
-The first command to reach a host starts an **agent** there, through one ssh. Every later command
-goes through it, the pushes and pulls included, and nothing logs in again. Here, a **hub** keeps the
-connection open between commands. Past the layers, a second agent runs with the environment's own
-interpreter, inside the micromamba environment, the module, the container: the layers are entered
-once, not once per command. All of them stop on their own after 15 minutes unused.
+The first command to reach a host starts errand's **agent** there, through one ssh. This machine's
+agent keeps that connection open between commands: every later command goes through it, the pushes
+and pulls included, and nothing logs in again. A container gets an agent of its own inside it, so
+that it is entered once, not once per command; a venv or a micromamba environment needs none. All
+of them stop on their own after 15 minutes unused ( 2 on a shared machine ).
 
 What the agents start writes its output to disk over there, so a dropped connection or a closed
 laptop loses nothing: [`errand attach`](../detached#close-the-laptop) follows the work again.
 
 → [Agents and keeping warm](../agents)
 
-## The paths are computed before the run happens
+## Only this command's runs come back
 
-The same rules, applied to the same command, give the same paths on both sides. Over there,
-before anything runs, the preparation writes a [plan](../environments#preparing-then-running) that
-names the directories the command will write. Only those come back: the runs of this command in
-`errand-outputs/runs/`, the directories asked for with `--pull`, and the `back`
-[zones](#what-gets-pushed). The rest of the remote tree, which holds other runs from other days,
-stays where it is.
+Over there, a run's directory is named before it starts, and said back here. Only it comes back,
+with the directories asked for with `--pull` and the `back` [zones](/guide/sync#what-gets-pushed).
+The rest of the remote tree, which holds other runs from other days, stays where it is.
 
-A [grid](../matrices) is expanded over there too, one plain run per combination.
+A [grid](../matrices) is expanded here: one run per combination, each sent over there.
 
 ## Through an interactive shell
 
 ssh runs commands non-interactively, and so never reads the rc file that puts micromamba, cargo or
-nvm on the `PATH`. errand runs the remote command through an interactive shell ( `$SHELL -ic` ),
-which reads it. That is the difference between `micromamba -n myenv run` working over there and not.
+nvm on the `PATH`. errand starts its agent over there through an interactive shell ( `$SHELL -ic` ),
+which reads it. That is the difference between `micromamba run -n myenv` working over there and not.
 
 ## options go to ssh
 
@@ -180,7 +180,7 @@ errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "login.hpc", root = 
 ## Results are pulled, not pushed
 
 A finished remote run stays over there until something collects it: the command you wait for, as its
-last step, else `errand attach`, `errand status` or `errand watch`. → [What comes back](../sync#what-comes-back)
+last step, else `errand attach` or `errand status`. → [What comes back](../sync#what-comes-back)
 
 ## What only this machine can supply
 

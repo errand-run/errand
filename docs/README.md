@@ -14,10 +14,12 @@ npm run preview    # serve what was built
 
 ```
 index.md                 the home page: the tagline, by hand vs with errand, what you stop doing
-guide/                   the documentation: Start, Places, Running, Nothing left behind,
-                         Test suites and entries, Project (the sidebar in config.mts is the order)
-tutorials/               three walkthroughs, in order
-reference/               the command line, the Python API, tag expressions
+guide/                   the documentation: Start, Run it there, Watch it live, A cache on every
+                         machine, Talk with the run, Test suites and entries (the sidebar in
+                         config.mts is the order)
+tutorials/               four walkthroughs, in order
+reference/               the command line, the Python API, tag expressions, layers, runners
+adr/                     the decisions, and why
 .vitepress/config.mts    nav, sidebar, base
 .vitepress/theme/        the CSS that makes it errand's, and `Term.vue` + `scenes.js`: the terminal
                          recordings (`<Term scene="tui" />`), drawn by hand, cell by cell

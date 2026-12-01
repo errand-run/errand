@@ -74,8 +74,7 @@ errand.Apptainer( image = "containers/main.sif", recipe = "containers/main.def",
 
 Under Slurm, the ranks of an MPI run start outside the image, with `srun`, and each enters it on its
 node: `srun … apptainer exec image.sif python …`. The MPI of the image must speak the PMI that `srun`
-offers ( PMIx for Open MPI, PMI-2 for MPICH ). `--cleanenv` or `--containall` in `flags` hides from
-errand the agent that starts them, and the run is then skipped.
+offers ( PMIx for Open MPI, PMI-2 for MPICH ).
 → [Several processes, in a container](../mpi#in-a-container)
 
 ## Docker, Podman
@@ -89,7 +88,7 @@ Runs the command with `docker run --rm`. `image` is a tag ( `myproj:1` ), `recip
 `Dockerfile` it is built from; a change to it, or to what its `COPY` and `ADD` take from the project, rebuilds it.
 
 An image errand builds from a recipe is errand's: one it has no record of having built is built again, the one there
-kept ( `.prev` for an Apptainer image ), never adopted ( [ADR 0044](../../adr/0044-what-a-layer-builds-is-named-by-what-defines-it) ).
+kept ( `.prev` for an Apptainer image ), never adopted ( [ADR 0044](https://github.com/errand-run/errand/blob/main/docs/adr/0044-what-a-layer-builds-is-named-by-what-defines-it.md) ).
 
 `user` defaults to your own uid and gid. A run writes its results into the project, and a
 daemon-backed container writes as root unless told otherwise: the next run outside the container
@@ -98,14 +97,15 @@ rootless, already runs as you, and passes no `--user`.
 
 ## What the place must have
 
-Before anything is built, errand checks the place: `Apptainer` needs its `exe`; `Docker` and `Podman`
-their engine, and that `docker info` ( or `podman info` ) answers. A failure stops the command and
-says what is missing, and on which machine:
+Before it builds an image, errand checks the place: `Apptainer` needs its `exe`; `Docker` and
+`Podman` their engine, and that `docker info` ( or `podman info` ) answers. A failure ends the run
+as failed, and says what is missing, and on which machine:
 
 ```text
-  box: on build-box: apptainer, not found ( apptainer:mylib.sif )
+errand: on build-box: apptainer, not found ( apptainer:mylib.sif )
 ```
 
-A Docker or Podman container does not see the home directory where errand puts its own sources on
-a machine ( [Nothing to install over there](./ssh#nothing-to-install-over-there) ): there, errand
-must be installed in the image. Apptainer sees it, and needs nothing.
+Nothing of errand's is installed in the image. errand mounts its own program into the container, at
+the path it has on the machine ( [Nothing to install over there](./ssh#nothing-to-install-over-there) ),
+with its own directory, and starts an agent in it. That agent runs the commands: the container is
+entered once, not once per command.

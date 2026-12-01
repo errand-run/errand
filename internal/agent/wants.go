@@ -52,7 +52,7 @@ func (a *Place) watchWants() {
 		a.wants.Mu.Lock()
 		changed := false
 		for id := range a.wants.Pending { // answered by somebody, or given up by its run
-			if !seen[id] {
+			if !seen[id] && !a.wants.Asked[id] {
 				delete(a.wants.Pending, id)
 				delete(a.wants.Tried, id)
 				changed = true
@@ -106,7 +106,7 @@ func (a *Place) pendingFor(root string) []download.Want {
 	defer a.wants.Mu.Unlock()
 	var out []download.Want
 	for _, w := range a.wants.Pending {
-		if len(w.Dir) >= len(root) && w.Dir[:len(root)] == root {
+		if w.Project == root || (len(w.Dir) >= len(root) && w.Dir[:len(root)] == root) {
 			out = append(out, w)
 		}
 	}

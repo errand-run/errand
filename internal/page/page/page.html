@@ -219,8 +219,9 @@ h3 { font-size: 12px; color: var(--dim); font-weight: 600; margin: 14px 0 4px; t
 .out .go a { color: var(--acc); text-decoration: none; padding: 0 4px; }
 .console { margin-top: 12px; }
 .chead { color: var(--acc); font-weight: 700; }
-.lines { border-left: 2px solid var(--line); margin: 2px 0 2px 6px; padding: 2px 0 2px 10px; white-space: pre-wrap;
-         word-break: break-all; background: var(--pre); border-radius: 0 5px 5px 0; }
+.lines { border-left: 2px solid var(--line); margin: 2px 0 2px 6px; padding: 2px 0 2px 10px; white-space: pre;
+         overflow-x: auto; background: var(--pre); border-radius: 0 5px 5px 0; }
+.why { color: var(--wait); margin: 2px 0 6px; }
 .lines.err { border-left-color: var(--wait); }
 .cend { margin-left: 6px; } .cend .st { font-weight: 700; }
 .st.PASS { color: var(--ok); } .st.FAIL, .st.ERROR, .st.TIMEOUT { color: var(--bad); } .st.SKIP { color: var(--wait); }
@@ -504,7 +505,7 @@ function toggle(r) {
     else { folded.delete(r.fold); opened.add(r.fold); }
     keep("opened", [...opened]); keep("folded", [...folded]); return refresh();
   }
-  const inOpened = r.kind == "group" || r.kind == "centries", set = inOpened ? opened : folded;
+  const inOpened = r.kind == "group" || r.kind == "centries" || r.kind == "cache", set = inOpened ? opened : folded;
   set.has(r.fold) ? set.delete(r.fold) : set.add(r.fold); keep(inOpened ? "opened" : "folded", [...set]); refresh();
 }
 // a node folded with the row looked at under it: the cursor goes to the node ( else the page would keep it shown )
@@ -603,7 +604,9 @@ function badgeOf(f) {
 const COVERED = new Set(["machine", "project", "what", "env", "status", "state", "started", "took", "leaf"]);
 function runHead(f) {
   const what = f.what || det.title, name = what.includes("::") ? what.split("::").slice(1).join("::") : what;
-  let h = `<div class="head">${badgeOf(f)}<h2 title="${esc(what)}">${esc(name)}</h2></div><div class="chips">`;
+  let h = `<div class="head">${badgeOf(f)}<h2 title="${esc(what)}">${esc(name)}</h2></div>`;
+  if (/^waiting:/.test(f.state || "")) h += `<div class="why">${esc(f.state.replace(/^waiting:\s*/, "waits: "))}</div>`;   // why it waits: gone once it runs
+  h += `<div class="chips">`;
   const machine = det.machine || (f.machine || "").split(" ")[0];
   if (machine) h += chip("machine", f.machine || machine, {machine}, "the machine: its row, in the machines tab");
   if (f.env) h += chip("env", f.env, {env: f.env}, "its environment: every run in it ( the filter )");

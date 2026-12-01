@@ -50,15 +50,14 @@ with another runner's targets rather than ignored. `-e` picks *what* runs; `-t` 
 
 ## Several at once: `-j`
 
-`-j N` runs N runs at the same time, one process each: N files, or N points of a grid. A single run
-has nothing to run beside it, so `-j N` goes to its tool when the runner says how: pytest-xdist's
-`-n N` for pytest ( installed by the same rule as pytest ), `--test-threads N` for cargo. The run's
-claim then asks for N cpus. A runner without a parallelism of its own ( Catch2, a script ) says so,
-and runs alone.
+`-j N` runs N runs at the same time, one process each: N files, or N points of a grid. With fewer
+files than N, a file asked for whole ( `::*` ) is split: its tool says what it holds, and its tests
+are spread over several runs of it, each named `1/8`, `2/8`… after the file. A file run whole without
+`::`, a script, is one run whatever `-j` says.
 
 ```bash
-errand run -j 8 tests/test_big.py      # one file, eight pytest-xdist workers
-errand run -j 8 'tests/**::*'          # eight files at a time
+errand run -j 8 'tests/test_big.py::*'    # one file's tests, spread over eight runs
+errand run -j 8 'tests/**::*'             # eight files at a time
 ```
 
 ## What a bare `errand run` runs: `default_run`
@@ -69,7 +68,8 @@ errand.default_run = [ "tests/**::*", "cpp/**::*" ]
 ```
 
 `errand run` alone runs these targets, written from the project root. Without `default_run`, it
-prints the help: errand does not guess what "everything" means for your project.
+says there is nothing to run, and how to name a target: errand does not guess what "everything"
+means for your project.
 
 `errand init` reads the directory and writes the runner lines and a `default_run` that fit it into
 `errand-project.py`, in comments: nothing is active until you uncomment it, and `errand run` itself

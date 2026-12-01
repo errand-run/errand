@@ -1326,7 +1326,7 @@ func (u *Ui) storageRows(q UiAsked) []UiRow {
 						}
 					}
 					fold := "entries:" + p
-					isOpen := q.Opened[fold]
+					isOpen := q.Opened[fold] || q.Unfold // ( a row looked for by its key: all of them )
 					line := fmt.Sprintf("%.0f entries  %s", kit.Num(c["entries"], 0), sizeText(kit.Num(c["size"], 0)))
 					mark := ""
 					if n := kit.Num(c["dead"], 0); n > 0 {
@@ -1345,7 +1345,7 @@ func (u *Ui) storageRows(q UiAsked) []UiRow {
 					var names []string
 					for n, v := range list {
 						e, _ := v.(map[string]any)
-						if q.All || e["dead"] != nil || e["unused"] == true {
+						if q.All || q.Unfold || e["dead"] != nil || e["unused"] == true {
 							names = append(names, n)
 						}
 					}
@@ -1359,7 +1359,15 @@ func (u *Ui) storageRows(q UiAsked) []UiRow {
 						} else if e["unused"] == true {
 							flag = "unused"
 						}
-						rows = append(rows, UiRow{Key: rowKey("centry", m.Name(), p+" "+n), Label: n, Detail: strings.TrimSpace(sizeText(kit.Num(e["size"], 0)) + "  " + flag), Kind: "centry", Depth: 2, Machine: ptr(m.Name()), What: e, on: m})
+						label := n
+						if l := kit.Text(e["label"]); l != "" { // ( a copy of data: its name, then what it holds )
+							label = l + "  " + n[:min(12, len(n))]
+						}
+						used := ""
+						if u := kit.Text(e["used"]); len(u) >= 10 {
+							used = "used " + u[:10]
+						}
+						rows = append(rows, UiRow{Key: rowKey("centry", m.Name(), p+" "+n), Label: label, Detail: strings.TrimSpace(sizeText(kit.Num(e["size"], 0)) + "  " + used + "  " + flag), Kind: "centry", Depth: 2, Machine: ptr(m.Name()), What: e, on: m})
 					}
 					if len(names) == 0 {
 						rows = append(rows, UiRow{Key: rowKey("cnote", m.Name(), p+" none"), Label: "nothing dead or unused ( all: every entry )", Kind: "note", Depth: 2, Machine: ptr(m.Name()), on: m})
@@ -1386,7 +1394,11 @@ func (u *Ui) CacheRemoval(row *UiRow, how string, days float64) (string, []strin
 	switch {
 	case row.Kind == "centry":
 		req["keys"] = []string{kit.Text(w["key"])}
-		what = kit.Text(w["key"]) + " of " + what
+		if key, l := kit.Text(w["key"]), kit.Text(w["label"]); l != "" { // ( a copy of data: by its name, not its hash )
+			what = l + " ( " + key[:min(12, len(key))] + " ) of " + what
+		} else {
+			what = key + " of " + what
+		}
 	case how == "dead" || how == "unused":
 		req["rule"] = how
 		what = "what is " + how + " in " + what

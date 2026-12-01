@@ -2,8 +2,10 @@ package runinfo
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -25,6 +27,19 @@ func Target(words []string, root, cwd string) (argv []string, path, file string)
 		return append([]string{abs}, words[1:]...), rel, rel
 	}
 	return words, filepath.Base(first), ""
+}
+
+// Short: a result as a line says it -- a number to about 4 digits, a whole one whole ( the record keeps every digit );
+// anything else as it is
+func Short(v any) string {
+	f, ok := v.(float64)
+	switch {
+	case !ok:
+		return fmt.Sprint(v)
+	case f == math.Trunc(f) && math.Abs(f) < 1e15:
+		return strconv.FormatFloat(f, 'f', -1, 64)
+	}
+	return strconv.FormatFloat(f, 'g', 4, 64)
 }
 
 func Took(seconds float64) string {

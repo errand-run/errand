@@ -16,6 +16,10 @@ SCAN = "_errand_scan"
 # reported, and it fails the run.
 broken: list = [ ]
 
+# Files that withdrew themselves while being read ( `sys.exit` before declaring anything ), from the last `collect`: they
+# hold no entry here, and a run that asked for them is skipped, not failed ( the guide's "Skipping a file that does not apply" ).
+withdrawn: list = [ ]
+
 
 def import_file( path: Path, root: Path ):
     """Import `path` under `_errand_scan.<dir>...<stem>`. Its ancestors are namespace packages with their real paths, so that
@@ -59,6 +63,7 @@ def collect( files: list, root: Path ) -> tuple:
     """-> ( the entries of the files, { module name: path } )"""
     E.begin_collection()
     broken.clear()
+    withdrawn.clear()
     modules = { }
     for f in files:
         try:
@@ -70,6 +75,8 @@ def collect( files: list, root: Path ) -> tuple:
             continue
         if module is not None:
             modules[ name ] = f
+        else:
+            withdrawn.append( f )
     return list( E.collected ), modules
 
 

@@ -26,6 +26,8 @@ var verbs = []struct{ name, what, usage, options string }{
   --no-setup                   the environment used as it is
   --no-queue                   this run does not wait, and does not hold
   --pull DIR                   on another machine: bring DIR back afterwards. Repeatable
+  --data ADDRESS               data the run reads ( errand://MACHINE/abs/path, http(s)://… ): copied where it runs while it
+                               waits its turn, so that errand.local_path( ADDRESS ) finds it there. Repeatable
   --force                      on another machine: what is in the way there and is not errand's is moved aside, not waited for
   --keep-remote[=PATH,…]       on another machine: what is in the way there and is not errand's is left as it is, not pushed
   -x, --exclusive              the machine to itself
@@ -99,8 +101,14 @@ var verbs = []struct{ name, what, usage, options string }{
   --to pages|key:NAME          authorize: who may ask for it -- a key, by its hash; pages, by their description ( --spec - )
   --host H                     list, stop, release, connect, authorize, authorized, withdraw: on another machine`},
 	{"hold", "a claim held while stdin is open", "errand hold [--gpus N] [--gpu-ram S] [--ram S] [--cpus N] [-x] [-n LABEL]", ""},
-	{"download", "a file into the project's cache, as errand.download does", "errand download URL [--sha256 H]", ""},
-	{"caches", "the caches of the libraries the runs use, and what they no longer need, removed", "errand caches [MACHINE...] [--dry-run] [--unused DAYS]", ""},
+	{"local-path", "the path of data at an address, on this machine: its source when this machine sees it, else its copy, made when missing", "errand local-path ADDRESS [--sha256 H] [--name NAME]", `
+  ADDRESS                      errand://MACHINE/abs/path ( a machine of errand machines ), http(s)://…, file:///abs/path
+  --sha256 H                   a check: a copy with that hash serves with no way to the source; another is an error
+  --name NAME                  http: what the file is called ( default: from its URL )`},
+	{"download", "the same as local-path, its name of before", "errand download ADDRESS [--sha256 H] [--name NAME]", ""},
+	{"caches", "what errand keeps on a machine: the libraries' caches, the copies of data, the store; what is dead removed, what is unused proposed", "errand caches [MACHINE...] [--dry-run] [--unused DAYS]", `
+  --unused DAYS                also remove what was not used for DAYS days: entries of the caches, copies of data, what the store holds
+  --dry-run                    say what would go, and remove nothing`},
 	{"build-dir", "where what a project builds goes, made: cmake -B \"$( errand build-dir )\"", "errand build-dir [--env ENV] [NAME]", `
   --env ENV                    the environment it is built in, each its own; its machine's path, when it is elsewhere`},
 	{"python", "the interpreter an environment runs, on its machine: for an editor, or $( errand python ) x.py", "errand python [--env ENV]", ""},

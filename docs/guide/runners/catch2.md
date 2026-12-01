@@ -20,7 +20,7 @@ errand.runners.replace( errand.Catch2( dir = "cpp", build = "cmake --build build
 | `dir` | the directory its sources must be under. Default: anywhere |
 | `pattern` | which of them are suites. Default `test_*.cpp`; a source must also mention catch |
 | `build` | the command **you** already build with, or a list of them, run in order. Runs once, during the preparation |
-| `binary` | where a source's executable lands. `{stem}` is the source's name, `{dir}` its directory. Default: beside it, without the extension |
+| `binary` | where a source's executable lands. `{stem}` is the source's name, `{dir}` the runner's `dir` ( the source's directory when there is none ). Default: beside it, without the extension |
 | `{build_dir}` | in `build` and `binary`: this environment's own [build directory](/guide/caching#build-directories) ( `errand.configure( build = … )` moves it ). The build also gets it as `ERRAND_BUILD_DIR` |
 | `args` | extra arguments passed to the binary |
 | `zones` | where its tool writes outside the run's directory: `{ "/htmlcov": "back" }`. See [What a tool writes elsewhere](./#what-a-tool-writes-elsewhere) |
@@ -52,25 +52,34 @@ errand.runners.replace( errand.Catch2(
 
 `errand run` compiles first, then runs:
 
+```text
+  build: cmake -S . -B errand-outputs/caches/build/local/main -DCMAKE_BUILD_TYPE=Release
+  build: cmake --build errand-outputs/caches/build/local/main --parallel
+  2 runs
+▸ laptop
+  ▸ tests/test_edges.cpp::*
+    ↗ file:///home/me/04-catch2/errand-outputs/runs/tests/test_edges.cpp/2026-12-01_11h02m07-local@laptop/
+    │ PASS tests/test_edges.cpp::*  9 ms · 3 passed · assertions 3
+▸ laptop
+  ▸ tests/test_stats.cpp::*
+    ↗ file:///home/me/04-catch2/errand-outputs/runs/tests/test_stats.cpp/2026-12-01_11h02m07-local@laptop/
+    │ PASS tests/test_stats.cpp::*  1.9 s · 5 passed · mean_10k_ns 9079.9 · median_10k_ns 9371.57 · assertions 6
+==============================================
+  all good
 ```
-  build ( catch2 ): cmake -S . -B errand-outputs/caches/build/local/main -DCMAKE_BUILD_TYPE=Release
-  build ( catch2 ): cmake --build errand-outputs/caches/build/local/main --parallel
-  built in 19.5 s
 
-========== 2 entries  default  … ==========
-PASS test_edges.cpp (test_edges.cpp)
-PASS test_stats.cpp (test_stats.cpp)
-```
+The binaries write their report to the run's directory, and nothing on the terminal.
 
 - The build is part of the **preparation**: it runs once for the command, before any test starts,
-  in the place the tests run. If it fails, nothing runs, and the compiler's output is shown.
+  in the place the tests run. Its output is kept, not shown. If it fails, nothing runs, and the end
+  of what it wrote is shown.
 - `{build_dir}` is the environment's own [build directory](/guide/caching#build-directories): two environments never share a binary.
-- Deciding what to recompile is CMake's job. The second run says `built in 1.7 s`.
+- Deciding what to recompile is CMake's job: the second command's build is quick.
 - To compile in one allocation and run in another, give the preparation its own layers:
   [Preparing, then running](/guide/environments#preparing-then-running).
 
 The record of `tests/test_stats.cpp` holds what the binary reported, Catch2's benchmarks included:
 
 ```yaml
-results: { mean_10k_ns: 9079.9, median_10k_ns: 9371.57, passed: 5, failed: 0, assertions: 6 }
+results: { mean_10k_ns: 9079.9, median_10k_ns: 9371.57, assertions: 6, passed: 5, failed: 0, skipped: 0 }
 ```

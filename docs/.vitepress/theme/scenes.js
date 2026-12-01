@@ -53,48 +53,64 @@ class Grid {
 }
 
 // ── one command, four contexts ───────────────────────────────────────────────
+//
+// The lines under the boxes are the ones errand prints ( internal/draw/render.go, command/elsewhere.go,
+// runinfo/farrun.go ): the place, the push, a wait while it lasts, the run with its page and its directory,
+// what it writes behind the bar, its step line while it lasts, what comes back, how it ended.
 
 function stack() {
-  const cols = 66, rows = 20
+  const cols = 74, rows = 23
+  const cmd = '$ errand run --env cluster-jax train.py --lr 1e-3'
   const nest = [
-    { r: 2, c: 1, h: 9, w: 62, title: 'your laptop' },
-    { r: 3, c: 3, h: 7, w: 58, title: 'ssh · gpu-box' },
-    { r: 4, c: 5, h: 5, w: 54, title: 'slurm · partition gpu · node042' },
-    { r: 5, c: 7, h: 3, w: 50, title: 'apptainer · cuda.sif' },
+    { r: 2, c: 1, h: 9, w: 70, title: 'your laptop' },
+    { r: 3, c: 3, h: 7, w: 66, title: 'ssh · gpu-box' },
+    { r: 4, c: 5, h: 5, w: 62, title: 'slurm · partition gpu · node042' },
+    { r: 5, c: 7, h: 3, w: 58, title: 'apptainer · jax-cuda.sif' },
   ]
-  const log = [
-    [ 'push', 'sync the project to gpu-box' ],
-    [ 'wait', 'sbatch --partition gpu     job 48213' ],
-    [ 'run',  'apptainer exec cuda.sif   (rebuilt only if the .def changed)' ],
-  ]
+  const L = 12   // first line of what errand prints
   const frames = []
-  const draw = ( { typed = 0, depth = 0, logged = 0, running = false, dots = 0, back = 0, done = false } ) => {
+  const draw = ( { typed = 99, depth = 0, push = 0, waiting = false, begun = false, out = 0, pct = 0, back = false, done = false } ) => {
     const g = new Grid( rows, cols )
-    const cmd = '$ errand run --env cluster train.py'
     g.put( 0, 1, '$ ', 'dim' ).put( 0, 3, cmd.slice( 2, 2 + typed ), 'b' )
     for ( let i = 0; i < depth; i++ ) {
-      const n = nest[ i ]
-      const active = running ? true : i === depth - 1
+      const n = nest[ i ], active = begun && !done ? true : i === depth - 1 && !done
       g.box( n.r, n.c, n.h, n.w, n.title, active ? 'run' : 'dim', active ? 'run' : 'dim' )
     }
-    if ( depth === nest.length ) g.put( 6, 9, 'train', running ? 'b' : '' ).put( 6, 25, running ? '.'.repeat( dots ) : '', 'run' )
-    for ( let i = 0; i < logged; i++ ) {
-      g.put( 12 + i, 2, '→', 'run' ).put( 12 + i, 4, log[ i ][ 1 ], 'dim' )
+    if ( begun ) {
+      const full = Math.round( pct / 10 )
+      g.put( 6, 9, 'train.py', done ? '' : 'b' )
+      g.put( 6, 19, '▕' + '█'.repeat( full ) + ' '.repeat( 10 - full ) + '▏', done ? 'ok' : 'run' ).put( 6, 32, `${ pct } %`, 'dim' )
     }
-    if ( back >= 1 ) g.put( 15, 2, '←', 'ok' ).put( 15, 4, 'sync runs/train.py/train/…/ back to your laptop', 'dim' )
-    if ( done ) g.put( 17, 2, 'PASS', 'ok' ).put( 17, 7, 'train  cluster@gpu-box  42.1s  runs/train.py/train/latest/', '' )
+    let y = L
+    if ( depth >= 2 ) g.put( y++, 1, '▸ gpu-box → ssh gpu-box · slurm:gpu -> apptainer:jax-cuda.sif', 'place' )
+    if ( push === 1 ) g.put( y - 1, 62, '↑ push → gpu-box', 'dim' )
+    if ( push === 2 ) g.put( y++, 3, '↑ push → gpu-box:~/proj: 3 files, 41 kB, 0.4 s', 'dim' )
+    if ( waiting ) g.put( y++, 3, '◌ waiting for an allocation  ( job 48213, pending )', 'wait' )
+    if ( begun ) {
+      g.put( y++, 3, '▸ train.py --lr 1e-3', 'run' )
+      g.put( y++, 5, '↗ http://127.0.0.1:8790/r/3f9a1c07', 'dim' )
+      g.put( y++, 5, '↗ file://~/proj/errand-outputs/runs/train.py/…-cluster-jax@gpu-box/', 'dim' )
+      const lines = [ 'loading 48 000 images', 'jax devices: [CudaDevice(id=0)]', 'epoch 1  loss 0.912' ]
+      for ( let i = 0; i < out; i++ ) g.put( y++, 1, '│ ', 'dim' ).put( y - 1, 3, lines[ i ] )
+      if ( !done && pct ) g.put( y++, 1, '│ ', 'dim' ).put( y - 1, 3, `epoch ${ 1 + Math.floor( pct / 10 ) } · ▕${ '█'.repeat( Math.round( pct / 10 ) ) }${ ' '.repeat( 10 - Math.round( pct / 10 ) ) }▏ ${ pct } % · ${ Math.max( 1, Math.round( ( 100 - pct ) / 14 ) ) } min left · loss ${ ( 0.9 * Math.exp( -pct / 30 ) ).toFixed( 3 ) }`, 'dim' )
+    }
+    if ( back ) g.put( y++, 3, '↓ pull ← gpu-box: 4 files, 18.2 MB, 1.1 s', 'dim' )
+    if ( done ) g.put( y++, 1, 'PASS', 'ok' ).put( y - 1, 6, 'train.py  6 min 12 s · loss 0.031 · accuracy 0.987', '' )
     return g.html()
   }
-  const cmdLen = 'errand run --env cluster train.py'.length
-  for ( let t = 0; t <= cmdLen; t += 3 ) frames.push( { ms: 45, html: draw( { typed: Math.min( t, cmdLen ) } ) } )
-  frames.push( { ms: 500, html: draw( { typed: cmdLen } ) } )
-  for ( let d = 1; d <= nest.length; d++ ) {
-    frames.push( { ms: 650, html: draw( { typed: cmdLen, depth: d, logged: Math.min( d - 1, log.length ) } ) } )
-  }
-  frames.push( { ms: 500, html: draw( { typed: cmdLen, depth: 4, logged: 3 } ) } )
-  for ( let k = 0; k < 6; k++ ) frames.push( { ms: 300, html: draw( { typed: cmdLen, depth: 4, logged: 3, running: true, dots: 1 + ( k % 3 ) } ) } )
-  frames.push( { ms: 700, html: draw( { typed: cmdLen, depth: 4, logged: 3, back: 1 } ) } )
-  frames.push( { ms: 3200, html: draw( { typed: cmdLen, depth: 4, logged: 3, back: 1, done: true } ) } )
+  const add = ( o, ms ) => frames.push( { ms, html: draw( o ) } )
+  for ( let t = 0; t <= cmd.length - 2; t += 3 ) add( { typed: t }, 40 )
+  add( {}, 500 )
+  add( { depth: 1 }, 400 )
+  add( { depth: 2, push: 1 }, 900 )
+  add( { depth: 2, push: 2 }, 400 )
+  add( { depth: 3, push: 2, waiting: true }, 1400 )
+  add( { depth: 4, push: 2 }, 500 )
+  add( { depth: 4, push: 2, begun: true }, 700 )
+  for ( let o = 1; o <= 3; o++ ) add( { depth: 4, push: 2, begun: true, out: o }, 350 )
+  for ( let p = 10; p <= 100; p += 10 ) add( { depth: 4, push: 2, begun: true, out: 3, pct: p }, p === 100 ? 400 : 260 )
+  add( { depth: 4, push: 2, begun: true, out: 3, pct: 100, back: true }, 700 )
+  add( { depth: 4, push: 2, begun: true, out: 3, pct: 100, back: true, done: true }, 4000 )
   return { cols, rows, title: 'errand', frames }
 }
 

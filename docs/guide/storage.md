@@ -5,24 +5,25 @@ errand writes in three kinds of places, on every machine it works on:
 | place | what | size |
 |---|---|---|
 | **the project**: `errand-outputs/` at its root ( over there, in the project's copy ) | every run's record, what was built, errand's bookkeeping | grows with use |
-| **per user**: `~/.cache/errand/`, or `$ERRAND_CACHE_DIR` | errand's own sources and, if needed, a Python for itself; the agents, the hub, warm allocations and virtual machines; the list of machines work was sent to | a few MB, plus a Python if errand made one |
+| **per user**: `~/.cache/errand/`, or `$ERRAND_CACHE_DIR` | errand's program and its Python library, one per version; the agents and the runs they hold; warm allocations and virtual machines; the machines work was sent to; the environments and images no declaration puts elsewhere | about 10 MB per version of errand, plus those environments |
 | **per machine**: `errand-queue-<uid>-<host>/` in `$XDG_RUNTIME_DIR`, else the temporary directory | the claims of [machine sharing](./machine) | a few files |
 
 Then come the environments your layers build: a micromamba environment, a venv, a container
 image. They go where the declaration says, and each layer has a parameter to choose that.
 
 Everything that grows belongs to a project, so you choose where it goes. The per-user directory holds
-only what is live, and cleans itself up ( see [What is running](./status) ): what errand writes outside
-a project is listed in `errand/inventory.py`, each with who removes it and when.
+little besides what is live, and cleans itself up: each agent removes, at its start and every hour,
+what nothing used for a week.
 
 ## The project: `errand-outputs/`
 
 ```text
 errand-outputs/
-  runs/       the record of every run
-  builds/     what errand built: the Windows images, the records of what was set up
-  state/      errand's bookkeeping: plans, history, the output kept for `errand attach`
-  caches/     the caches of the libraries the runs use, one directory each ( $ERRAND_CACHES )
+  runs/       the record of every run, and what it wrote with -o
+  caches/     the caches of the libraries the runs use, one directory each ( $ERRAND_CACHES ),
+              and the build directories errand gives ( build/<env>/ )
+  builds/     the records of what was set up, and the images of the virtual machines errand boots
+  state/      errand's bookkeeping: what the project declares, what was pushed where
 ```
 
 What each holds is in [Results and records](./output).
@@ -40,9 +41,10 @@ there holds a symlink `errand-outputs` to the directory, so nothing else changes
 own `errand-outputs/` already held is moved there at the next push. The two other settings move
 nothing: a run writes to the new place, and the old one stays as it was.
 
-`builds/` can go somewhere else on its own, with `errand.configure( builds_directory = … )`: another
-disk, or a directory several projects share, so that they share one Windows image. It is the same
-path on every machine, so an absolute path must exist on each of them.
+The virtual machines' images can go somewhere else on their own, with
+`errand.configure( builds_directory = … )`: another disk, or a directory several projects share, so
+that they share one image. It is the same path on every machine, so an absolute path must exist on
+each of them.
 
 ## Over Ssh: the project's copy
 
@@ -78,26 +80,34 @@ try a build ( `ERRAND_INSTANCE`, below ). Each has its stable name in it: `main/
 
 ```text
 ~/.cache/errand/main/
-  src/<key>/         errand's sources, on a machine reached by Ssh: about 1 MB per checkout that sent them
   bin/               the programs, one directory per version, and `errand`, a link to the one in use
-  python/            a Python for errand alone, when the machine had no usable one
-  uv/  uv-python/    the uv errand fetched to make it, and the Python uv downloaded
-  agents/<name>/     one directory per agent: its socket, its lock, what it started
-  hub-<key>/         the hub that keeps the connections of this machine's commands
-  alloc/<name>/      a Slurm allocation kept warm, on the cluster
-  vm/  vm-agent/     the virtual machines booted from here: state, locks, the keeper
-  ledger/            the machines this one sent work to: where `errand status` looks
-  seen/              one link per run made on this machine, to the run's directory
-  dir.id             who this directory is ( `{ id, made, host }` ): the same id read from two machines, one directory
-  copies/            the copies of projects this machine holds ( each has its own id, `.errand-copy.id` )
-  serving/ leases/ svc-envs/  repos/   the services: their keepers, their envs ( one per version ), the code fetched for them
+  binding/           errand's Python library, one directory per version: what a run imports as `errand`
+  place/<host>/      the agents of this machine, one per version: socket, lock, log, and jobs/<id>/,
+                     what each holds
+  runs/              a note per run started from this machine, until it was followed to its end
+  machines/          the machines this one sent work to: where `errand status` looks
+  hosts/             what each machine reached is: its system, its home, errand's directory there
+  history.jsonl      a line per run that ended here or came back here
+  allocations/       the Slurm allocations kept warm, on a cluster
+  vm/  windows/      the virtual machines booted from here, and their installed images
+  envs/  images/     the environments and container images no declaration puts elsewhere
+  micromamba/  uv/   the tools errand fetched to make them
+  copies/  copied/   the copies of projects this machine holds ( each has its own id, `.errand-copy.id` ),
+                     and those it made on other machines
+  caches/            where the runs' library caches are, for `errand caches`
+  held/data/         the copies `errand.local_path` made of data at an address, by hash: removed by hand only
+  page/              `errand web`: its lock, its log, its token
+  serving/ leases/ svc-envs/  repos/ tools/   the services: their keepers, their ports, their envs
+                     ( one per version ), the code and the programs fetched for them
   kept.json          the ports the system keeps for errand ( `errand web keep` )
+  dir.id             who this directory is ( `{ id, made, host }` ): the same id read from two machines, one directory
 ```
 
-The sources are small. The Python errand may make for itself is tens of MB, once. The rest is live
-and goes away by itself: an agent with nothing to do stops, a warm allocation is released, a
-machine nobody used for a day leaves nothing here, and a machine not reached for two weeks is no
-longer asked.
+A program is about 10 MB, and its Python library a few hundred kB; one that nothing used for a week
+is removed. The environments are the big part, and their size is yours. The rest is live and goes
+away by itself: an agent with nothing to do stops, its directory a week later, a warm allocation is
+released, a machine nobody sent work to for a day is no longer contacted, and one not reached for two
+weeks is forgotten.
 
 By default it is in the home directory, on purpose: on a cluster, the home is what the login node
 and the compute nodes share, so what errand finds or makes on the login node is what a job uses on

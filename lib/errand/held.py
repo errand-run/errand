@@ -35,6 +35,13 @@ def _rank( ) -> int:
     return 0
 
 
+def _short( v ) -> str:
+    """a number as a line says it, about 4 digits ( the record keeps them all ); anything else as it is"""
+    if isinstance( v, float ):
+        return str( int( v ) ) if v.is_integer() and abs( v ) < 1e15 else format( v, ".4g" )
+    return str( v )
+
+
 def _root( ) -> Path:
     return Path( os.environ.get( "ERRAND_ROOT" ) or Path.cwd() ).resolve()
 
@@ -53,6 +60,9 @@ def _read( files, tags_expr ):
     if tags_expr:
         found = [ e for e in found if E.matches( tags_expr, { t: True for t in e.tags } ) ]
     return found, modules
+
+
+WITHDRAWN = "withdrew itself while being read ( sys.exit ): no entry here"
 
 
 def _rel( path: Path ) -> str:
@@ -77,7 +87,11 @@ def _list( argv ) -> int:
         print( f"{_rel( e.file )}::{e.name}" + ( f"\t{params.strip()}" if params else "" ) + ( f"\t#{tagged.strip()}" if tagged else "" ) )
     for path, short, _ in discovery.broken:
         print( f"{_rel( path )}: {short}", file = sys.stderr )
-    return 1 if discovery.broken else 0
+    for path in discovery.withdrawn:
+        print( f"{_rel( path )}: {WITHDRAWN}", file = sys.stderr )
+    if discovery.broken:
+        return 1
+    return 77 if discovery.withdrawn and not found else 0   # ( nothing here, by the files' own word: not an empty file )
 
 
 def _parameters( e, args ):
@@ -128,8 +142,12 @@ def _run( argv ) -> int:
     by_file = { }
     for e in found:
         by_file.setdefault( _rel( e.file ), [ ] ).append( e )
-    chosen, missing = [ ], [ ]
+    chosen, missing, withdrew = [ ], [ ], [ ]
+    gone = { _rel( f ) for f in discovery.withdrawn }
     for path, name in wanted:
+        if path in gone:                                 # it holds nothing here, by its own word: skipped, not missing
+            withdrew.append( ( path, name ) )
+            continue
         here = by_file.get( path, [ ] )
         match = [ e for e in here if name is None or e.name == name ]
         chosen += [ e for e in match if e not in chosen ]
@@ -153,6 +171,13 @@ def _run( argv ) -> int:
         there = [ e.name for e in by_file.get( name.partition( "::" )[ 0 ], [ ] ) ]
         print( f"{name}: no such entry" + ( f" -- there: {'  '.join( there[ : 8 ] )}" if there else "" ), file = sys.stderr )
         said( name.partition( "::" )[ 2 ], "FAIL", message = "no such entry" )
+    for path, name in withdrew:
+        skipped += 1
+        if chosen and _rank() == 0:                    # ( alone, the run's end line says it )
+            print( f"SKIP {name or path}  {WITHDRAWN}", flush = True )
+        said( name or "*", "SKIP", message = WITHDRAWN, file = path )
+    if not chosen and not failed and withdrew:
+        return 77
     if not chosen and not failed:
         print( "no entry was selected", file = sys.stderr )
         return 5
@@ -207,9 +232,9 @@ def _run( argv ) -> int:
         failed += status == "FAIL"
         skipped += status == "SKIP"
         asked += again
-        if _rank() == 0:
+        if _rank() == 0 and len( chosen ) + len( withdrew ) > 1:   # ( one entry alone: the run's end line, errand's, says it all )
             sys.stdout.flush()
-            numbers = "".join( f" · {k} {v}" for k, v in results.items() )
+            numbers = "".join( f" · {k} {_short( v )}" for k, v in results.items() )
             print( f"{status} {e.name}  {seconds * 1000:.0f} ms{numbers}" + ( f"  {message}" if message else "" ), flush = True )
         said( e.name, status, seconds, message, results, _rel( e.file ) )
     if out is not None:
@@ -218,7 +243,7 @@ def _run( argv ) -> int:
         return 1
     if asked and len( chosen ) == asked:
         return 75
-    return 77 if skipped and skipped == len( chosen ) else 0
+    return 77 if skipped and skipped == len( chosen ) + len( withdrew ) else 0
 
 
 def main( argv = None ) -> int:

@@ -35,4 +35,4 @@ A session that imports torch with CUDA starts in about half the time.
   as kept warm. A command that needs the room gets it, and the process goes.
 
 Without the layer, every session is a new Python. `ERRAND_WARM=0` does the same for one command.
-The process lives beside the environment's [agent](../agents), and goes with it.
+The process is kept by the place's [agent](../agents), and goes with it, or once unused as long.

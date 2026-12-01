@@ -1,4 +1,4 @@
-// What a machine's agent does by itself, at its start and every hour ( ADR 0022, 0029 ): the library caches it holds,
+// What a machine's agent does by itself, at its start and every hour ( ADR 0022, 0029, 0045 ): what is dead in the library caches it holds,
 // each purged at most once a day; what errand left in its own directory and nothing needs any more; the copies whose
 // removal a machine did not answer. Nothing of it is a reason for anything to fail.
 
@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/caches"
+	"github.com/errand-run/errand/internal/data"
 	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/reach"
-	"github.com/errand-run/errand/internal/svc"
 )
 
 const (
@@ -42,9 +42,12 @@ func (a *Place) rounds() {
 				say("removed " + gone)
 			}
 			a.dropCopies(nil, true)
+			// what is dead goes by itself; what is only unused is proposed, and goes by hand ( ADR 0045 ): `errand caches
+			// --unused DAYS`, `errand serve prune`, the storage tab
 			_ = caches.PurgeHeld(say)
-			_ = PurgeMambaStore(time.Now(), sharedHere(), false, say)
-			a.pruneOld(say)
+			for _, gone := range data.Tidy(time.Now()) {
+				say("removed " + gone + ": a part of a copy nobody took up for two weeks")
+			}
 		}()
 	}
 }
@@ -113,20 +116,6 @@ func (a *Place) Tidy(now time.Time) []string {
 		}
 	}
 	return gone
-}
-
-// pruneOld: the services' versions nothing needs ( ADR 0028 ), once a day
-func (a *Place) pruneOld(say func(string)) {
-	if time.Since(a.prunedAt) < 24*time.Hour {
-		return
-	}
-	a.prunedAt = time.Now()
-	got := svc.PruneVersions(a.servingHere(), svc.VersionDays, false)
-	versions, _ := got["versions"].([]string)
-	code, _ := got["code"].([]*svc.CodeHere)
-	if len(versions)+len(code) > 0 {
-		say(fmt.Sprintf("services: %d unused version(s) and %d fetched code dir(s) removed, %s", len(versions), len(code), caches.Human(float64(got["freed"].(int64)))))
-	}
 }
 
 // dropCopies: copies removed where they are -- those said, or ( `pending` ) those a machine did not answer about and

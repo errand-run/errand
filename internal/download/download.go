@@ -1,17 +1,16 @@
-// A file by its hash, in a cache errand declares itself ( ADR 0013 ), and the request that waits ( ADR 0035 ).
+// A file by its URL ( ADR 0013 ), and the requests of runs that have no way to it ( ADR 0035 ). Since ADR 0045 the copies
+// are in the cache of the file system that asks ( package data ); what is here is how a URL is fetched, how a request
+// is left and answered, and the project's own downloads of before, still read:
 //
-//	"$ERRAND" download URL [--sha256 HASH] [--name NAME]      prints the file's path
-//
-//	<root>/errand-cache/downloads/<sha256>/<its name>          the file: a name a tool can read, under what it holds
-//	<root>/errand-cache/downloads/by-url/<hash of the URL>.json    which hash a URL gave, when none was said
-//	<root>/errand-cache/downloads/.errand-work/                what is under way: parts, locks, and
+//	<root>/errand-cache/downloads/<sha256>/<its name>          a file fetched before ADR 0045: read, never written any more
+//	<root>/errand-cache/downloads/by-url/<hash of the URL>.json    which hash a URL gave, then
+//	<dir>/.errand-work/                                        what is under way: parts, and
 //	    wanted/<id>.json                                       a request left by a run that cannot reach its URL
 //	    answers/<id>/answer.json                               its answer, where the run waits for it
 //
-// **A run with no way to its URL leaves a request in the directory, and waits.** No link is kept for it: the request
-// is a file, on a disk whoever can answer sees. It is answered by the first that has a way --
-// the agent that holds the run, the agent that one depends on, whoever follows the run from another machine ( which
-// downloads it there, and sends it into the copy ). With nobody there, it waits: it is not lost.
+// **A run with no way to its URL leaves a request, and waits.** No link is kept for it. It is answered by the first that
+// has a way -- the agent that holds the run, the agent that one depends on, whoever follows the run from another
+// machine ( which fetches it there, and sends it into the cache over there ). With nobody there, it waits: it is not lost.
 
 package download
 
@@ -31,27 +30,26 @@ import (
 
 	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/kit"
-	"github.com/errand-run/errand/internal/project"
-	"github.com/errand-run/errand/internal/queue"
 )
 
 const (
-	downloadsZone2 = "errand-cache/downloads"
-	workDir        = ".errand-work" // excluded from every sync
-	askedFor       = 24 * time.Hour // how long a run waits for somebody with a way to its URL
+	downloadsZone2 = "errand-cache/downloads" // a project's downloads of before ADR 0045: read, never written
+	workDir        = ".errand-work"           // excluded from every sync
 )
 
 // Want is a request a run left: a file it needs, and where it waits for the answer.
 type Want struct {
-	V      int     `json:"v"`
-	ID     string  `json:"id"`
-	URL    string  `json:"url"`
-	SHA256 string  `json:"sha256,omitempty"`
-	Name   string  `json:"name"`
-	Dir    string  `json:"dir"`    // the downloads' directory, on the disk the run sees
-	Answer string  `json:"answer"` // where the run waits for it
-	Host   string  `json:"host"`
-	Since  float64 `json:"since"`
+	V      int    `json:"v"`
+	ID     string `json:"id"`
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256,omitempty"`
+	Name   string `json:"name"`
+	Dir    string `json:"dir"` // the copies' directory, on the disk the run sees
+	// the project of the run that asks: whoever follows its runs is told
+	Project string  `json:"project,omitempty"`
+	Answer  string  `json:"answer"` // where the run waits for it
+	Host    string  `json:"host"`
+	Since   float64 `json:"since"`
 }
 
 type wantAnswer struct {
@@ -115,11 +113,6 @@ func haveDownload(d, raw, sha, name string) string {
 		return p
 	}
 	return ""
-}
-
-func rememberDownload(d, raw, sha, name string) {
-	_ = os.MkdirAll(filepath.Join(d, "by-url"), 0o755)
-	_ = kit.WriteRecord(filepath.Join(d, "by-url", urlKey(raw)+".json"), map[string]string{"url": raw, "sha256": sha, "name": name})
 }
 
 // surroundingsOf: a variable in the surroundings a download is made in -- those of whoever asked ( its proxy, what
@@ -309,117 +302,35 @@ func WantsIn(root string) []Want {
 	return out
 }
 
-func DownloadMain(args []string) int {
-	bad := func(format string, a ...any) int {
-		fmt.Fprintf(os.Stderr, "errand download: "+format+"\n", a...)
-		return 1
-	}
-	raw, sha, name, root := "", "", "", os.Getenv("ERRAND_ROOT")
-	for i := 0; i < len(args); i++ {
-		value := func() string {
-			if i+1 < len(args) {
-				i++
-				return args[i]
-			}
-			return ""
-		}
-		switch a := args[i]; {
-		case a == "--sha256":
-			sha = strings.ToLower(value())
-		case a == "--name":
-			name = value()
-		case a == "--root":
-			root = value()
-		case strings.HasPrefix(a, "-"):
-			return bad("%s: not an option of it. `errand download URL [--sha256 HASH] [--name NAME]`", a)
-		default:
-			raw = a
-		}
-	}
-	if raw == "" {
-		return bad("`errand download URL [--sha256 HASH] [--name NAME]`: prints the file's path")
-	}
-	if root == "" {
-		cwd, _ := os.Getwd()
-		root, _ = project.FindRoot(cwd)
-	}
-	if name == "" {
-		name = NameFromURL(raw)
-	}
-	d := downloadsOf(root)
-	if found := haveDownload(d, raw, sha, name); found != "" {
-		fmt.Println(found)
-		return 0
-	}
-	unlock, err := lockDownload(d, raw)
-	if err != nil {
-		return bad("%v", err)
-	}
-	defer unlock()
-	if found := haveDownload(d, raw, sha, name); found != "" { // fetched by another run meanwhile
-		fmt.Println(found)
-		return 0
-	}
-	step := func(text string, done float64) {
-		if path := os.Getenv("ERRAND_STEPS"); path != "" {
-			line := map[string]any{"t": kit.Seconds(time.Now()), "text": text}
-			if done >= 0 {
-				line["done"] = done
-			}
-			_ = kit.AppendLine(path, line)
-		}
-	}
-	digest, err := FetchURL(raw, d, name, sha, nil, func(size, total int64) {
-		text, done := fmt.Sprintf("download %s: %.1f MB", name, float64(size)/1e6), -1.0
-		if total > 0 {
-			text += fmt.Sprintf(" of %.1f", float64(total)/1e6)
-			done = float64(size) / float64(total)
-		}
-		step(text, done)
-	})
-	var off offlineError
-	if errors.As(err, &off) {
-		if os.Getenv("ERRAND_PROTOCOL") == "" { // not a run of errand's: nobody looks at this directory for it
-			return bad("%v. No way from here, and nobody to ask: download it where there is one ( `errand download %s` ), and the next push brings it", err, raw)
-		}
-		digest, err = askFor(d, raw, sha, name, step)
-	}
-	if err != nil {
-		return bad("%v", err)
-	}
-	rememberDownload(d, raw, digest, name)
-	fmt.Println(filepath.Join(d, digest, name))
-	return 0
+// HaveOld: a file the project downloaded before ADR 0045, in its `errand-cache/downloads` -- read, never filled
+func HaveOld(root, raw, sha, name string) string {
+	return haveDownload(downloadsOf(root), raw, sha, name)
 }
 
-// askFor: a request left in the directory, and its answer waited for -> the file's hash
-func askFor(d, raw, sha, name string, step func(string, float64)) (string, error) {
-	id := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
-	w := Want{V: 1, ID: id, URL: raw, SHA256: sha, Name: name, Dir: d, Answer: filepath.Join(d, workDir, "answers", id, "answer.json"),
-		Host: queue.Host(), Since: kit.Seconds(time.Now())}
-	asked := filepath.Join(d, workDir, "wanted", id+".json")
-	if err := os.MkdirAll(filepath.Dir(asked), 0o755); err != nil {
-		return "", err
-	}
-	if err := kit.WriteRecord(asked, w); err != nil {
-		return "", err
-	}
-	defer os.Remove(asked)
-	defer os.RemoveAll(filepath.Dir(w.Answer))
-	step("download "+name+": no way from here -- waiting for somebody who has one", -1)
-	for until := time.Now().Add(askedFor); time.Now().Before(until); time.Sleep(300 * time.Millisecond) {
-		var a wantAnswer
-		data, err := os.ReadFile(w.Answer)
-		if err != nil || kit.JsonUnmarshal(data, &a) != nil {
-			continue
-		}
-		if a.Error != "" {
-			return "", errors.New(a.Error)
-		}
-		if _, err := os.Stat(filepath.Join(d, a.SHA256, name)); err != nil {
-			return "", fmt.Errorf("%s: answered, but %s is not there", raw, filepath.Join(d, a.SHA256, name))
-		}
-		return a.SHA256, nil
-	}
-	return "", fmt.Errorf("%s: nobody with a way to it came in %s", raw, askedFor)
+// Offline: an error that says there is no way from here to a URL, as opposed to a way that led to a refusal
+func Offline(err error) bool {
+	var off offlineError
+	return errors.As(err, &off)
 }
+
+// Answered: the answer to a request, when it is there -> its hash, or why it failed
+func Answered(w Want) (string, error, bool) {
+	var a wantAnswer
+	data, err := os.ReadFile(w.Answer)
+	if err != nil || kit.JsonUnmarshal(data, &a) != nil {
+		return "", nil, false
+	}
+	if a.Error != "" {
+		return "", errors.New(a.Error), true
+	}
+	if _, err := os.Stat(filepath.Join(w.Dir, a.SHA256, w.Name)); err != nil {
+		return "", fmt.Errorf("%s: answered, but %s is not there", w.URL, filepath.Join(w.Dir, a.SHA256, w.Name)), true
+	}
+	return a.SHA256, nil, true
+}
+
+// LockURL: one fetch of a URL at a time into a directory
+func LockURL(d, raw string) (func(), error) { return lockDownload(d, raw) }
+
+// AnswerBody: what a request is answered with -- its hash, or why not
+func AnswerBody(sha, why string) any { return wantAnswer{SHA256: sha, Error: why} }

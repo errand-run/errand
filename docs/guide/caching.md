@@ -6,39 +6,61 @@ three tools for that, and looks after what libraries keep.
 
 | what | how | where it lives |
 |---|---|---|
-| a file at a URL | `errand.download( url )` | `errand-cache/downloads/`, every machine |
+| data at an address ( another machine, a URL ) | `errand.local_path( address )` | its source where it is seen, else a copy per file system, on demand |
 | a result too long to compute twice | `@errand.memo` | `errand-cache/memo/`, every machine |
 | your own cache directory | `zones = { "/data-cache": "cache" }` + `errand.cache_dir` | that directory, every machine |
 | a library's cache ( compiled kernels ) | `errand.library_cache( name )` | per machine, tidied by errand |
 
-The first three live in a [cache zone](./sync#a-cache-zone): both sides add to it, nothing in it is
+The next two live in a [cache zone](./sync#a-cache-zone): both sides add to it, nothing in it is
 replaced, and the [sync](./sync) carries what the other side lacks. Computed on a GPU server, a
 result comes back here after the command, and reaches the cluster with the next push.
 
-## A file at a URL
+## Data at an address
 
 ```python
 import errand
 
-sino = errand.download( "https://example.org/data/scan-042.h5", sha256 = "9f2c…" )
+systems = errand.local_path( "errand://lmo/data/petsc-systems" )         # a directory on another machine
+sino = errand.local_path( "https://example.org/data/scan-042.h5", sha256 = "9f2c…" )
 ```
 
-The path of the file, downloaded if it is not there yet, under
-`errand-cache/downloads/<sha256>/<name>` at the project root: named by its contents, so two machines
-that fetch it write the same bytes at the same path. `sha256` is checked when given, never required;
-a URL already fetched is found again without the network. Two runs that want one file at once fetch
-it once, and a progress line says how it goes.
+The path of that data on the machine the code runs on: a `Path`, to a file or a directory. An address is
+`errand://MACHINE/abs/path` ( a machine `errand machines` lists; `here` is this one ), `http(s)://…`, or
+`file:///abs/path`. The copy is cache: it can always be made again from its source.
 
-**A node with no internet** is the usual case on a cluster. A run that cannot reach the URL asks up
-the chain: the host over there fetches it into the copy, else this side fetches it and sends it. The
-run waits meanwhile. A run nobody follows fails and says what to do:
+- **Where the machine that asks sees the source**, nothing is copied: the path of the source, as it is ( a
+  cluster's home, seen from its login node and its compute nodes ). Its hash is checked only when `sha256` is given.
+- **Elsewhere**, a copy, in errand's cache of that file system ( `<errand's directory>/held/data/<sha256>/<name>`,
+  outside any project ), made when it is first asked for. Nothing is pushed to other machines: each copy is made
+  where it is read. Read-only: a run that changes it makes a copy of its own.
+- **Named by its contents.** The source machine's agent hashes it once ( a directory by its manifest ), and keeps the
+  hash while size and dates stay. A source that changes gives a new copy; the old one stays for whoever asked by its
+  hash. `sha256` is a check, never required: a copy that has it serves with no way to the source.
+- **Agent to agent.** The bytes go straight from the source's machine when the machine that asks reaches it, else
+  through the machine that follows the run ( your laptop ), never in clear. A directory goes file by file; a cut is
+  taken up where it stopped, by blocks; the copy appears under its name only once complete. A file that changes while
+  it is copied is read again, three times, then the copy fails and names it.
+- **Source out of reach** ( the machine is off, the path is gone ): the last copy known is given, and said so. The
+  run's `result.json` says, under `data`, what each address gave: its path, and the hash of what was served.
+
+**Declared at launch**, the copy is made while the run waits its turn, so that the run starts with its data there and
+holds nothing meanwhile:
 
 ```bash
-errand download https://example.org/data/scan-042.h5
+errand run --env node14 --data errand://lmo/data/petsc-systems solve.py
 ```
 
-here, and the next push brings it. A shell script gets the same as a function:
-`eval "$ERRAND_STEPS_SH"; f=$( download URL )`.
+The code still calls `errand.local_path( "errand://lmo/data/petsc-systems" )`, which then finds it at once.
+
+**A node with no internet** asks up the chain for a URL: the agent over there, else this side, which fetches it and
+sends it into the copies over there. A run nobody follows waits until somebody does. By hand,
+`errand local-path ADDRESS` prints the path; a shell script gets it as a function:
+`eval "$ERRAND_STEPS_SH"; f=$( local_path URL )`.
+
+**Nothing goes by itself.** `errand caches` lists the copies of each machine ( size, last use ) and what is under way;
+`errand caches --unused DAYS` removes those not used for that long, and the storage tab of `errand web` removes them
+one by one. `errand.download( url )` is the same function, by its name of before; the project's
+`errand-cache/downloads/` it filled is still read, and no longer filled.
 
 ## A result computed once
 

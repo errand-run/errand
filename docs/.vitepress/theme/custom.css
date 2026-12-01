@@ -59,6 +59,8 @@
   --t-dim: #a8a29e;
   --t-run: #fb923c;
   --t-ok: #4ade80;
+  --t-place: #d38bd8;
+  --t-wait: #e6a23c;
   --t-err: #f87171;
   margin: 1.5rem 0;
   border-radius: 10px;
@@ -97,6 +99,8 @@
 .term .t-dim { color: var( --t-dim ); }
 .term .t-run { color: var( --t-run ); }
 .term .t-ok  { color: var( --t-ok ); }
+.term .t-place { color: var( --t-place ); }
+.term .t-wait { color: var( --t-wait ); }
 .term .t-err { color: var( --t-err ); }
 .term .t-b   { font-weight: 700; color: #fff; }
 .term .t-hl  { background: #44403c; color: #fff; }

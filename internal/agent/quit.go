@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/caches"
+	"github.com/errand-run/errand/internal/data"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/reach"
 	"github.com/errand-run/errand/internal/system"
@@ -52,7 +53,8 @@ func (a *Place) quit(req map[string]any, f *reach.FarChan) {
 
 // ── caches ───────────────────────────────────────────────────────────────────
 
-// cachesHeld: the library caches this machine's runs used -- `purge`: ADR 0020's rules applied first
+// cachesHeld: the library caches this machine's runs used, and errand's own ( the copies of data ) -- `purge`: what is
+// dead removed first, and what is unused for `unused` days when that is said
 func cachesHeld(purge bool, dry bool, unused *float64, days float64, entries map[string]bool) []map[string]any {
 	var dirs []map[string]any
 	for _, rec := range caches.RegisteredCaches() {
@@ -94,7 +96,7 @@ func serveCaches(req map[string]any, f *reach.FarChan) {
 		}
 		dirs := cachesHeld(caches.Truthy(req["purge"]), caches.Truthy(req["dry_run"]), unused, kit.Num(req["days"], caches.UnusedDays), entries)
 		store := storeAnswer(caches.Truthy(req["purge"]), caches.Truthy(req["dry_run"]), unused)
-		f.Reply(map[string]any{"ok": true, "dirs": dirs, "store": store, "host": reach.HereName()})
+		f.Reply(map[string]any{"ok": true, "dirs": dirs, "store": store, "host": reach.HereName(), "transfers": data.Transfers()})
 		return
 	}
 	f.Reply(caches.CachesAnswer(req))

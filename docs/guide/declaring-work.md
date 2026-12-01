@@ -99,7 +99,7 @@ They behave the same. What differed between them is the command's to say:
 ```bash
 errand run 'tests/**::*'                 # the tests
 errand run -x 'bench/**::*'              # the benchmarks, each alone on the machine
-errand run -o experiments/gaps.py::gaps  # an experiment, its files kept: latest/ to open
+errand run experiments/gaps.py::gaps     # an experiment: its files in its run's directory, latest/ to open
 ```
 
 ## Parameters: Param
@@ -119,8 +119,8 @@ errand run --grid=, bench/solvers.py::cost --n=1000,5000    # two runs: see Seve
 ```
 
 - Parameters go **after** the target, as `--n=5000` or `--n 5000`; `max_iter` is `--max-iter`.
-- A value that cannot be read as the default's type is an error naming the flag, before anything
-  runs. `choices` is checked the same way.
+- A value that cannot be read as the default's type, or that is not among `choices`, fails the run
+  with a line naming the flag: `cost: --method: 'foo' not in ['newton', 'lbfgs']`.
 - Every parameter takes a value. A yes/no is better written `Param( "no", choices = [ "no", "yes" ] )`
   than as a bool.
 - A keyword that is not a `Param` must be `tags` or `ranks`; anything else is a `TypeError`.
@@ -139,7 +139,8 @@ if p := test( "distributed", ranks = 4 ):            # 4 MPI processes, each run
 A body written for MPI cannot run on one process: `ranks` is the one thing an entry says of how it
 runs. Each rank takes a core, the run is started under the place's MPI launcher, and a
 [`Slurm`](/guide/layers/slurm) layer asks for as many tasks ( see [Several processes (MPI)](/guide/mpi) ).
-`--ranks` on the command line overrides it. What the run asks of the machine otherwise is said on
+It is a minimum: run on fewer, the entry asks errand for its ranks and is run again with them;
+`--ranks` on the command line can give it more. What the run asks of the machine otherwise is said on
 the command line: `--cpus 4 --ram 8G`, `--gpus 1`, `-x` ( [Sharing a machine](/guide/machine) ).
 
 ## Tags on an entry
@@ -160,8 +161,8 @@ work, an environment tag says what a place is: they never mix.
 ## Two rules about files
 
 **A file that declares work is not a module to import from.** Importing one from another declares
-everything in it twice, and errand says so rather than running the copies. Put what is shared in a
-file that declares nothing.
+everything in it a second time: `errand list` shows each of its entries twice. Put what is shared in
+a file that declares nothing.
 
 **Its own directory is on the import path while it is read**, so `test_primes.py` can
 `import primes` from beside it, whichever directory you started errand from.
@@ -170,7 +171,7 @@ file that declares nothing.
 
 ```text
 errand-outputs/runs/test_primes.py/sieve/
-  2026-09-24_18h04m11-default@thishost-n=100000/
+  2026-09-24_18h04m11-local@thishost-n=100000/
     result.json          status, duration, RAM, params, results, tags
     output.txt           what it printed
   latest -> the newest of them

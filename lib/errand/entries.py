@@ -229,25 +229,37 @@ def _errand( *words ):
     return subprocess.run( [ os.environ.get( "ERRAND" ) or program(), *words ], stdout = subprocess.PIPE, text = True )
 
 
-def download( url: str, sha256: str | None = None, name: str | None = None, *, root = None ) -> Path:
-    """The path of the file at `url`, downloaded into the project's cache if it is not there yet ( ADR 0013 ). `sha256` is
-    checked when given, never required. With no way to the URL, a run asks whoever has one, and waits. Without errand's program,
-    fetched by this Python, to the same place."""
+def local_path( address: str, sha256: str | None = None, name: str | None = None, *, root = None ) -> Path:
+    """The path of the data at `address`, on the machine this runs on ( ADR 0045 ): `errand://MACHINE/abs/path` ( a machine of
+    `errand machines` ), `http(s)://…`, `file:///abs/path`. Where this machine sees the source itself ( the same file system ),
+    its path as it is; else its copy, in errand's cache of this file system, made when it is not there yet -- straight from the
+    source's machine, or through whoever follows the run. A file or a directory, read-only.
+
+    `sha256` is a check, never required: a copy with that hash serves with no way to the source; another one is an error. With no
+    way to the source and a copy here, that copy is given, and said so. What was given goes into the run's `result.json`. Without
+    errand's program, an http(s) or file address is fetched by this Python, to the same place."""
     from .alone import root_or_here
     root = root or root_or_here()
-    words = [ "download", str( url ), "--root", str( root ) ]
+    words = [ str( address ), "--root", str( root ) ]
     words += [ "--sha256", sha256 ] if sha256 else [ ]
     words += [ "--name", name ] if name else [ ]
     from .steps import flush
     flush()
     try:
-        done = _errand( *words )
+        done = _errand( "local-path", *words )
+        if done.returncode == 2 and str( address ).split( "://" )[ 0 ] in ( "http", "https" ):
+            done = _errand( "download", *words )          # a program of before local-path
     except OSError:                            # no program here
-        from .alone import download as fetched
-        return fetched( str( url ), sha256, name, root )
+        from .alone import local_path as fetched
+        return fetched( str( address ), sha256, name, root )
     if done.returncode:
-        raise RuntimeError( f"{url}: errand download ended with {done.returncode}" )
+        raise RuntimeError( f"{address}: errand local-path ended with {done.returncode}" )
     return Path( done.stdout.strip().splitlines()[ -1 ] )
+
+
+def download( url: str, sha256: str | None = None, name: str | None = None, *, root = None ) -> Path:
+    """`local_path`, by its name of before ( ADR 0013 ): what calls it goes on working, `url = …` included."""
+    return local_path( url, sha256, name, root = root )
 
 
 def require( gpus: int | None = None, gpu_ram: str | int | None = None, ram: str | int | None = None,

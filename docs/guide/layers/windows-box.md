@@ -39,16 +39,17 @@ registry, so deleting that directory undoes everything:
 
 | | |
 |---|---|
+| `C:\errand\cache` | errand's own program, `errand.exe`, sent by `scp` once per version, and its agent's files |
 | `C:\errand\uv`, `uv-python` | uv and the Python it installs, for a `python = "3.13.1"` |
-| `C:\errand\venv` | a venv of that Python. The commands and the provisioning run with it, so the machine's own Python is never written to |
-| `C:\errand\src` | errand's own sources, as on any machine errand reaches |
+| `C:\errand\venv` | a venv of that Python, or of the machine's. The commands and the provisioning run with it, so the machine's own Python is never written to |
+| `C:\errand\provision` | the `.ps1` files of the provisioning, as they were sent |
 | `C:\errand\ready` | one file per declaration set up |
 | `C:\errand\work` | the projects' copies |
 
 **Setting up is `errand setup`'s, never a run's.** A run on a box that is not set up for its current
 declaration stops before anything else and gives the command that sets it up. A changed `python`,
 `msvc` or `provision` (a `.ps1` is fingerprinted by its content) means setting it up again. The
-record of it is kept here, under `errand-outputs/builds/records`, and named after the host.
+record of it is on the machine: a file of `C:\errand\ready` named after the declaration.
 
 **What the machine needs:**
 
@@ -68,13 +69,13 @@ errand also runs *on* Windows, with these layers:
 - no layer, `Vars`, `Venv` and `Uv`, which run on Windows itself;
 - an `Ssh` to a POSIX machine, followed by any layers that run there.
 
-Its own local steps (records, a build's output, the agent) are done in Python, since there is no
-`sh` to read them. Files cross through the agent over there, as from any other machine, and
+It does its own local steps (records, a build's output, the agent) itself, with no `sh` to read
+them. Files cross through the agent over there, as from any other machine, and
 Windows' own `ssh.exe` starts it: a key in Windows' ssh-agent, `~/.ssh/config` and the known hosts
 all work as they do for `ssh` at the prompt.
 
-The project goes to a POSIX path over there: `root`, or the project's place under the home folder,
-kept under the remote one (`C:\Users\me\Projects\x` → `~/Projects/x`), else `~/errand-work/<name>`.
+The project goes to the `root` of the `Ssh`, a POSIX path over there. Without one it would go to
+the same path as here, which that machine does not have: say where.
 Links in a run's outputs (`latest`) are left over there, since Windows makes them only in developer
 mode.
 

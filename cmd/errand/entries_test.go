@@ -459,6 +459,15 @@ func TestWhatACodeAsksFor(t *testing.T) {
 		t.Errorf("the agent kept jobs that were looked at: %q", left)
 	}
 
+	// errand's own entry that asks for ranks, alone in its run: stopped to be run again, not failed ( ADR 0036 )
+	p.write("own.py", "import errand\nif errand.test( \"ranked\" ):\n    errand.require( ranks = 4 )\n")
+	if o = p.errand("", "run", "own.py::ranked"); o.code != 0 {
+		t.Errorf("an entry that asks for ranks, and passes once run again with them: exit %d %q %q", o.code, o.out, o.err)
+	}
+	if made := p.ran("own.py"); len(made) != 2 || made[0].Status != "SKIP" || len(made[0].Again) != 1 || made[0].Again[0].Leaf != made[1].dir || made[1].Status != "PASS" {
+		t.Errorf("the first pass is superseded by the one made again: %+v", made)
+	}
+
 	// an entry of a file that asks for ranks is skipped, the others pass, and it alone is run again, with ranks
 	// ( a file that imports errand is one of errand's own entries, which this program does not run yet: it asks through
 	// the binding without importing it where a runner would see )
@@ -766,6 +775,34 @@ func TestAGlobOfFilesRunWhole(t *testing.T) {
 	}
 	if o := p.errand("", "frobnicate"); o.code != 2 || !strings.Contains(o.err, "unknown verb") {
 		t.Errorf("no verb: %d %q", o.code, o.err)
+	}
+}
+
+// errand's own entries, as the terminal says them: one line for an entry alone, its numbers short ( the record keeps them
+// whole ), its directory named by its parameters as they were typed; and a file that withdraws itself where it does not
+// apply is skipped, not failed ( the guide's "Skipping a file that does not apply" )
+func TestWhatAnEntrySays(t *testing.T) {
+	p := newPlace(t)
+	p.env = append(p.env, python(t)...)
+	p.write("errand-envs.py", "import errand\nerrand.envs[ 'jax' ] = errand.Env( [ errand.Vars( { 'W': 'v' } ) ], driver = 'jax' )\n")
+	p.write("diff.py", `import errand
+if p := errand.experiment( "diffusion", n = errand.Param( 1000 ) ):
+    p.results[ "residual" ] = 0.00012006216541993187
+    p.results[ "n" ] = p.n
+`)
+	o := p.errand("", "run", "diff.py::diffusion", "--n=1000000")
+	said := o.out + o.err
+	if o.code != 0 || !strings.Contains(said, "residual 0.0001201") || strings.Contains(said, "0.00012006") || strings.Count(said, "residual") != 1 {
+		t.Errorf("one line, its numbers short: exit %d %q", o.code, said)
+	}
+	if !strings.HasSuffix(o.leaf, "-n=1000000") || o.result.Results["residual"] != 0.00012006216541993187 {
+		t.Errorf("its directory, as typed, and its record, whole: %s %v", o.leaf, o.result.Results)
+	}
+	p.write("torchy.py", "import sys\nfrom errand import has_tag\nif not has_tag( \"driver=torch\" ):\n    sys.exit( 0 )\nimport errand\nif errand.test( \"train\" ):\n    pass\n")
+	for _, target := range []string{"torchy.py::*", "torchy.py::train", "torchy.py::tr*"} {
+		if o := p.errand("", "run", target); o.code != 0 || o.result.Status != "SKIP" || !strings.Contains(o.out+o.err, "withdrew itself") {
+			t.Errorf("%s, in an environment it withdraws from: exit %d %s %q %q", target, o.code, o.result.Status, o.out, o.err)
+		}
 	}
 }
 

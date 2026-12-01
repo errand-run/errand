@@ -49,3 +49,4 @@ is in the history of the repository that was errand before this one.
 | [0042](0042-a-request-that-waits-keeps-its-place-for-what-it-waits-for.md) | A request that waits keeps its place for what it waits for, not for the whole machine | accepted |
 | [0043](0043-errand-makes-the-downloads.md) | errand brings the files: tools resolve and install offline, from indexes and packages errand fetched | proposed |
 | [0044](0044-what-a-layer-builds-is-named-by-what-defines-it.md) | What a layer builds is named by what defines it, kept in errand's caches, and never changed once built | proposed |
+| [0045](0045-data-at-an-address-and-its-copy-here.md) | Data at an address, and its copy here: `errand.local_path` | proposed |

@@ -18,7 +18,7 @@ errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( … ), errand.Slurm( … ) 
 errand run --driver jax python bench.py          # every environment that can be driver=jax
 errand run --fp 64 --cuda yes python bench.py   # a tag flag always takes a value
 errand run -t 'driver=jax & fp=64 & !remote' python bench.py   # -t, --env-tags: an expression
-errand envs                                      # the tags of each, in the second column
+errand envs                                      # the tags of each, after its stack
 ```
 
 `-t` reads the [expression language](/reference/expressions). A tag flag or an expression selects
@@ -90,7 +90,7 @@ import torch          # only reached where torch is the point
 
 Finding entries means importing every candidate file, so an `import torch` at the top of a file runs
 even when the selected environment is a jax one, and on a machine where torch is broken it takes the
-whole session down. Exiting before the import prevents it; errand reports the file as skipped.
+whole session down. Exiting before the import prevents it.
 
 ## Environment tags and entry tags
 

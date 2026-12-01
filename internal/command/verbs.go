@@ -15,6 +15,7 @@ import (
 
 	"github.com/errand-run/errand/internal/agent"
 	"github.com/errand-run/errand/internal/caches"
+	"github.com/errand-run/errand/internal/data"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
@@ -636,6 +637,7 @@ func cachesCommand(t *reach.Term, args []string) int {
 			continue
 		}
 		t.Println(m.Name)
+		proposed := 0.0 // what is only unused: said, and removed when it is asked for ( ADR 0045 )
 		var held []map[string]any
 		_ = reach.DecodeInto(got["dirs"], &held)
 		if len(held) == 0 {
@@ -654,7 +656,8 @@ func cachesCommand(t *reach.Term, args []string) int {
 					line += fmt.Sprintf(" · %.0f dead ( %s )", n, caches.Human(kit.Num(c["dead_size"], 0)))
 				}
 				if n := kit.Num(c["unused"], 0); n > 0 {
-					line += fmt.Sprintf(" · %.0f unused ( %s )", n, caches.Human(kit.Num(c["unused_size"], 0)))
+					line += fmt.Sprintf(" · %.0f unused for %.0f days ( %s )", n, caches.UnusedDays, caches.Human(kit.Num(c["unused_size"], 0)))
+					proposed += kit.Num(c["unused_size"], 0)
 				}
 				if done, ok := c["purged_now"].(map[string]any); ok {
 					if n := len(caches.ListOf(done["removed"])); n > 0 {
@@ -670,13 +673,22 @@ func cachesCommand(t *reach.Term, args []string) int {
 				t.Println(line)
 			}
 		}
-		showStore(t, got["store"], dry)
+		proposed += showStore(t, got["store"], dry)
+		var under []data.Transfer
+		_ = reach.DecodeInto(got["transfers"], &under)
+		for _, tr := range under {
+			t.Println("  under way: " + tr.Said())
+		}
+		if proposed > 0 && unused == nil {
+			t.Printf("  %s not used for a while: `errand caches %s --unused DAYS` removes it ( --dry-run first says what )\n", caches.Human(proposed), m.Name)
+		}
 	}
 	return code
 }
 
 // showStore: errand's store on a machine ( ADR 0044 ): its environments, images and installed Windows, and what went
-func showStore(t *reach.Term, v any, dry bool) {
+// -> the bytes of what no project declares
+func showStore(t *reach.Term, v any, dry bool) float64 {
 	var store struct {
 		Path    string             `json:"path"`
 		Days    float64            `json:"days"`
@@ -684,9 +696,10 @@ func showStore(t *reach.Term, v any, dry bool) {
 		Removed []string           `json:"removed"`
 	}
 	if reach.DecodeInto(v, &store) != nil || store.Path == "" {
-		return
+		return 0
 	}
-	t.Printf("  errand's store: %s  ( what no project declares goes after %.0f days unused )\n", store.Path, store.Days)
+	idleAll := 0.0
+	t.Printf("  errand's store: %s\n", store.Path)
 	if len(store.Entries) == 0 && len(store.Removed) == 0 {
 		t.Println("    nothing")
 	}
@@ -708,6 +721,7 @@ func showStore(t *reach.Term, v any, dry bool) {
 			"windows": "installed windows"}[kind], n, caches.Human(size))
 		if idle > 0 {
 			line += fmt.Sprintf(" · %d no project declares ( %s )", idle, caches.Human(idleSize))
+			idleAll += idleSize
 		}
 		t.Println(line)
 	}
@@ -718,6 +732,7 @@ func showStore(t *reach.Term, v any, dry bool) {
 			t.Println("    removed: " + r)
 		}
 	}
+	return idleAll
 }
 
 // envsJSON: everything the project declares, as one document

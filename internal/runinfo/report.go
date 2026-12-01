@@ -53,6 +53,11 @@ func heldEntries(path string, results map[string]any) []entryResult {
 
 var cargoLine = regexp.MustCompile(`^test (\S+)(?: - should panic)? \.\.\. (ok|FAILED|ignored)(?:, (.*))?`)
 
+// terminalCodes: what a program writes for a terminal and shows nothing of -- colours ( CSI ), a character set chosen
+// ( `ESC ( B`, which follows a colour's end where terminfo says so ), a title ( OSC ). A run on a terminal is written as
+// it was shown, its colours kept; what its tool printed is read without them.
+var terminalCodes = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
+
 // cargoEntries: what `cargo test` prints, a line per test
 func cargoEntries(path string) []entryResult {
 	data, err := os.ReadFile(path)
@@ -60,7 +65,7 @@ func cargoEntries(path string) []entryResult {
 		return nil
 	}
 	var out []entryResult
-	for _, line := range strings.Split(string(data), "\n") {
+	for _, line := range strings.Split(terminalCodes.ReplaceAllString(string(data), ""), "\n") {
 		m := cargoLine.FindStringSubmatch(strings.TrimRight(line, "\r"))
 		if m == nil {
 			continue

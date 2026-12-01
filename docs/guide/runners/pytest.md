@@ -22,8 +22,8 @@ were skipped, and the names of the failed ones with the first failure's message.
 | `patterns` | the file names it takes |
 | `args` | extra arguments passed to pytest |
 | `zones` | where its tool writes outside the run's directory: `{ "/htmlcov": "back" }`. See [What a tool writes elsewhere](./#what-a-tool-writes-elsewhere) |
-| `python` | the interpreter to run pytest with. Default: the environment's `tools[ "python" ]`, else the one errand runs with, in the place |
-| `install` | `"auto"`: install pytest when the environment is errand's to install into; `True`, `False` |
+| `python` | the interpreter to run pytest with. Default: the environment's `tools[ "python" ]`, else the place's, the one a `.py` runs with |
+| `install` | `"auto"`: install pytest when the interpreter is a venv's or a conda environment's; `True`, `False` |
 | `spec` | what to install, when it installs. `"pytest"`, or a pinned spec |
 
 ```python
@@ -39,12 +39,13 @@ errand run 'tests/**::*' -m "not slow"
 
 `-e` filters errand's own entries, and is refused with pytest targets rather than ignored.
 
-## A missing pytest is installed when the environment is errand's
+## A missing pytest is installed into a venv, not into the system
 
 ::: info install = "auto"
-Into a venv, a micromamba environment or a container, a missing pytest is installed and errand says
-so. Into the **system** interpreter it declines and tells you what to run: that one is shared with
-everything else on the machine, and it is not errand's to change.
+Into a venv or a conda environment ( a `sys.prefix` of its own, or `VIRTUAL_ENV` or `CONDA_PREFIX`
+set ), a missing pytest is installed with `python -m pip install`, and errand says so. Into the
+**system** interpreter, a container's included, it declines and says what to do instead: that one is
+shared with everything else on the machine, and it is not errand's to change.
 :::
 
 `install = False` turns this off entirely; `install = True` installs even into the system

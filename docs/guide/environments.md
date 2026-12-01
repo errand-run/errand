@@ -29,7 +29,7 @@ command. There is no separate remote mode, no host file, no second configuration
 are layers like the others.
 
 Nothing here is hidden from you. The stack is the list of things you would have typed: an ssh, an
-`sbatch`, an `apptainer exec`. `errand -v` prints each command as it starts
+`sbatch`, an `apptainer exec`. `errand run -v` prints the command a run starts, as its layers wrapped it
 ( [When something breaks](./upkeep#when-something-breaks) ), and `errand shell --env cluster` drops
 you into the same place to look around.
 
@@ -71,17 +71,18 @@ errand envs
 ```
 
 ```text
-  local                                  micromamba:myenv  <- default
-  gpu                                    apptainer:containers/cuda.sif  stale
-  boxed                                  docker:errand-demo:1  not built
-  cluster                                ssh:login.hpc -> slurm:gpu -> apptainer:containers/cuda.sif  unknown
+  boxed            not built    docker:errand-demo:1
+  cluster          ok           ssh:login.hpc -> slurm:gpu -> apptainer:cuda.sif
+  gpu              stale        apptainer:cuda.sif
+  local            ok           micromamba:myenv  <- default
 ```
 
-The blank column holds the [tags](./tags), when an environment has some.
+One line per environment, by name: its state, its stack, then its [tags](./tags) when it has some,
+and `<- default` on the one `errand.default_env` names.
 
 `stale` and `not built` need no action from you: the next command that uses the environment builds
-it first. `unknown` means only the other machine can say what it has. See
-[Keeping environments current](./upkeep).
+it first. The state of an environment on another machine is asked of that machine; `unreachable`
+says why it could not be. See [Keeping environments current](./upkeep).
 
 ## Choosing one
 
@@ -93,8 +94,8 @@ errand run python train.py                       # the default
 
 With no `--env`, `errand.default_env = "name"` decides; without it, the first environment the
 project declared ( never one a [package provides](#environments-a-package-provides) ); with no
-environment at all, the interpreter errand was started with. [Several runs: grids](./matrices) covers
-`--grid`. Environments can also carry tags and be chosen by them: see
+environment at all, this machine as it is: a `.py` runs on the `python` of its `PATH`.
+[Several runs: grids](./matrices) covers `--grid`. Environments can also carry tags and be chosen by them: see
 [Choosing among environments (tags)](./tags).
 
 ## Share pieces with plain Python
@@ -162,9 +163,9 @@ errand.envs[ "gpu" ] = errand.Env(
 
 - Each machine is set up with its own list: `errand setup` builds what each one declares, where it
   is used.
-- The preparation compiles on its machine, into `build/<env>/`, which is then **carried** to the
-  copy that runs, through here: the two machines need not reach each other. Only what changed
-  crosses, and dates are kept.
+- The preparation compiles on its machine, into its build directory ( `errand build-dir` prints
+  it ), which is then **carried** to the copy that runs, through here: the two machines need not
+  reach each other. Only what changed crosses, and dates are kept.
 - What runs there must be able to run what was built: the same image in both lists is the simplest
   way to make sure of it. A build tool that records absolute paths ( cargo ) may build again when
   run elsewhere; a binary ( Catch2 ) just runs. With a single `Slurm`, the
@@ -187,8 +188,8 @@ errand.envs[ "old" ] = errand.Env( [ errand.Ssh( host = "old-box" ) ],
 - A target whose first word is a named tool runs as named: `errand run --env old cmake --version`.
 - A build line writes it in braces: `build = "{cmake} --build {build_dir}"`.
 
-Without `tools`, `python` is the interpreter errand runs on in that place, and anything else is
-looked for on its `PATH` under its usual names.
+Without `tools`, `python` is the one the layers choose, else the `python` of the place's `PATH`, and
+anything else is looked for on its `PATH` under its usual names.
 
 ## Environments a package provides
 
@@ -215,12 +216,13 @@ installed. A provider answers the paths of the files it read: errand reads the p
 
 - A provider that finds no way to an environment from this machine declares it anyway, as a
   [`Missing`](./layers/missing) that says what to write where.
-- A layer the user is expected to complete ( an `Apptainer` without its `image`, a `Micromamba`
-  with neither a `name` nor contents ) may be declared incomplete; used as it is, it is refused.
+- A layer must be complete where it is written: an `Apptainer` with neither `image` nor `recipe`, a
+  `Micromamba` with neither a `name` nor contents, is an error of the file that declares it.
 - Providers run after `errand-vars.py`, so they can read `errand.value`, and before the project's
   other files, which have the last word: they can redefine an environment, or change it in place
   ( `errand.envs[ "mylib-linux" ].stack.append( … )` ).
-- They run even in a project with no `errand-*.py`. A provider that fails is reported and skipped.
+- They run only for a project, a directory with an `errand-*.py` ( or `--root DIR` with
+  `ERRAND_PROVIDERS` set ): elsewhere no Python is read. A provider that fails is reported and skipped.
 
 ## Next
 

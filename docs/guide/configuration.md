@@ -1,8 +1,8 @@
 # Configuration
 
 None is needed. `errand run <target>` with no configuration runs a file, a command or the entries
-named, in the interpreter you started it with. Configuration says where else to run, and what the
-project's tests are.
+named, on this machine as it is: a `.py` with the `python` of its `PATH`. Configuration says where
+else to run, and what the project's tests are.
 
 ```python
 # errand-project.py: what the project does. Versioned.
@@ -67,20 +67,22 @@ errand.configure(
     src               = [ ],               # paths prepended to every child's PYTHONPATH
     exclude           = [ ],               # directories discovery must not walk into
     zones             = { },               # where a run writes in the project's copy over there
+    open              = False,             # each run's page opened in the browser as it starts
 )
 ```
 
 | | |
 |---|---|
-| `outputs_directory` | where errand writes: `runs/` ( the record of every run ), `builds/`, `state/`. See [Results and records](/guide/output). Relative to the project root, or absolute. `ERRAND_OUTPUTS_DIR` overrides it on one machine; over ssh, [`errand_outputs_directory`](/guide/layers/ssh) does |
-| `builds_directory` | what errand builds ( Windows images ) and its records of it, elsewhere than `errand-outputs/builds/`. Relative to the root, or absolute: then the same path on every machine |
+| `outputs_directory` | where errand writes: `runs/` ( the record of every run ), `builds/`, `caches/`, `state/`. See [Results and records](/guide/output). Relative to the project root, or absolute. `ERRAND_OUTPUTS_DIR` overrides it on one machine; over ssh, [`errand_outputs_directory`](/guide/layers/ssh) does |
+| `builds_directory` | where the disk of a [`Windows`](/guide/layers/windows) virtual machine is kept, elsewhere than `errand-outputs/builds/`: another disk, a shared directory. Relative to the root, or absolute: then the same path on every machine |
 | `build` | where what is built goes, `<build>/<env>/`, from the root: the project's to tidy then. None: [a build directory](/guide/caching#build-directories) errand keeps, the `{build_dir}` of [Catch2](/guide/runners/catch2) |
 | `src` | your package layout, so a child process imports your code without an install |
 | `exclude` | vendored code, fixtures, a copy of something that should not be imported |
+| `open` | `errand run -O` for every command of the project ( [Every run, live in the browser](/guide/web) ) |
 | `zones` | the paths a run writes in the project's copy over ssh, each a kind: `{ "/results": "back" }` ( written there, brought back ), `{ "cache": "build" }` ( built there ), `{ "/data-cache": "cache" }` ( added to on both sides, never replaced nor deleted ). A push never sends into a `back` or `build` zone nor deletes in one; into a `cache` it sends only what the copy lacks. A leading `/` anchors a path at the root; without, a name matches anywhere. See [Ssh](/guide/layers/ssh) |
 
-An unknown setting is a `TypeError` listing the ones that exist. The `out` and `state` of an older
-errand are ignored with a warning: what they named is in `errand-outputs/` now.
+An unknown setting is a `TypeError` listing the ones that exist ( the `out` and `state` of an older
+errand among them: what they named is in `errand-outputs/` now ).
 [Where errand writes](/guide/storage) gathers every place errand writes to.
 
 ## default_run
@@ -90,7 +92,7 @@ errand.default_run = [ "tests/**::*", "bench/solvers.py::*", "make" ]
 ```
 
 What a bare `errand run` runs: targets written from the project root, as on the command line, and
-everything they name. With none, `errand run` alone prints the help.
+everything they name. With none, `errand run` alone says there is nothing to run.
 
 ## envs, default_env and runners
 
@@ -104,8 +106,8 @@ errand.default_env = "name"
 be the first layer; `Windows` and `WindowsBox` are first or right after an `Ssh`. A name or a tag
 value cannot hold a comma, which means several values on the command line.
 
-The default environment is `errand.default_env`, else the first one declared, else the interpreter
-errand runs with. Naming one that does not exist is an error.
+The default environment is `errand.default_env`, else the first one declared, else this machine as
+it is. Naming one that does not exist is an error.
 
 `errand.runners` says what runs which file; `errand.runners.replace( … )` puts a configured runner
 in place of a default one. See [Running a suite](/guide/runners/).
@@ -150,14 +152,11 @@ if test( "it runs over there" ):
     host = need( "ssh_host", "a machine you can ssh to without a password", example = "gpu-box" )
 ```
 
-When it is not there the entry is **skipped**, never passed, and the run ends with a block saying
-what was missing and what to write where:
+When it is not there the entry is **skipped**, never passed, and its line says what was missing:
 
 ```text
-  3 skipped:
-    it runs over there  (test_ssh.py:18)  needs `ssh_host` -- a machine you can ssh to without a password
-      errand-vars.py does not exist yet. Create it (it is not tracked) with:
-          ssh_host = 'gpu-box'
+    │ SKIP it runs over there  0 ms  needs `ssh_host` -- a machine you can ssh to without a password
+    │ SKIP test_ssh.py::*  49 ms · 1 skipped
 ```
 
 `have( key )` asks without skipping. `skip( "reason" )` skips for any other reason. A skip is its

@@ -1,76 +1,77 @@
 # Results and records
 
 ```bash
-errand run --env cluster -o python train.py        # train.py writes into $ERRAND_OUT_DIR; it comes back
-errand run --env cluster --pull plots python plot.py   # plots/ comes back from the other machine
-errand run --out "results/{env}/{when}" python train.py   # your own layout
+errand run --env cluster train.py                  # its record comes back, in errand-outputs/runs/
+errand run --env cluster -o train.py               # train.py writes into $ERRAND_OUT_DIR, its run's directory
 ls errand-outputs/runs/train.py/                   # one directory per run, and latest
+errand run --out "results/{env}/{when}" train.py   # the same, in your own layout
 ```
 
 Every run leaves a **record** in the project: what ran, where, when, how it ended, and what it
-printed. With `-o`, it also gets a directory of its own for the files it writes, brought back from
-wherever it ran. Everything is plain files under `errand-outputs/`: no database, nothing to query
-but the tree.
+printed, in a directory of its own named by when, where and with what. With `-o`, that directory is
+also the run's, for the files it writes: brought back from wherever it ran, shown on the terminal and
+in [`errand web`](./web), and never shared with another run. Everything is plain files under
+`errand-outputs/`: no database, nothing to query but the tree.
 
 ## On the terminal
 
 ```text
-lmo · 2 entries  lmo@node12
-▸ solve  exp_demo.py:5 · n=3
-  │ it 2 residual 1.0e-02                 what the case wrote on stdout
-  ┃ warning: slow convergence             on stderr
-  ╰ PASS solve  903 ms · residual 0.001
-▸ broken  exp_demo.py:15
-  ┃ ValueError: the matrix is singular
-  ╰ FAIL broken  8 ms  ValueError: the matrix is singular
-    ↳ errand-outputs/runs/exp_demo.py/broken/2026-11-18_14h04m33-lmo@node12/output.txt
+▸ lmo → micromamba:torch                                             ↑ 3 files · 12 kB · 410 ms
+  ▸ solve.py
+    ↗ http://127.0.0.1:8765/r/c7de7f9b8923a006
+    ↗ file:///home/me/proj/errand-outputs/runs/solve.py/2026-11-18_14h04m33-torch@lmo/
+    │ it 2 residual 1.0e-02
+    │ warning: slow convergence
+    │ PASS solve.py  903 ms · residual 0.001
 ```
-
-Each case has a header, at the left edge, its output behind a gutter, and an end line that closes the
-gutter ( `╰` ), in the column of its output: its status, how long it took,
-its results when they are short numbers or words, and, when it failed, where its whole output is.
-A failure's traceback shows the case's frames and its libraries', not errand's nor the import
-machinery's; `-v` shows them all. A case run elsewhere colors its output as it would on this terminal:
-errand sets `FORCE_COLOR` and `CLICOLOR_FORCE` for it when this terminal shows colors, unless
-`NO_COLOR` is set or they already have a value. The gutter is drawn on this terminal, never written into the record: copy from `output.txt` to get
-the lines as they were. What errand does to get there — the push, errand's sources sent, the pull —
-is said on the line at the bottom while it lasts, never in the history: its numbers ( files, bytes,
-seconds ) are written in the journal of each run concerned, `steps.jsonl`, as
-`{"transfer": "push", "s": 2.05, "files": 8, "bytes": 117108, …}`.
-
-With `-j`, each case is drawn as one block when it ends, everything it wrote in it, whoever wrote it.
-While they run, the bottom has a line for each, with its step:
 
 ```text
-1 ▸ case a · iteration 41 · ▕████▏ 41 % · 2 min left
-2 ▸ case b · 12 s
-lmo: ssh:lmo -> vars
-1-9 / tab: a case in front · esc: back
+▸ laptop
+  ▸ broken.py
+    ↗ http://127.0.0.1:8765/r/ce5909f01a866c5a
+    ↗ file:///home/me/proj/errand-outputs/runs/broken.py/2026-11-18_14h06m02-local@laptop/
+    │ Traceback (most recent call last):
+    │   File "/home/me/proj/broken.py", line 4, in <module>
+    │     raise ValueError( "the matrix is singular" )
+    │ ValueError: the matrix is singular
+    │ FAIL broken.py  32 ms
+    │ ↳ errand-outputs/runs/broken.py/2026-11-18_14h06m02-local@laptop/output.txt
 ```
 
-A digit ( the case's number, which stays with it ) or Tab puts a case in front: its last lines scroll
-live above the lines, its block still drawn whole at its end. Esc goes back.
+A run starts with where it runs: the machine and its layers, with what was pushed there on the
+right. Then the run has a header, then where to see it -- its page in [`errand web`](./web) and its
+directory --, its output behind a gutter, and the line that says how it ended, behind the same
+gutter: its status, how long it took, its results when they are short numbers or words, and, when it
+failed, where its whole output is.
 
-### A case that asks
+An entry's failure shows the traceback of its own frames and its libraries', not errand's nor the
+import machinery's. A run colors its output as it would on this terminal: errand sets `FORCE_COLOR`
+and `CLICOLOR_FORCE` for it when this terminal shows colors, unless `NO_COLOR` is set or they
+already have a value. The gutter is drawn on this terminal, never written into the record: copy
+from `output.txt` to get the lines as they were. The push is said on the place line while it lasts,
+and what it sent stays on its right. How long a run has run, the step it is at and what it waits for
+are said under its last line, `┆ 41 s · iteration 41`, until it writes again: never in the history.
 
-A case reads the keyboard here, wherever it runs, when the keyboard and the screen are a terminal's:
+With `-j`, several runs go at once ( `4 at a time` ), and each is shown as one block when it ends,
+everything it wrote in it. Nothing is drawn of them while they run, and nothing typed reaches them.
 
-- one case running: type as you would to it, the terminal echoes and edits the line, Enter sends it,
-  Ctrl-D ends its input;
-- under `-j`: put it in front, then type: the line is edited at the bottom ( `› 12▏` ), Enter sends it,
-  and it goes in the case's output as a terminal would have shown it. Ctrl-D ends its input, Esc goes
-  back.
+### A run that asks
 
-A case that wrote a line without its end, then nothing for two seconds, says so on its line:
-`⌨ waits for input?` -- a hint, errand cannot know. Off a terminal ( a pipe, a CI log, `--batch` ), a
-case run elsewhere gets EOF at once: nothing waits for an answer that cannot come. Run here, it reads
-the input errand was given ( `echo 12 | errand run …` ). `--plain` drops the gutter and the colors; `$ERRAND_OUTPUT` ( `bar`, `spaces`,
-`off`, `plain` ) or `errand.configure( output = … )` chooses for a machine or a project.
+A run reads the keyboard here, wherever it runs, when the keyboard and the screen are a terminal's
+and it runs alone: type as you would to it, the terminal echoes and edits the line, Enter sends it,
+Ctrl-D ends its input. A run that wrote a line without its end, then nothing for two seconds, says
+so after it: `⌨ waits for input?` -- a hint, errand cannot know.
+
+When errand's own input is a pipe ( `echo 12 | errand run …` ), a run alone reads it, wherever it
+runs. Under `-j`, with `--batch`, and off a terminal otherwise, its input ends at once: nothing waits
+for an answer that cannot come.
+
+`--plain`, or `ERRAND_OUTPUT=plain` for a machine, drops the gutter and the colors.
 
 ## Its own directory: `-o`
 
 ```bash
-errand run --env cluster -o python train.py
+errand run --env cluster -o train.py
 ```
 
 ```python
@@ -81,14 +82,15 @@ torch.save( model, out / "model.pt" )
 ```
 
 `-o` hands the command the run's directory as **`$ERRAND_OUT_DIR`**. What it writes there is brought
-back with the record, from the other machine, the container, the allocation. Without `-o`, the
-variable is not set: nobody is handed a directory they did not ask for.
+back with the record, from the other machine, the container, the allocation, and is seen with it in
+`errand web`. Two runs never share it: a grid, or the same command typed twice, writes into as many
+directories. Without `-o`, the variable is not set: nobody is handed a directory they did not ask for.
 
 `--out` does the same under another tree, or as a pattern from the project root:
 
 ```bash
-errand run --out results python train.py                   # results/train.py/…
-errand run --out "results/{env}/{when}" python train.py    # results/gpu/2026-09-25_18h04m11/
+errand run --out results train.py                  # results/train.py/…
+errand run --out "results/{env}/{when}" train.py   # results/gpu/2026-09-25_18h04m11/
 ```
 
 The pattern takes `{path}` `{name}` `{when}` `{place}` `{env}` `{params}`, described below.
@@ -96,7 +98,7 @@ The pattern takes `{path}` `{name}` `{when}` `{place}` `{env}` `{params}`, descr
 `{params:a,b}` keeps only the parameters it names, in that order:
 
 ```bash
-errand run --out "results/{params:case,method,n}/{when}" bench.py --case=ring --method=lu --n=5000 --path=data/x
+errand run --out "results/{params:case,method,n}/{when}" bench.py::solve --case=ring --method=lu --n=5000 --path=data/x
 # results/case=ring,method=lu,n=5000~3f9c1e/2026-09-25_18h04m11/
 ```
 
@@ -111,16 +113,16 @@ An [entry](./declaring-work) always has its directory, as `p.out_dir`.
 A command that writes elsewhere in the project, over there, gets it back with `--pull`:
 
 ```bash
-errand run --env cluster --pull plots --pull checkpoints python train.py
+errand run --env cluster --pull plots --pull checkpoints train.py
 ```
 
 Each `DIR` is relative to the project root, and comes back after the command, whether it passed or
-failed. Other ways something comes back:
+failed. It is a last resort, for a program whose output directory cannot be chosen: `plots/` is one
+directory for every run, so two runs at once write over each other's files there, and what comes back
+is whatever was there last. A run's own directory ( `-o` ) has none of that.
 
-- a `back` [zone](./sync#zones), declared once in the project:
-  `errand.configure( zones = { "/results": "back" } )`;
-- `fetch = [ "build" ]` on a [`Windows`](./layers/windows) or [`WindowsBox`](./layers/windows-box)
-  layer, after each command.
+A `back` [zone](./sync#zones) does the same for every command, declared once in the project:
+`errand.configure( zones = { "/results": "back" } )`.
 
 Only what was asked for comes back. The rest of the copy over there, and the records of other
 runs, stay where they are ( [Results are pulled, not pushed](./sync#results-are-pulled-not-pushed) ).
@@ -158,7 +160,8 @@ runs/{path}/{when}-{place}[-{params}]/
   the end: what falls past the cut is not in the name. To choose what is, name it in a `--out`
   pattern: `{params:case,n}`.
 
-The directory is cleared and recreated when its run starts; everything above it accumulates. A
+Each run makes its directory when it starts, and nothing else writes in it; two runs that would
+have the same name get `~2`, `~3` on the end. Everything above it accumulates. A
 [grid](./matrices) adds names, never levels.
 
 **`latest`** is a symlink to the newest run. Leave a viewer open on `latest/shape.png` and reload it.
@@ -168,10 +171,12 @@ On a filesystem without symlinks it is simply missing.
 
 ```text
 2026-09-25_18h04m11-gpu@gpu-box/
-  result.json      always: what ran, where, how it ended -- written last
+  launch.json      what ran, where, when -- written before it starts
+  result.json      always: the same, and how it ended -- written last
   output.txt       everything it printed, both streams interleaved, a child's included
   stdout.txt       the process's standard output, as written to it
   stderr.txt       its standard error, apart
+  steps.jsonl      where it said it was ( errand.step )
   model.pt         what it wrote there, with -o
 ```
 
@@ -179,14 +184,14 @@ On a filesystem without symlinks it is simply missing.
 the C library's writes, a child's, and a fault handler's included. `output.txt` is both, interleaved as
 they came. The agent of the place copies them: a segfault
 or an abort leaves in `stderr.txt` everything written up to the end -- with Python's word on where it
-crashed -- and the run's `result.json` is written all the same ( `status: FAIL`, `error: the process
-ended during the run…`, no `duration_s` ). On a terminal, it takes the streams through two
-pseudo-terminals: what runs still sees a terminal ( colors, progress bars ), and what it shows here goes
-behind the gutter. On Windows, what Python writes is copied instead, and a child's output is only shown.
+crashed -- and the run's `result.json` is written all the same ( `status: FAIL`, `error: signal
+SIGSEGV` ). On a terminal, it takes the streams through two pseudo-terminals: what runs still sees a
+terminal ( colors, progress bars ), and what it shows here goes behind the gutter. On Windows, they
+are pipes.
 
 **A process that fails says the last of its stderr.** When a run ends by a nonzero exit status or a
 signal ( `exit 3`, `signal SIGSEGV` ), the last lines of `stderr.txt` follow the reason, in the
-report and in `error:`. A session that dies over there is said the same way, with the case it was in.
+report and in `error:`.
 
 **A run comes back once finished.** From another machine, a run's directory is brought back only
 once its `result.json` is written: never half of one, however early you ask ( `errand status` on a
@@ -196,22 +201,26 @@ once its `result.json` is written: never half of one, however early you ask ( `e
 {
   "v": 1,
   "name": "train.py",
-  "argv": [ "python3", "train.py" ],
+  "file": "train.py",
+  "argv": [ "train.py" ],
   "date": "2026-09-25T18:04:11+02:00",
+  "started": 1790352251.03,
   "env": "gpu",
   "place": "gpu@gpu-box",
   "host": "gpu-box",
+  "project": "/home/me/proj",
   "commit": "4f2a1b9",
   "dirty": true,
-  "errand": "2026.11.25.1",
+  "errand": "2026.11.26.2",
   "params": { },
   "tags": { "driver": "jax" },
+  "label": "train.py",
   "status": "PASS",
   "error": null,
   "exit": 0,
   "duration_s": 12.406,
   "ram_mb": 1840.2,
-  "results": { },
+  "results": { "loss": 0.12 },
   "output_file": "output.txt"
 }
 ```
@@ -250,10 +259,12 @@ Everything errand writes for a project is in one directory at its root:
 ```text
 errand-outputs/
   runs/     the record of every run, as above
-  builds/   what errand built, and its records of it: records/ ( one per artefact, the build
-            logs ), windows/ ( Windows images )
-  state/    errand's bookkeeping: plans, command history, --batch submissions, the output kept
-            for errand attach
+  caches/   the libraries' caches ( $ERRAND_CACHES ), and the build directories errand gives
+            ( build/<env>/ )
+  builds/   errand's records of what it set up ( records/, the build logs ), and the images of
+            the virtual machines it boots ( windows/ )
+  state/    errand's bookkeeping: what the project declares, what was pushed where, the runs
+            errand makes for itself ( a listing, a shell )
 ```
 
 `runs/` is for you to read; `state/` is not. `errand init` adds `errand-outputs/` to `.gitignore`.
@@ -265,7 +276,7 @@ The queue of the machine is elsewhere, outside any project: see [Sharing a machi
 
 `errand.configure( outputs_directory = "errand-outputs" )` moves it, relative to the project root or
 absolute; `ERRAND_OUTPUTS_DIR` overrides it on one machine, for a scratch disk. `builds_directory`
-moves `builds/` alone. Over ssh, [`Ssh( errand_outputs_directory = … )`](./layers/ssh) puts the
+moves the virtual machines' images alone. Over ssh, [`Ssh( errand_outputs_directory = … )`](./layers/ssh) puts the
 other machine's tree on its scratch. See [Configuration](./configuration) and
 [Where errand writes](./storage).
 

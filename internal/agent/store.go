@@ -217,7 +217,8 @@ func human(n int64) string {
 	return fmt.Sprintf("%.0f kB", float64(n)/1e3)
 }
 
-// PurgeMambaStore: the agent's daily round over the store -> what went
+// PurgeMambaStore: the store tidied of what no project declares and was not used for a while -> what went. Asked by
+// hand only ( ADR 0045 ): the agent's round no longer calls it.
 func PurgeMambaStore(now time.Time, shared, dry bool, say func(string)) []string {
 	days := storeUnusedDays
 	if shared {
@@ -232,8 +233,7 @@ func PurgeMambaStore(now time.Time, shared, dry bool, say func(string)) []string
 	return gone
 }
 
-// storeAnswer: the store, as `errand caches` shows it -- tidied first when `purge`, with `unused` days in place of the
-// usual ones when they are said
+// storeAnswer: the store, as `errand caches` shows it -- tidied first when `purge` and `unused` days are said ( by hand )
 func storeAnswer(purge, dry bool, unused *float64) map[string]any {
 	days := storeUnusedDays
 	if sharedHere() {
@@ -242,6 +242,7 @@ func storeAnswer(purge, dry bool, unused *float64) map[string]any {
 	if unused != nil {
 		days = *unused
 	}
+	purge = purge && unused != nil // what no project declares is only unused: it goes when it is asked for ( ADR 0045 )
 	entries := storeEntries(time.Now(), days, purge && !dry)
 	out := map[string]any{"path": layer.MambaStore(), "days": days}
 	if purge {

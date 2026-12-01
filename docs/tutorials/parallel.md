@@ -5,9 +5,10 @@ cluster, inside an Apptainer image. The code does not change between the two; on
 
 ::: info What was run
 The local part was run as written, on a Mac with MPICH from conda-forge. The cluster part was run on
-a Slurm cluster ( Apptainer 1.4, `srun --mpi=pmix` with PMIx 5 ), over two of its nodes; the host, the paths and the node names are changed, and the
-`srun` line is shortened. The same image also ran on a second cluster ( Singularity 3.8, PMIx 3,
-Omni-Path, jobs submitted and watched ): what that one needed is under
+a Slurm cluster ( Apptainer 1.4, `srun --mpi=pmix` with PMIx 5 ), over two of its nodes; the host, the
+paths and the node names are changed, and its sample output is drawn from what errand prints. The
+same image also ran on a second cluster ( Singularity 3.8, PMIx 3, Omni-Path, jobs submitted and
+watched ): what that one needed is under
 [What the image needs](#what-the-image-needs) and [Jobs that wait in the queue](#jobs-that-wait-in-the-queue).
 :::
 
@@ -51,13 +52,14 @@ errand.envs[ "here" ] = errand.Env( [
 
 errand.envs[ "cluster" ] = errand.Env( [
     errand.Ssh( host = "login.hpc", root = "/scratch/me/mpi-demo" ),      # shared with the compute nodes
-    errand.Slurm( nodes = 2, ntasks_per_node = 4, time = "0:30:00" ),
+    errand.Slurm( nodes = 2, ntasks_per_node = 4, time = "0:30:00", mpi = "pmix" ),
     errand.Apptainer( image = "containers/mpi.sif", recipe = "containers/mpi.def" ),
 ] )
 ```
 
 Neither says how many processes to start. That is the work's to say, with `--ranks`, or with
-`ranks =` on an entry. The environment says only where the processes go: 2 nodes, 4 tasks on each.
+`ranks =` on an entry. The environment says only where the processes go: 2 nodes, 4 tasks on each,
+started by `srun --mpi=pmix` ( see [What the image needs](#what-the-image-needs) ).
 
 ## Here
 
@@ -67,17 +69,23 @@ errand run --ranks 3 -o heat.py 300000 100
 ```
 
 ```text
-  $ …/envs/errand-mpi-demo/bin/mpiexec -n 3 …
-3 ranks on my-laptop, n = 300000, 100 steps: 0.016 s, energy 0.500000, error 6.7e-15
-block 100000..200000 on my-laptop
-block 200000..300000 on my-laptop
-block 0..100000 on my-laptop
-PASS heat.py (heat.py)
+▸ my-laptop → micromamba:errand-mpi-demo
+  ▸ heat.py 300000 100
+    ↗ http://127.0.0.1:53362/r/04d1aa84495262c6
+    ↗ file:///home/me/errand/examples/06-mpi/errand-outputs/runs/heat.py/2026-12-01_10h51m58-here@my-laptop-args=300000_100~0d2bb0/
+    │ 3 ranks on my-laptop, n = 300000, 100 steps: 0.029 s, energy 0.500000, error 6.7e-15
+    │ block 100000..200000 on my-laptop
+    │ block 200000..300000 on my-laptop
+    │ block 0..100000 on my-laptop
+    │ PASS heat.py 300000 100  180 ms
 ```
 
-`--ranks 3` starts the script under the `mpiexec` that sits beside the environment's Python: the
-MPI mpi4py was built against. The three ranks' output arrives in one stream, as the launcher
-gathers it. `-o` gives rank 0 a directory to write `heat.txt` into ( `$ERRAND_OUT_DIR` ).
+`--ranks 3` starts the script under the `mpiexec` of the environment: the MPI mpi4py was built
+against. The three ranks' output arrives in one stream, as the launcher gathers it. The run has its
+own directory, the second `↗` line, and its page, the first. `-o` hands that directory to the script
+as `$ERRAND_OUT_DIR`, and rank 0 writes `heat.txt` there, beside errand's record of the run.
+`-v` prints the command errand starts, `mpiexec -n 3 python …/heat.py 300000 100` inside the
+environment.
 
 ## Entries on several ranks
 
@@ -85,6 +93,7 @@ gathers it. `-o` gives rank 0 a directory to write `heat.txt` into ( `$ERRAND_OU
 
 ```python
 if test( "the parallel solution is the exact one", ranks = 4 ):
+    import numpy as np
     from mpi4py import MPI
     from heat import exact, solve
     comm = MPI.COMM_WORLD
@@ -99,16 +108,39 @@ if p := bench( "heat", ranks = 4, n = Param( 1_000_000 ), steps = Param( 500 ) )
 
 ```bash
 errand run 'test_heat.py::*'
-errand run --ranks 2 'test_heat.py::heat' --n 2000000      # --ranks overrides the entry's 4
 ```
 
-errand stays in one process and starts the ranks. Each rank imports the file and runs only the body
-of that entry. What comes back is one result for the entry:
+```text
+▸ my-laptop → micromamba:errand-mpi-demo
+  ▸ test_heat.py::*
+    │ errand.require: asks for 4 ranks, which this run does not have: errand runs it again with them
+    │ SKIP the parallel solution is the exact one  11 ms  asks for what this run does not have
+    …
+    │ errand: asked for 4 ranks: run again
+    …
+▸ my-laptop → micromamba:errand-mpi-demo
+  ▸ test_heat.py::*  · again, 4 ranks
+    │ PASS heat  798 ms · seconds 0.728 · ranks 4 · energy 0.5
+    │ PASS the parallel solution is the exact one  10 ms
+    │ PASS test_heat.py::*  · again, 4 ranks  938 ms · 2 passed · …
+```
 
-- each line is prefixed by its rank ( `[2] …` );
-- the entry fails if one rank fails ( `rank 2: AssertionError: …` ), and that rank aborts the others
-  so that none waits forever in a collective;
-- the numbers recorded are rank 0's.
+`ranks = 4` is what the entry needs, at least. Run without `--ranks`, the file starts on one
+process; each entry sees that it has fewer ranks than it asks for, and stops before its body. errand
+then runs the entries again, together, on 4 ranks. `--ranks` asks for them up front, and more ranks
+than an entry asks for are kept:
+
+```bash
+errand run --ranks 4 'test_heat.py::*'                     # no first pass
+errand run --ranks 8 'test_heat.py::heat' --n 2000000      # 8 ranks
+```
+
+Each rank imports the file and runs the body of each entry in turn. What comes back is one result
+per entry, rank 0's: its `PASS` or `FAIL`, its numbers. The other ranks' output is shown as it
+comes, without a prefix.
+
+A rank that fails while the others wait in a collective leaves them waiting: nothing aborts the
+others. Ctrl-C stops them all, or `errand stop` from another terminal.
 
 → [Several processes (MPI)](/guide/mpi)
 
@@ -120,34 +152,41 @@ errand run --env cluster --ranks 8 heat.py 10000000 200
 ```
 
 ```text
-  $ srun --overlap --mpi=pmix --nodes 2 --ntasks-per-node 4 --ntasks 8 apptainer exec /scratch/me/mpi-demo/containers/mpi.sif python /scratch/me/mpi-demo/heat.py 10000000 200   ( outside the container )
-8 ranks on node15, n = 10000000, 200 steps: 5.292 s, energy 0.500000, error 1.8e-14
-block 0..1250000 on node15
-block 1250000..2500000 on node15
-block 2500000..3750000 on node15
-block 3750000..5000000 on node15
-block 5000000..6250000 on node16
-block 6250000..7500000 on node16
-block 7500000..8750000 on node16
-block 8750000..10000000 on node16
-PASS heat.py (heat.py)
+▸ login.hpc → slurm:default partition -> apptainer:mpi.sif
+  ▸ heat.py 10000000 200
+    │ 8 ranks on node15, n = 10000000, 200 steps: 5.292 s, energy 0.500000, error 1.8e-14
+    │ block 0..1250000 on node15
+    │ block 1250000..2500000 on node15
+    │ block 2500000..3750000 on node15
+    │ block 3750000..5000000 on node15
+    │ block 5000000..6250000 on node16
+    │ block 6250000..7500000 on node16
+    │ block 7500000..8750000 on node16
+    │ block 8750000..10000000 on node16
+    │ PASS heat.py 10000000 200  6.1 s
+```
+
+With `-v`, errand prints the command it starts on node15:
+
+```text
+errand: srun --overlap --mpi=pmix --nodes 2 --ntasks 8 apptainer exec /scratch/me/mpi-demo/containers/mpi.sif python /scratch/me/mpi-demo/heat.py 10000000 200
 ```
 
 What happened, from the outside in:
 
 1. Slurm gave an allocation of 2 nodes, with an errand agent on the first one ( node15 ).
-2. That agent entered the image once, and errand ran in it, on node15 only.
-3. errand saw a container in the stack, with Slurm in front of it. `srun` is not in the image, and an
-   `mpiexec` of the image would put all 8 ranks on node15. So errand asked the agent **outside** the
-   image to start the ranks.
-4. That agent ran `srun` over the whole allocation. Each of the 8 tasks entered the image on its own
+2. errand saw several ranks and a container in the stack, with Slurm in front of it. `srun` is not
+   in the image, and an `mpiexec` of the image would put all 8 ranks on node15. So the agent
+   **outside** the image starts the ranks, and holds the run.
+3. That agent ran `srun` over the whole allocation. Each of the 8 tasks entered the image on its own
    node, and started `heat.py` there.
-5. Inside the image, Open MPI got its rank and its peers from Slurm, through PMIx, and the ranks on
+4. Inside the image, Open MPI got its rank and its peers from Slurm, through PMIx, and the ranks on
    node15 and node16 talked over the cluster's network.
 
 This is the usual way to run MPI in Apptainer on a cluster. Sites call it the "hybrid model".
 
-The entries run the same way:
+The entries run the same way: a first pass on one rank, in the image, then again on 4 ranks
+started by `srun`. `--ranks 4` skips the first pass.
 
 ```bash
 errand run --env cluster 'test_heat.py::*'
@@ -155,10 +194,11 @@ errand run --env cluster 'test_heat.py::*'
 
 ### What the image needs
 
-- **An MPI that speaks the PMI that `srun` offers.** errand passes `srun --mpi=pmix` for Open MPI and
-  `--mpi=pmi2` for MPICH; `Slurm( mpi = "…" )` says otherwise. `srun --mpi=list` on the cluster
-  lists what it supports. The image in this example uses Open MPI from Ubuntu, which is built with
-  PMIx.
+- **An MPI that speaks the PMI that `srun` offers.** Without `Slurm( mpi = … )`, errand passes
+  `srun --mpi=pmix` when it finds `ompi_info` ( Open MPI ) where `srun` runs, and `--mpi=pmi2`
+  otherwise ( MPICH ). Here `srun` runs outside the image, so what the node has decides, not what
+  the image has: name it. `srun --mpi=list` on the cluster lists what it supports. The image in this
+  example uses Open MPI from Ubuntu, which is built with PMIx.
 - **The cluster's network, for speed.** An MPI built in the image works over TCP everywhere. On
   InfiniBand or Slingshot, use your site's base image, or an MPI built against the same fabric
   libraries. A fabric library from the distribution may not even start: on Omni-Path with GPU
@@ -176,16 +216,17 @@ errand run --env cluster 'test_heat.py::*'
 - **The project directory, mounted.** The project must sit on a filesystem that every node sees, and
   that Apptainer mounts. `$HOME` is mounted by default; for `/scratch`, add
   `flags = [ "--bind", "/scratch" ]` to the layer if your site does not already mount it. Without
-  it, errand stops with *the project root … is not seen here*.
+  it, the image does not see the project, and the ranks do not find `heat.py`.
 
 ### Jobs that wait in the queue
 
-With `Slurm( watch = … )` ( or `--batch` ), the job is submitted and asked about, and the work runs
-in a single pass on its nodes. Its size is then fixed before errand reads the entries, so an entry's
-own `ranks = 4` cannot size it: give `--ranks` on the command line.
+With `--batch`, the job is submitted and errand gives the shell back. An entry's own `ranks = 4`
+then costs a job: the first one, on one rank, stops at once, and the agent of the login node submits
+another with 4 ranks, which waits in the queue in its turn. `--ranks` on the command line sizes the
+first job:
 
 ```bash
-errand run --env cluster --ranks 4 'test_heat.py::*'
+errand run --env cluster --batch --ranks 4 'test_heat.py::*'
 ```
 
 A site whose login nodes must load a module to run images ( `module load singularity` ) puts the

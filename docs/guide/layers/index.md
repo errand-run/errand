@@ -20,7 +20,7 @@ errand.envs[ "cluster" ] = errand.Env( [
 | layer | what it does |
 |---|---|
 | [`Ssh`](./ssh) | another machine. First in the stack; the project is pushed there and the results brought back |
-| [`Slurm`](./slurm) | an allocation, with an agent on its first node; `sbatch` under [`--batch`](../detached) |
+| [`Slurm`](./slurm) | an allocation, asked with `sbatch`, with errand's agent on its first node |
 | [`Windows`](./windows) | a Windows virtual machine errand installs, boots and stops; first, or right after its `Ssh` |
 | [`WindowsBox`](./windows-box) | a Windows machine that is already there, right after the `Ssh` that reaches it |
 | [`Apptainer`, `Docker`, `Podman`](./containers) | a container, with its own interpreter, built from its recipe |
@@ -38,8 +38,8 @@ That is every layer there is. A batch system other than Slurm has no layer.
 ## The interpreter
 
 There is always a current interpreter, and most layers change it. A layer that selects an
-interpreter replaces a **first word that names one** — `python`, `python3`, the interpreter errand
-runs under — and leaves any other first word alone. So `errand run --env gpu nvidia-smi` runs
+interpreter replaces a **first word that names one** — `python` or `python3` — and leaves any other
+first word alone. So `errand run --env gpu nvidia-smi` runs
 nvidia-smi, and `errand run --env gpu python -c …` runs the container's python.
 
 ## Built, and kept current

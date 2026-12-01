@@ -5,7 +5,7 @@ Every public name is in `errand.__all__`. A file of work needs these:
 ```python
 from errand import entry, test, bench, track, experiment, Param, Args
 from errand import has_tag, tag, out_dir
-from errand import step, view
+from errand import step, view, Static, row, result
 from errand import need, have, skip, Skipped
 ```
 
@@ -69,9 +69,10 @@ ones run is the target's to say, and the machine to itself is `-x`.
 Param( default, *, help = "", choices = None )
 ```
 
-The type comes from the default: `Param( 1000 )` reads its flag as an int. `help` shows in
-`errand list`; `choices` is checked before anything runs. Several values make a grid only under
-[`--grid`](/guide/matrices).
+The type comes from the default: `Param( 1000 )` reads its flag as an int. `help` is for whoever
+reads the file: `errand list` shows each parameter with its default only. `choices` is checked in the
+entry's process, before its body: a value outside them fails that entry, saying which values are
+allowed. Several values make a grid only under [`--grid`](/guide/matrices).
 
 ### Args
 
@@ -81,7 +82,7 @@ What the guard hands back:
 |---|---|
 | `p.<name>` | each declared parameter, resolved |
 | `p.out_dir` | `Path` to this run's own directory, already created |
-| `p.results` | a dict; it ends up in `result.json`. Numeric values are summarized above the run |
+| `p.results` | a dict; it ends up in `result.json`. When a run holds several entries, each one's line shows its numbers short ( about four digits ); the record keeps them whole |
 
 ## Reading the environment
 
@@ -93,7 +94,11 @@ has_tag( expr: str ) -> bool
 
 Does the selected environment satisfy the [expression](./expressions)? Outside errand, a file run
 by hand, it answers **yes to everything**: a file that silently disappears is worse than an import
-that fails loudly.
+that fails loudly. So does it in an environment that has no tag at all ( `$ERRAND_TAGS` empty ),
+inside errand too.
+
+A file that leaves with `sys.exit( 0 )` while errand reads it for its entries holds no entry in that
+environment: a run that asked for it is a skip, not a failure.
 
 ```python
 import sys
@@ -119,24 +124,41 @@ out_dir( ) -> Path
 
 This run's own directory, the one `p.out_dir` gives. Outside errand it answers `./out`.
 
+### local_path
+
+```python
+local_path( address: str, sha256: str | None = None, name: str | None = None ) -> Path
+```
+
+The path of the data at `address` on the machine this runs on: a file or a directory, read-only. An address is
+`errand://MACHINE/abs/path` ( a machine of `errand machines`; `here` is this one ), `http(s)://…` or `file:///abs/path`
+( this machine's path, as it is ). Where this machine sees the source itself ( the same file system ), its path as it
+is; else its copy in errand's cache of this file system ( `<errand's directory>/held/data/<sha256>/<name>`, outside
+any project, never pushed ), made when it is not there yet. The copy is named by the sha256 the source machine's agent
+computed ( a directory: of its manifest ); `sha256` is a check, never required, and a copy with that hash serves with
+no way to the source. `name` is what a file at a URL is called ( default: from the URL ). See
+[Data at an address](/guide/caching#data-at-an-address).
+
+The bytes go from agent to agent: straight from the source's machine when this one reaches it, else through the
+machine that follows the run, which only passes them on. A cut is taken up where it stopped; a file that changes while
+it is copied is read again, three times, then it is an error that names it. With no way to the source and a copy here,
+that copy is given, and said so. What was given ( address, path, the hash served ) goes into the run's `result.json`,
+under `data`. A run nobody follows waits for somebody with a way; a script run by hand with no way fails and says so.
+
+`errand run --data ADDRESS` makes the copy before the run takes its turn; `errand local-path ADDRESS` prints the path
+from a shell, and `eval "$ERRAND_STEPS_SH"` gives a `local_path ADDRESS` function. Without errand's program, errand's
+Python fetches an `http(s)` address itself, to the same place, and gives a `file://` path as it is; an `errand://`
+address needs the program.
+
 ### download
 
 ```python
 download( url: str, sha256: str | None = None, name: str | None = None ) -> Path
 ```
 
-The path of the file at `url`, downloaded if it is not there yet, into
-`errand-cache/downloads/<sha256>/<name>` at the project root. `errand-cache` is a
-[cache zone](/guide/sync#a-cache-zone) of every project: pushed when missing over there,
-brought back when missing here. `sha256` is checked when given, never required; a URL already
-downloaded is found again without the network. Two runs that want one file at once download it once.
-
-A run over `Ssh` that cannot reach the URL asks up the chain: the agent of the host over there
-downloads it into the copy, else this side downloads it and sends it. The run waits meanwhile.
-A run nobody follows, or a script run by hand with no route, fails and says to
-`errand download URL` here: the next push brings it. In a shell script, `eval "$ERRAND_STEPS_SH"`
-gives a `download URL` function that prints the path. Without errand's program, errand's Python fetches the
-file itself, to the same place ( the current directory stands for the project's root outside one ).
+`local_path`, by its name of before ( [ADR 0013](https://github.com/errand-run/errand/blob/main/docs/adr/0013-download.md) ),
+kept so that what calls it goes on working. What it put in a project's `errand-cache/downloads/` is still read, and
+that directory is no longer filled.
 
 ### memo
 
@@ -251,12 +273,38 @@ next run and by hand. → [Build directories](/guide/caching#build-directories)
 ### view
 
 ```python
-view( path, title: str = None, content: str | bytes = None ) -> bool
+view( path, title: str = None, content: str | bytes = None, last = None, open = None ) -> bool
 ```
 
 `path`, relative to the run's directory, is a file worth watching as it evolves. With `content`,
-errand writes it atomically. Where it opens is said by errand, on the machine one looks from; outside
-errand, by `view` itself, a line on the error output. → True: the caller has nothing to say. → [Where a run is: steps](/guide/steps#view-a-file-that-evolves)
+errand writes it atomically. `path` may be a directory: named again, what changed in it comes back to
+whoever follows the run. `last`: a file of it, or a list, brought after the rest ( an index that names
+the other files never names one not there yet ). `open`: what opens it, an `errand.Static`, or a
+list whose first is the default. Where it opens is said by errand, on the machine one looks from;
+outside errand, by `view` itself, a line on the error output. → True: the caller has nothing to say.
+→ [Where a run is: steps](/guide/steps#view-a-file-that-evolves)
+
+### Static
+
+```python
+Static( index: str = "index.html" )
+```
+
+What opens a view that is a directory carrying its own page: its files are served as they are, from
+the copy brought back here, starting at `index`. `errand.view( "foam.sviz", open = errand.Static( ) )`.
+→ [A directory, and what opens it](/guide/steps#a-directory-and-what-opens-it)
+
+### row
+
+```python
+row( head: str, *groups, file = None )
+```
+
+A line said once per step, whose pieces errand aligns with those of the rows before it of the same
+`head`: `errand.row( "adjust", [ "ctr=1", "pts=1250" ], [ "loss 35.2" ], "3.4 s" )`. A group is a list
+of pieces, or a string alone. A piece takes the column of the same piece in the rows before it: same
+group and same name ( before `=` ), else same place in the group. Printed on `file` ( stdout by
+default ); outside errand, the plain line only.
 
 ## Services
 
@@ -322,18 +370,20 @@ In the project's `errand-*.py` files; see [Configuration](/guide/configuration).
 ### configure
 
 ```python
-errand.configure( outputs_directory = "errand-outputs", builds_directory = None, build = "build",
-                  src = [ ], exclude = [ ], zones = { } )
+errand.configure( outputs_directory = "errand-outputs", builds_directory = None, build = None,
+                  src = [ ], exclude = [ ], zones = { }, output = "bar", open = False )
 ```
 
 | | |
 |---|---|
 | `outputs_directory` | where errand writes for the project: `runs/`, `builds/`, `state/`. Relative to the root, or absolute; `ERRAND_OUTPUTS_DIR` overrides it on one machine |
-| `builds_directory` | what errand builds, elsewhere than `errand-outputs/builds/`. Relative to the root, or absolute |
-| `build` | where runners' builds go, one directory per environment: `build/<env>/` |
+| `builds_directory` | what errand builds for the project that is not the project's own, elsewhere than `errand-outputs/builds/`; today only a `Windows` layer's disk image. Relative to the root, or absolute |
+| `build` | where what the project builds goes, one directory per environment: `<build>/<env>/`, from the root, the project's to tidy. `None`: errand's caches for the project, `errand-outputs/caches/build/<env>/main`, which errand tidies ( [`build_dir`](#build-dir) ) |
 | `src` | paths prepended to every child's `PYTHONPATH` |
 | `exclude` | directories discovery must not walk into |
-| `zones` | `{ path: "back" \| "build" }`: where a run writes in the project's copy over ssh |
+| `zones` | `{ path: "back" \| "build" \| "cache" }`: where a run writes in the project's copy over ssh; `cache`, added to on both sides, never replaced nor deleted ( [Zones](/guide/sync#zones) ) |
+| `output` | `bar`, `spaces`, `off` or `plain`: checked, and not read yet; only `--plain` and `ERRAND_OUTPUT=plain` change the output |
+| `open` | `True`: each run's page opened in the browser as it starts, as `errand run -O`; `ERRAND_OPEN=0` overrides it |
 
 An unknown setting is a `TypeError` listing the ones that exist.
 
@@ -360,7 +410,8 @@ tag value cannot hold a comma. Only an `Env` can be stored.
 errand.default_run = [ "tests/**::*" ]
 ```
 
-What a bare `errand run` runs: targets from the project root. With none, it prints the help.
+What a bare `errand run` runs: targets from the project root. With none, a bare `errand run` says
+`errand run: nothing to run.` and exits 2.
 
 ### providers
 
@@ -391,17 +442,17 @@ Every argument is a keyword with a default unless shown otherwise.
 | layer | signature | page |
 |---|---|---|
 | `Vars` | `Vars( values )`: a dict, or a function of the selected tags returning one | [Vars](/guide/layers/vars) |
-| `Venv` | `Venv( python = "python", requirements = None, pip = [ ], create = False )` | [Venv and Uv](/guide/layers/venv) |
-| `Uv` | `Uv( path = ".venv", python = None, requirements = None, pip = [ ] )` | [Venv and Uv](/guide/layers/venv) |
-| `Micromamba` | `Micromamba( name, python = None, channels = [ "conda-forge" ], packages = [ ], requirements = None, pip = [ ], root_prefix = None, executable = None )` | [Micromamba](/guide/layers/micromamba) |
+| `Venv` | `Venv( python = "python" )`: an interpreter that is there; errand never builds it | [Venv and Uv](/guide/layers/venv) |
+| `Uv` | `Uv( name = "", python = None, requirements = None, pip = [ ], develop = [ ] )`: a venv errand builds | [Venv and Uv](/guide/layers/venv) |
+| `Micromamba` | `Micromamba( name = "", python = None, channels = [ "conda-forge" ], packages = [ ], requirements = None, pip = [ ], develop = [ ], cuda = None, root_prefix = None, executable = None )` | [Micromamba](/guide/layers/micromamba) |
 | `Conda` | the same arguments as `Micromamba`, through `conda` | [Micromamba](/guide/layers/micromamba) |
 | `Nix` | `Nix( flake = ".", shell = None )` | [Nix and Guix](/guide/layers/nix-guix) |
 | `Guix` | `Guix( manifest = None, packages = [ ] )` | [Nix and Guix](/guide/layers/nix-guix) |
 | `Module` | `Module( "gcc/13", "openmpi" )` | [Module](/guide/layers/module) |
-| `Apptainer` | `Apptainer( image, recipe = None, flags = [ ], mounts = { }, pip = [ ], fakeroot = False, scratch = None, build_flags = [ ], build_on = None, install = None, run_from = None, exe = "apptainer" )` | [Containers](/guide/layers/containers) |
-| `Docker` | `Docker( image, recipe = None, flags = [ ], mounts = { }, pip = [ ], engine = "docker", user = "caller" )` | [Containers](/guide/layers/containers) |
+| `Apptainer` | `Apptainer( image = "", recipe = None, flags = [ ], mounts = { }, pip = [ ], fakeroot = False, scratch = None, build_flags = [ ], build_on = None, install = None, run_from = None, exe = "apptainer" )` | [Containers](/guide/layers/containers) |
+| `Docker` | `Docker( image = "", recipe = None, flags = [ ], mounts = { }, pip = [ ], engine = "docker", user = "caller" )` | [Containers](/guide/layers/containers) |
 | `Podman` | `Docker` with `engine = "podman"`, `user = None` | [Containers](/guide/layers/containers) |
-| `Ssh` | `Ssh( host, root = None, python = "python3", options = [ ], also = [ ], errand_outputs_directory = None, cache = None, user = None, jump = None )` | [Ssh](/guide/layers/ssh) |
+| `Ssh` | `Ssh( host, root = None, python = "python3", options = [ ], also = [ ], errand_outputs_directory = None, cache = None, user = None, jump = None, shared = None )`; `shared`: a machine shared with others, where what errand keeps goes sooner ( `None`: as the machine says, shared under Slurm ) | [Ssh](/guide/layers/ssh) |
 | `Slurm` | `Slurm( partition = None, nodes = None, cpus = None, gpus = None, time = None, account = None, nodelist = None, qos = None, watch = None, ntasks_per_node = None, mpi = None, extra = [ ], keep_alive = None, allocation = None )` | [Slurm](/guide/layers/slurm) |
 | `Mpi` | `Mpi( launcher = "mpiexec", np = "-n", flags = [ ] )` | [MPI](/guide/layers/mpi) |
 | `Preload` | `Preload( *modules, learn = True )` | [Preload](/guide/layers/preload) |
@@ -414,11 +465,14 @@ Every argument is a keyword with a default unless shown otherwise.
 | | |
 |---|---|
 | `Errand()` | errand's own entries: a `.py` that imports errand |
-| `Pytest( dirs = None, patterns = ( "test_*.py", "*_test.py" ), args = ( ), python = None, install = "auto", spec = "pytest" )` | [Pytest](/guide/runners/pytest) |
-| `Catch2( dir = None, pattern = "test_*.cpp", build = None, binary = None, args = ( ) )` | [Catch2](/guide/runners/catch2) |
-| `Cargo( manifest = None, args = ( ), release = False )` | [Cargo](/guide/runners/cargo) |
+| `Pytest( dirs = None, patterns = ( "test_*.py", "*_test.py" ), args = ( ), python = None, install = "auto", spec = "pytest", zones = None )` | [Pytest](/guide/runners/pytest) |
+| `Catch2( dir = None, pattern = "test_*.cpp", build = None, binary = None, args = ( ), zones = None )` | [Catch2](/guide/runners/catch2) |
+| `Cargo( manifest = None, args = ( ), release = False, target_dir = "{build_dir}/target", zones = None )` | `target_dir`: `CARGO_TARGET_DIR`, `None` for cargo's own — [Cargo](/guide/runners/cargo) |
 | `Python()`, `Executable()` | a file or a command run whole: [Scripts and executables](/guide/runners/scripts) |
 | `Runner` | for a runner of your own: [Writing a runner](/guide/runners/writing) |
+
+`zones` is the runner's own [zones](/guide/sync#zones), as `configure( zones = … )` takes them; a path
+may name `{env}` or `{build_dir}`. The project's own have the last word.
 
 ## main
 
