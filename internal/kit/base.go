@@ -65,11 +65,7 @@ func Num(v any, dflt float64) float64 {
 func JsonUnmarshal(data []byte, v any) error { return json.Unmarshal(data, v) }
 
 func WriteWhole(path, text string) error {
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return system.WriteWhole(path, []byte(text), 0o644)
 }
 
 // Started: when pid started, as a token that differs for a pid reused:

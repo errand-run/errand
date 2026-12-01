@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/system"
 )
@@ -178,10 +179,12 @@ func KeepPort(label string, argv []string, addr string, port int) error {
 			}
 		}
 	}
-	all := keptUnits()
-	all[label] = keptUnit{argv, port, where, time.Now().Format("2006-01-02 15:04:05")}
-	b, _ := json.MarshalIndent(all, "", " ")
-	return kit.WriteWhole(keptFile(), string(b))
+	return dirlock.Around(keptFile(), func() error {
+		all := keptUnits()
+		all[label] = keptUnit{argv, port, where, time.Now().Format("2006-01-02 15:04:05")}
+		b, _ := json.MarshalIndent(all, "", " ")
+		return kit.WriteWhole(keptFile(), string(b))
+	})
 }
 
 // UnkeepPort: the unit gone, the port free -> whether there was one
@@ -204,9 +207,12 @@ func UnkeepPort(label string) bool {
 		}
 		_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
 	}
-	delete(all, label)
-	b, _ := json.MarshalIndent(all, "", " ")
-	_ = kit.WriteWhole(keptFile(), string(b))
+	_ = dirlock.Around(keptFile(), func() error {
+		all := keptUnits()
+		delete(all, label)
+		b, _ := json.MarshalIndent(all, "", " ")
+		return kit.WriteWhole(keptFile(), string(b))
+	})
 	return was
 }
 

@@ -38,6 +38,7 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/caches"
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/download"
 	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
@@ -298,7 +299,7 @@ func PlaceMain(args []string) int {
 	_ = os.MkdirAll(filepath.Join(dir, "jobs"), 0o755)
 	// one agent per directory: its lock, held for its whole life
 	lock, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_RDWR|os.O_CREATE, 0o644)
-	if err != nil || system.TryLock(lock) != nil {
+	if err != nil || system.TryLockAWhile(lock) != nil {
 		return 0 // another one there: it answers
 	}
 	defer lock.Close() // ( and so held to the end: a file nothing names any more is closed, and its lock given up )
@@ -322,12 +323,10 @@ func PlaceMain(args []string) int {
 	}
 	switch {
 	case alloc != "": // an allocation's: it takes the runs handed to that allocation, and gives it back when it goes
-		if len(activeIn(alloc)) == 0 { // whoever asked for it went while it was queued: nobody waiting, it goes
-			_ = os.RemoveAll(alloc)
+		if retireAlloc(alloc, true) { // whoever asked for it went while it was queued: nobody waiting, it goes
 			return 0
 		}
-		defer os.Remove(alloc + ".out") // ( beside the directory, which can then go: the batch system holds that file open )
-		defer os.RemoveAll(alloc)
+		defer retireAlloc(alloc, false)
 		defer os.RemoveAll(dir)
 		looked := make(chan struct{})
 		go a.serveAllocation(alloc, looked)
@@ -346,6 +345,9 @@ func PlaceMain(args []string) int {
 			a.keep = time.Duration(sharedAgent * float64(time.Second))
 		}
 		go a.rounds()
+	}
+	if mine := filepath.Dir(kit.SelfPath()); filepath.Dir(mine) == filepath.Join(kit.LocalCache(), "bin") {
+		defer dirlock.Use(mine, "an agent")() // ( seen by the rounds of every machine that shares this directory )
 	}
 	system.HearCtrlC()
 	go a.watchWants()
@@ -376,6 +378,10 @@ func PlaceMain(args []string) int {
 			continue
 		}
 		if retired || idle > a.keep { // retired: it goes with its last job, whoever is still connected to it
+			if alloc != "" && !retireAlloc(alloc, true) { // a run was handed to it meanwhile
+				a.touched()
+				continue
+			}
 			a.leave(path)
 			return 0
 		}
@@ -1177,6 +1183,10 @@ func (a *Place) launch(s runinfo.LaunchSpec) (runinfo.Launched, error) {
 			err := os.Mkdir(leaf, 0o755)
 			if err == nil {
 				break
+			}
+			if os.IsNotExist(err) && n < 99 { // its directory went meanwhile ( the last run of it removed ): made again
+				_ = os.MkdirAll(filepath.Dir(leaf), 0o755)
+				continue
 			}
 			if !os.IsExist(err) || n > 99 {
 				return runinfo.Launched{}, err

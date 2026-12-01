@@ -5,6 +5,10 @@
 package command
 
 import (
+	"path/filepath"
+	"time"
+
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
@@ -23,6 +27,11 @@ func lockTaker(t *reach.Term, doc *project.Document) func(any) {
 		}
 		if reach.DecodeInto(payload, &got) != nil || got.Declaration == "" || got.Resolution.ID == "" {
 			return
+		}
+		// read, added to and written by one command at a time: two that resolve at once each keep the other's
+		release, _, err := dirlock.Take(filepath.Join(doc.OutputsDir(), "state", "envs-lock.lock"), dirlock.Me("errand-envs.lock", ""), dirlock.How{Wait: time.Minute})
+		if err == nil {
+			defer release()
 		}
 		lock, err := layer.ReadLock(doc.Root)
 		if err != nil {

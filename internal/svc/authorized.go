@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/queue"
 	"github.com/errand-run/errand/internal/system"
@@ -93,6 +94,10 @@ var authorizing sync.Mutex
 func changeAuthorized(change func(map[string]*Authorization) error) error {
 	authorizing.Lock()
 	defer authorizing.Unlock()
+	return dirlock.Around(AuthorizedFile(), func() error { return changeAuthorizedNow(change) }) // ( the agent and a command )
+}
+
+func changeAuthorizedNow(change func(map[string]*Authorization) error) error {
 	all, err := Authorized()
 	if err != nil {
 		return err
@@ -108,11 +113,7 @@ func changeAuthorized(change func(map[string]*Authorization) error) error {
 	if err != nil {
 		return err
 	}
-	part := filepath.Join(filepath.Dir(f), fmt.Sprintf(".%s.%d.part", filepath.Base(f), os.Getpid()))
-	if err := os.WriteFile(part, append(b, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(part, f)
+	return system.WriteWhole(f, append(b, '\n'), 0o600)
 }
 
 // Definition: a server's definition as data -- the request that asks for it

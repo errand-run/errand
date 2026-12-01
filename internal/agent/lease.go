@@ -27,6 +27,7 @@ import (
 	"github.com/errand-run/errand/internal/reach"
 	"github.com/errand-run/errand/internal/runinfo"
 	"github.com/errand-run/errand/internal/svc"
+	"github.com/errand-run/errand/internal/system"
 	"github.com/errand-run/errand/internal/units"
 )
 
@@ -112,11 +113,7 @@ func (l *lease) save() error {
 	}
 	l.savedAt = time.Now()
 	b, _ := json.MarshalIndent(l.rec, "", " ")
-	tmp := leaseFile(l.rec.ID) + fmt.Sprintf(".%d.tmp", os.Getpid())
-	if err := os.WriteFile(tmp, b, 0o600); err != nil { // ( its variables may hold a secret )
-		return err
-	}
-	return os.Rename(tmp, leaseFile(l.rec.ID))
+	return system.WriteWhole(leaseFile(l.rec.ID), b, 0o600) // ( its variables may hold a secret )
 }
 
 // lookedAt is what a machine says of a server it is to run.

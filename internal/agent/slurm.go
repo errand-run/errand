@@ -49,6 +49,7 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/caches"
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/draw"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
@@ -280,14 +281,11 @@ func (a *Place) submit(s runinfo.LaunchSpec, at int, id, leaf, label, root, cwd 
 		return err
 	}
 	// one decision at a time about an allocation: the lock is in its directory, which another login node sees too
-	lock := filepath.Join(dir, "lock")
-	for i := 0; os.Mkdir(lock, 0o755) != nil; i++ {
-		if st, err := os.Stat(lock); (err == nil && time.Since(st.ModTime()) > time.Minute) || i > 600 {
-			_ = os.Remove(lock)
-		}
-		time.Sleep(100 * time.Millisecond)
+	release, err := lockAlloc(dir)
+	if err != nil {
+		return err
 	}
-	defer os.Remove(lock)
+	defer release()
 
 	// what the allocation is sized for: what the layer declares ( `allocation = { … }` over its own fields ), filled
 	// in from what this command asks for
@@ -667,9 +665,8 @@ func (b *batchJob) stop() {
 	}
 	_ = kit.AppendLine(handedFile(b.meta.Alloc), handed{Stop: b.meta.ID})
 	if state, _, _, _ := slurmSays(b.meta.Slurm); state == "PENDING" {
-		if len(activeIn(b.meta.Alloc)) == 0 {
+		if retireAlloc(b.meta.Alloc, true) {
 			_ = exec.Command("scancel", b.meta.Slurm).Run()
-			_ = os.RemoveAll(b.meta.Alloc)
 		}
 		if rec, ok := runinfo.ReadRecord(filepath.Join(b.meta.Leaf, runinfo.LaunchName)); ok {
 			why, code := "stopped while it waited for the allocation", 130
@@ -881,4 +878,34 @@ func attended(s runinfo.LaunchSpec, at int, root string) ([]string, error) {
 		}
 	}
 	return append(argv, inner.Argv...), nil
+}
+
+// lockAlloc: one decision at a time about an allocation -- its lock is in its directory, which another login node sees
+// too; held as long as it takes ( `sbatch` may take a while on a busy controller ), said alive meanwhile ( dirlock )
+func lockAlloc(dir string) (func(), error) {
+	release, _, err := dirlock.Take(filepath.Join(dir, "lock"), dirlock.Me("an allocation", ""), dirlock.How{})
+	return release, err
+}
+
+// retireAlloc: an allocation's directory taken away, under its lock, when nothing is handed to it that has not ended
+// ( `idle` ), or whatever there is -> whether it went. Moved aside first: whoever decides next sees no allocation there,
+// and asks for another, whose files are not this one's ( its output, beside it, goes with it ).
+func retireAlloc(dir string, idle bool) bool {
+	release, err := lockAlloc(dir)
+	if err != nil {
+		return false
+	}
+	if idle && len(activeIn(dir)) > 0 {
+		release()
+		return false
+	}
+	aside := dir + ".gone-" + kit.RandomID()[:8]
+	moved := os.Rename(dir, aside) == nil
+	_ = os.Rename(dir+".out", aside+".out")
+	release()
+	if moved {
+		_ = os.RemoveAll(aside)
+	}
+	_ = os.Remove(aside + ".out") // ( the batch system may hold it open: it goes once it lets go )
+	return true
 }

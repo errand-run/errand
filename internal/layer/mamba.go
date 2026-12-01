@@ -464,12 +464,7 @@ func (l *Lock) Write(root string) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(root, LockName)
-	tmp := fmt.Sprintf("%s.%d.part", path, os.Getpid())
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return system.WriteWhole(filepath.Join(root, LockName), append(b, '\n'), 0o644)
 }
 
 // Has: whether the lock holds that resolution of that declaration

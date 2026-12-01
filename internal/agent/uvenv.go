@@ -220,16 +220,15 @@ func (s setting) ensureUv(a layer.Artefact) error {
 	}
 	if !built || s.force {
 		if built {
-			rec.Replaced = true
-			_ = writeStore(rec)
+			_ = updateStore("uv", rec.Dir, func(r *storeRecord) { r.Replaced = true })
 		}
 		s.say("  building " + a.Name)
 		if rec, err = s.buildUv(res, a.Name, sync); err != nil {
 			return fmt.Errorf("%s: %v", a.Name, err)
 		}
 	}
-	rec.Used = nowSaid()
-	_ = writeStore(rec)
+	stamp := rec.Stamp
+	_ = updateStore("uv", rec.Dir, func(r *storeRecord) { r.Used, r.Stamp = nowSaid(), stamp })
 	prefix := filepath.Join(storeDir("uv"), rec.Dir)
 	ref := layer.MambaRef{Root: filepath.Clean(s.root), Name: a.Name, Declaration: decl, ID: res.ID, Prefix: prefix, Seen: nowSaid(),
 		UvLock: sync, Python: l.String("python")}

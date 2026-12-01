@@ -140,3 +140,46 @@ if test( "a step's line: the scales said, merged between two writes; what JSON c
             said.update( one, scales = { **said.get( "scales", { } ), **one.get( "scales", { } ) } )
         del said[ "t" ]
         assert said == { "text": "a", "residual": .5, "cfl": 2.0, "scales": { "residual": "log", "cfl": "lin" } }, said
+
+
+if test( "a lock of directories: one holder at a time; one left by a process that died is taken over; errand's own is waited for" ):
+    import json
+    import threading
+    import time
+    from errand.dirlock import DirLock, STALE
+    with tempfile.TemporaryDirectory() as tmp:
+        lock, count = Path( tmp ) / "l.lock", Path( tmp ) / "count"
+        count.write_text( "0" )
+
+        def add( ):
+            for _ in range( 10 ):
+                with DirLock( lock ):
+                    count.write_text( str( int( count.read_text() ) + 1 ) )
+
+        workers = [ threading.Thread( target = add ) for _ in range( 8 ) ]
+        for w in workers:
+            w.start()
+        for w in workers:
+            w.join()
+        assert count.read_text() == "80" and sorted( p.name for p in Path( tmp ).iterdir() ) == [ "count" ]
+        # left by one that died: silent for longer than STALE
+        lock.mkdir()
+        ( lock / "intent.json" ).write_text( json.dumps( { "host": "elsewhere", "pid": 4242 } ) )
+        old = time.time() - 2 * STALE
+        os.utime( lock / "intent.json", ( old, old ) )
+        with DirLock( lock ):
+            assert json.loads( ( lock / "intent.json" ).read_text() ).get( "pid" ) == 0
+        assert not lock.exists()
+        # one that says it is there ( errand's own, every 10 s ): waited for
+        lock.mkdir()
+        ( lock / "intent.json" ).write_text( json.dumps( { "host": "elsewhere", "pid": 4242 } ) )
+        took = [ ]
+        t = threading.Thread( target = lambda: took.append( DirLock( lock ).__enter__() ) )
+        t.start()
+        t.join( 1 )
+        assert not took
+        import shutil
+        shutil.rmtree( lock )
+        t.join( 5 )
+        assert took
+        took[ 0 ].__exit__( None, None, None )

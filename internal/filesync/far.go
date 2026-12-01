@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/reach"
 	"github.com/errand-run/errand/internal/system"
@@ -34,7 +35,7 @@ const (
 	lockName    = CopyState + ".lock"
 	CopyID      = CopyState + ".id"     // who the copy is
 	CopyOrigin  = CopyState + ".origin" // where it comes from
-	staleLock   = 1800 * time.Second    // a lock older than this was left by a push that died
+	staleLock   = 1800 * time.Second    // how long a push waits for another one
 	sparedDays  = 30                    // what a push moved aside stays that long
 )
 
@@ -77,25 +78,13 @@ func unpackChunk(data []byte) []byte {
 
 func lockCopy(root string) func() {
 	path := filepath.Join(root, lockName)
-	waited := time.Now()
-	for {
-		err := os.Mkdir(path, 0o777) // atomic, NFS and Lustre included
-		if err == nil {
-			_ = writeJSONWhole(filepath.Join(path, lockOwner), ownLock())
-			return func() { _ = os.RemoveAll(path) }
-		}
-		if !errors.Is(err, os.ErrExist) {
-			panic(err)
-		}
-		if why := StaleLock(root); why != "" {
-			breakLock(root)
-			continue
-		}
-		if time.Since(waited) > staleLock {
-			fail("%s is held by another push", path)
-		}
-		time.Sleep(200 * time.Millisecond)
+	release, _, err := dirlock.Take(path, dirlock.Me("a push", ""), dirlock.How{Owner: lockOwner, Wait: staleLock})
+	if errors.Is(err, dirlock.ErrBusy) {
+		fail("%s is held by another push", path)
+	} else if err != nil {
+		panic(err)
 	}
+	return release
 }
 
 func writeJSONWhole(path string, v any) error {

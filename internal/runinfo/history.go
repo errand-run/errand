@@ -13,6 +13,7 @@ import (
 
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/reach"
+	"github.com/errand-run/errand/internal/system"
 )
 
 // PastRun is a run, as the history says it.
@@ -57,23 +58,47 @@ func (r PastRun) LetGo() error {
 	return err
 }
 
-func HistoryPath() string { return filepath.Join(kit.LocalCache(), "history.jsonl") }
+// HistoryPath: where this machine says its runs -- one file per machine, as errand's directory may be shared by the
+// machines of a cluster, whose lines appended to one file at once may cross
+func HistoryPath() string {
+	return filepath.Join(kit.LocalCache(), "history-"+system.ShortHost()+".jsonl")
+}
+
+// historyFiles: what every machine said, the one of before 2026-12-01 first
+func historyFiles() []string {
+	all, _ := filepath.Glob(filepath.Join(kit.LocalCache(), "history-*.jsonl"))
+	sort.Strings(all)
+	return append([]string{filepath.Join(kit.LocalCache(), "history.jsonl")}, all...)
+}
+
+// HistorySize: how much the history holds, to know it grew
+func HistorySize() int64 {
+	n := int64(0)
+	for _, path := range historyFiles() {
+		if st, err := os.Stat(path); err == nil {
+			n += st.Size()
+		}
+	}
+	return n
+}
 
 // PastRuns: the runs whose directory is still there, the oldest first
 func PastRuns() []PastRun {
-	f, err := os.Open(HistoryPath())
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
 	by := map[string]PastRun{}
-	in := bufio.NewScanner(f)
-	in.Buffer(make([]byte, 1<<20), 16<<20)
-	for in.Scan() {
-		var r PastRun
-		if json.Unmarshal(in.Bytes(), &r) == nil && r.Leaf != "" {
-			by[r.Leaf] = r
+	for _, path := range historyFiles() {
+		f, err := os.Open(path)
+		if err != nil {
+			continue
 		}
+		in := bufio.NewScanner(f)
+		in.Buffer(make([]byte, 1<<20), 16<<20)
+		for in.Scan() {
+			var r PastRun
+			if json.Unmarshal(in.Bytes(), &r) == nil && r.Leaf != "" {
+				by[r.Leaf] = r
+			}
+		}
+		f.Close()
 	}
 	out := make([]PastRun, 0, len(by))
 	for _, r := range by {

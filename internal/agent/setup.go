@@ -27,6 +27,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/project"
@@ -55,22 +56,6 @@ type buildRecord struct {
 	Built       *builtInfo     `json:"built,omitempty"`
 	LastAttempt *failedAttempt `json:"last_attempt,omitempty"`
 }
-
-// intent is who builds an artefact now.
-type intent struct {
-	V           int     `json:"v"`
-	What        string  `json:"what"`
-	Fingerprint string  `json:"fingerprint"`
-	Host        string  `json:"host"`
-	Pid         int     `json:"pid"`
-	Since       any     `json:"since"` // when that process started
-	Started     float64 `json:"started"`
-}
-
-const (
-	intentBeat  = 10 * time.Second // how often an intent says it is still carried out
-	intentStale = 60 * time.Second // past this with nothing said, seen from another machine, it is not
-)
 
 // setting is where an environment is set up, and for whom.
 type setting struct {
@@ -285,72 +270,36 @@ func newerInput(a layer.Artefact, root, stamp string) string {
 // hold: the artefact taken, to build it -- waited for while another builds it. -> what lets go of it, and whether
 // somebody else built meanwhile ( the state is to be looked at again )
 func (s setting) hold(a layer.Artefact, want string) (func(), bool, error) {
-	return s.holdAt(filepath.Join(s.records(), a.Slug()+".lock"), a.Name, want)
-}
-
-// holdAt: a lock that is a directory, with who holds it in it -- waited for while somebody holds it
-func (s setting) holdAt(lock, name, want string) (func(), bool, error) {
-	file := filepath.Join(lock, "intent.json")
-	if err := os.MkdirAll(filepath.Dir(lock), 0o755); err != nil {
+	image := a.ImagePath(s.root)
+	if image == "" || !layer.InStore(image) {
+		return s.holdAt(filepath.Join(s.records(), a.Slug()+".lock"), a.Name, want)
+	}
+	// an image of the machine's store is every project's that builds the same: its own lock first, then the project's
+	shared, waited, err := s.holdAt(image+".lock", a.Name, want)
+	if err != nil {
 		return nil, false, err
 	}
-	waited := false
-	for {
-		err := os.Mkdir(lock, 0o755)
-		if err == nil {
-			break
-		}
-		if !os.IsExist(err) {
-			return nil, false, err
-		}
-		var held intent
-		data, _ := os.ReadFile(file)
-		_ = kit.JsonUnmarshal(data, &held)
-		st, statErr := os.Stat(file)
-		if statErr != nil {
-			st, statErr = os.Stat(lock)
-		}
-		stale := statErr != nil
-		switch {
-		case stale:
-		case held.Host == queue.Host() && held.Pid != 0: // this machine's: it can say
-			stale = fmt.Sprint(kit.Started(held.Pid)) != fmt.Sprint(held.Since) || held.Since == nil
-		default: // another machine's, or not said yet: its heartbeat
-			stale = time.Since(st.ModTime()) > intentStale
-		}
-		if stale { // whoever built it went without a word: what it left is taken over
-			_ = os.RemoveAll(lock)
-			continue
-		}
-		if !waited {
-			waited = true
-			who := held.Host
-			if who == "" {
-				who = "somebody"
-			}
-			s.say(fmt.Sprintf("  %s is being prepared by %s: waiting for it", name, who))
-		}
-		select {
-		case <-s.stop:
-			return nil, false, errors.New("stopped while it waited for " + name)
-		case <-time.After(300 * time.Millisecond):
-		}
+	mine, also, err := s.holdAt(filepath.Join(s.records(), a.Slug()+".lock"), a.Name, want)
+	if err != nil {
+		shared()
+		return nil, false, err
 	}
-	mine := intent{V: 1, What: name, Fingerprint: want, Host: queue.Host(), Pid: os.Getpid(), Since: kit.Started(os.Getpid()), Started: kit.Seconds(time.Now())}
-	_ = kit.WriteRecord(file, mine)
-	done := make(chan struct{})
-	go func() { // still carried out: said for who looks from another machine
-		for {
-			select {
-			case <-done:
-				return
-			case <-time.After(intentBeat):
-				now := time.Now()
-				_ = os.Chtimes(file, now, now)
-			}
+	return func() { mine(); shared() }, waited || also, nil
+}
+
+// holdAt: a lock that is a directory, with who holds it in it -- waited for while somebody holds it ( dirlock )
+func (s setting) holdAt(lock, name, want string) (func(), bool, error) {
+	release, waited, err := dirlock.Take(lock, dirlock.Me(name, want), dirlock.How{Stop: s.stop, Waits: func(held dirlock.Holder) {
+		who := held.Host
+		if who == "" {
+			who = "somebody"
 		}
-	}()
-	return func() { close(done); _ = os.RemoveAll(lock) }, waited, nil
+		s.say(fmt.Sprintf("  %s is being prepared by %s: waiting for it", name, who))
+	}})
+	if errors.Is(err, dirlock.ErrStopped) {
+		err = errors.New("stopped while it waited for " + name)
+	}
+	return release, waited, err
 }
 
 // ── bringing up to date ──────────────────────────────────────────────────────

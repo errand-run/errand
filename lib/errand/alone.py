@@ -13,6 +13,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from .dirlock import DirLock
+
 ZONE = "errand-cache/downloads"      # as the program has it ( ADR 0013 )
 WORK = ".errand-work"
 TAG  = "Signature: 8a477f597d28d172789f06886806bc55\n# made by errand: regenerated when missing\n"
@@ -144,20 +146,11 @@ def download( url: str, sha256: str | None, name: str | None, root ) -> Path:
         return found
     if os.environ.get( "ERRAND_NO_INTERNET" ) and not url.startswith( "file:" ):
         raise RuntimeError( f"{url}: this place is said to have no way out ( ERRAND_NO_INTERNET ), and errand is not here to ask" )
-    lock = d / WORK / "locks" / key
-    lock.parent.mkdir( parents = True, exist_ok = True )
-    while True:
-        try:
-            lock.mkdir()
-            break
-        except FileExistsError:
-            try:
-                if time.time() - lock.stat().st_mtime > 3600:      # of a run that died
-                    lock.rmdir()
-                    continue
-            except OSError:
-                continue
-            time.sleep( 0.2 )
+    with DirLock( d / WORK / "locks" / key, "a download" ):     # one fetch of a URL at a time ( errand's too )
+        return _fetch( url, sha256, name, d, index, have )
+
+
+def _fetch( url, sha256, name, d, index, have ) -> Path:
     part = d / WORK / "parts" / f"{name}.{os.getpid()}.{time.time_ns()}"
     try:
         found = have()                           # the one that was waited for
@@ -196,9 +189,5 @@ def download( url: str, sha256: str | None, name: str | None, root ) -> Path:
     finally:
         try:
             part.unlink()
-        except OSError:
-            pass
-        try:
-            lock.rmdir()
         except OSError:
             pass

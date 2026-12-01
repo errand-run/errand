@@ -45,3 +45,13 @@ func renameOver(from, to string) error {
 	}
 	return err
 }
+
+// TryLockAWhile: the file locked, if nobody holds it for longer than a moment -- whoever only looks whether it is held
+// ( a probe that takes it and lets go at once ) is no reason to give up
+func TryLockAWhile(f *os.File) error {
+	err := TryLock(f)
+	for until := time.Now().Add(300 * time.Millisecond); err != nil && time.Now().Before(until); err = TryLock(f) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	return err
+}

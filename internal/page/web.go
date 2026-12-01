@@ -262,7 +262,7 @@ func webServe(args []string) int {
 		return 1
 	}
 	lock, err := os.OpenFile(filepath.Join(runinfo.WebDir(), "lock"), os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil || system.TryLock(lock) != nil {
+	if err != nil || system.TryLockAWhile(lock) != nil {
 		return 0 // served already
 	}
 	defer lock.Close()
@@ -290,7 +290,7 @@ func webServe(args []string) int {
 	}
 	w := &webServer{plans: map[string]*removal{}, last: time.Now()}
 	w.cond = sync.NewCond(&w.mu)
-	w.said = runinfo.WebSaid{Port: l.Addr().(*net.TCPAddr).Port, Static: sl.Addr().(*net.TCPAddr).Port, Token: keptSecret(filepath.Join(runinfo.WebDir(), "token"), 48),
+	w.said = runinfo.WebSaid{Port: l.Addr().(*net.TCPAddr).Port, Static: sl.Addr().(*net.TCPAddr).Port, Token: keptSecret(runinfo.WebToken(), 48),
 		Pid: os.Getpid(), Build: build(), Public: kept[0], PubSt: kept[1]}
 	b, _ := json.Marshal(w.said)
 	if err := kit.WriteWhole(filepath.Join(runinfo.WebDir(), "said.json"), string(b)); err != nil {

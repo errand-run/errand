@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/errand-run/errand/internal/layer"
 )
@@ -71,7 +72,7 @@ errand.default_env = "here"
 		t.Errorf("the package one works on, from the project: %q", o.out)
 	}
 	py := strings.TrimSpace(must(p.errand("", "python"), "errand python").out)
-	if !strings.Contains(py, filepath.Join("caches", "build")) || !strings.HasSuffix(py, "develop/bin/python") {
+	if !strings.Contains(py, filepath.Join("caches", "build")) || !strings.Contains(py, "develop-") || !strings.HasSuffix(py, filepath.Join("bin", "python")) {
 		t.Errorf("errand python: the overlay's: %q", py)
 	}
 
@@ -79,6 +80,39 @@ errand.default_env = "here"
 	if strings.Contains(all(o), "building") || strings.Contains(all(o), "resolving") {
 		t.Errorf("nothing to do, done: %s", all(o))
 	}
+
+	// two runs at once, the overlay to make again: one makes it, the other waits for it and takes it
+	if err := os.RemoveAll(filepath.Dir(filepath.Dir(filepath.Dir(py)))); err != nil {
+		t.Fatal(err)
+	}
+	both := make(chan outcome, 2)
+	for range 2 {
+		go func() { both <- p.errand("", "run", "-q", "python", "-c", "import mylib; print( mylib.WHO )") }()
+	}
+	for range 2 {
+		if o := <-both; o.code != 0 || !strings.Contains(o.out, "mine") {
+			t.Errorf("two runs at once, one overlay: exit %d\n%s", o.code, all(o))
+		}
+	}
+
+	// another set of packages one works on, declared while a run is in the overlay: that run keeps it
+	running := make(chan outcome, 1)
+	go func() {
+		running <- p.errand("", "run", "-q", "python", "-c", "import time, sys, os; time.sleep( 8 ); import mylib; print( 'kept', os.path.exists( sys.executable ) )")
+	}()
+	time.Sleep(3 * time.Second) // ( in its overlay by then )
+	p.write("libs/other/pyproject.toml", "[build-system]\nrequires = [ \"setuptools\" ]\nbuild-backend = \"setuptools.build_meta\"\n\n[project]\nname = \"other\"\nversion = \"0.1\"\n")
+	p.write("libs/other/other/__init__.py", "WHO = 'other'\n")
+	envs := read(t, filepath.Join(p.root, "errand-envs.py"))
+	p.write("errand-envs.py", strings.Replace(envs, `develop = [ "libs/mylib" ]`, `develop = [ "libs/mylib", "libs/other" ]`, 1))
+	o = must(p.errand("", "run", "-q", "python", "-c", "import mylib, other; print( other.WHO )"), "another set of packages one works on")
+	if !strings.Contains(o.out, "other") {
+		t.Errorf("the other package: %q", o.out)
+	}
+	if o := <-running; o.code != 0 || !strings.Contains(o.out, "kept True") {
+		t.Errorf("the run already in the overlay: exit %d\n%s", o.code, all(o))
+	}
+	p.write("errand-envs.py", envs)
 
 	// changed by hand: refused, and said what to declare
 	if out, err := exec.Command(filepath.Join(store, "bin", "python"), "-m", "pip", "install", "-q", "six").CombinedOutput(); err != nil {

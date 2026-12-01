@@ -18,9 +18,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/errand-run/errand/internal/caches"
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/project"
@@ -150,6 +150,11 @@ func registerCaches(where, view, root string) {
 	}
 	sum := sha1.Sum([]byte(where))
 	path := filepath.Join(kit.LocalCache(), "caches", hex.EncodeToString(sum[:])[:16]+".json")
+	_ = os.MkdirAll(filepath.Dir(path), 0o755)
+	_ = dirlock.Around(path, func() error { return noteCaches(path, where, view, root, said) })
+}
+
+func noteCaches(path, where, view, root string, said map[string]any) error {
 	old := caches.ReadObject(path)
 	views := map[string]bool{view: true}
 	for _, v := range caches.StringsOf(old["views"]) {
@@ -160,8 +165,7 @@ func registerCaches(where, view, root string) {
 		all = append(all, v)
 	}
 	sort.Strings(all)
-	_ = os.MkdirAll(filepath.Dir(path), 0o755)
-	_ = caches.WriteObject(path, map[string]any{"path": where, "id": said["id"], "host": said["host"], "views": all, "project": root, "seen": caches.NowIso(caches.Clock())}, false)
+	return caches.WriteObject(path, map[string]any{"path": where, "id": said["id"], "host": said["host"], "views": all, "project": root, "seen": caches.NowIso(caches.Clock())}, false)
 }
 
 // ── what a runner's tool needs ───────────────────────────────────────────────
@@ -255,28 +259,9 @@ func (j *job) requireTool(stack []project.Layer, lctx layer.Context, env []strin
 // lockRequired: a directory made and removed, whose maker says it is alive by its date
 func lockRequired(dir, env string) func() {
 	_ = os.MkdirAll(dir, 0o755)
-	lock := filepath.Join(dir, runinfo.NameOf("requires-"+env)+".lock")
-	for {
-		if os.Mkdir(lock, 0o755) == nil {
-			break
-		}
-		if st, err := os.Stat(lock); err == nil && time.Since(st.ModTime()) > 2*time.Minute {
-			_ = os.Remove(lock)
-			continue
-		}
-		time.Sleep(300 * time.Millisecond)
+	release, _, err := dirlock.Take(filepath.Join(dir, runinfo.NameOf("requires-"+env)+".lock"), dirlock.Me("what "+env+" requires", ""), dirlock.How{})
+	if err != nil {
+		return func() {}
 	}
-	done := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case <-done:
-				return
-			case <-time.After(20 * time.Second):
-				now := time.Now()
-				_ = os.Chtimes(lock, now, now)
-			}
-		}
-	}()
-	return func() { close(done); _ = os.Remove(lock) }
+	return release
 }

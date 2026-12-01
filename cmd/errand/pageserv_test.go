@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/kit"
+	"github.com/errand-run/errand/internal/system"
 	"github.com/errand-run/errand/internal/units"
 )
 
@@ -80,7 +81,7 @@ S( ( "127.0.0.1", int( sys.argv[ 1 ] ) ), H ).serve_forever()
 
 	// the window, in errand's page: opened by the view's form ( its origin, errand's cookie ), then asked from itself
 	var said struct{ Token string }
-	_ = json.Unmarshal([]byte(read(t, filepath.Join(p.cache(), "page", "said.json"))), &said)
+	_ = json.Unmarshal([]byte(read(t, filepath.Join(p.cache(), "page", system.ShortHost(), "said.json"))), &said)
 	u, _ := url.Parse(link)
 	view, _ := url.Parse(base)
 	call := func(path, origin, ctype, body string, cookie bool) (int, string, http.Header) {

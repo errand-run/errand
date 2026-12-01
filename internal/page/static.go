@@ -46,7 +46,9 @@ func staticPort() int {
 		Static int `json:"static"`
 		Pub    int `json:"public_static"`
 	}
-	if data, err := os.ReadFile(filepath.Join(kit.LocalCache(), "page", "said.json")); err == nil {
+	if said, ok := runinfo.WebNow(); ok {
+		s.Static, s.Pub = said.Static, said.PubSt
+	} else if data, err := os.ReadFile(filepath.Join(runinfo.WebDir(), "said.json")); err == nil {
 		_ = json.Unmarshal(data, &s)
 	}
 	if s.Pub > 0 {

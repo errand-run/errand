@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -35,7 +36,7 @@ func TestWriteWholeAtOnce(t *testing.T) {
 	if b, err := os.ReadFile(path); err != nil || func() bool { _, e := fmt.Sscanf(string(b), `{"writer":%d}`, &n); return e != nil }() {
 		t.Fatalf("not whole: %q %v", b, err)
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o644 {
+	if st, _ := os.Stat(path); runtime.GOOS != "windows" && st.Mode().Perm() != 0o644 { // Windows has no such modes
 		t.Errorf("mode %v", st.Mode().Perm())
 	}
 	if left, _ := os.ReadDir(dir); len(left) != 1 {

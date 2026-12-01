@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/caches"
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/draw"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
@@ -264,6 +265,9 @@ func (j *job) run() {
 			j.end(1, time.Time{}, nil, strings.SplitN(err.Error(), "\n", 2)[0])
 			return
 		}
+	}
+	for _, used := range usesOf(j.spec.Stack, j.rec.Project) { // left alone by what tidies, as long as it runs
+		defer dirlock.Use(used, "a run")()
 	}
 	lctx := layer.Context{Root: j.rec.Project, Tags: j.rec.Tags, Environ: env}
 	if j.spec.Requires != nil {

@@ -12,8 +12,10 @@ import (
 	"sort"
 	"time"
 
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
+	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/system"
 )
 
@@ -35,6 +37,7 @@ type StoreEntry struct {
 	Replaced bool    `json:"replaced,omitempty"`
 	Due      bool    `json:"due"` // the tidying takes it
 	busy     bool
+	lock     string // the lock it is built under: taken to remove it
 }
 
 // storeEntries: what the store holds, and what the tidying would take with this many days of no use -- refs of projects that
@@ -96,12 +99,16 @@ func storeEntries(now time.Time, unused float64, drop bool) []StoreEntry {
 			if err != nil {
 				used = now
 			}
+			if last := dirlock.LastUsed(prefix); last.After(used) { // a run in it ( --no-setup says nothing to the record )
+				used = last
+			}
 			days := unused
 			if rec.Replaced {
 				days = storeReplacedDays
 			}
+			lock := filepath.Join(storeDir(rec.Kind), rec.ID+".lock")
 			add(StoreEntry{Kind: map[string]string{"mamba": "conda", "uv": "uv"}[kind], Path: prefix, Size: kit.TreeSize(prefix), Replaced: rec.Replaced,
-				busy: kit.Exists(filepath.Join(storeDir(rec.Kind), rec.Dir+".lock"))}, used, days)
+				busy: dirlock.InUse(prefix) || dirlock.Held(lock, dirlock.How{}), lock: lock}, used, days)
 		}
 	}
 	images, _ := filepath.Glob(filepath.Join(layer.ImagesStore(), "*.sif"))
@@ -113,11 +120,15 @@ func storeEntries(now time.Time, unused float64, drop bool) []StoreEntry {
 		if err != nil {
 			continue
 		}
+		used := st.ModTime()
+		if last := dirlock.LastUsed(img); last.After(used) {
+			used = last
+		}
 		size := int64(0)
 		if f, err := os.Stat(img); err == nil {
 			size = f.Size()
 		}
-		add(StoreEntry{Kind: "image", Path: img, Size: size}, st.ModTime(), unused)
+		add(StoreEntry{Kind: "image", Path: img, Size: size, busy: dirlock.InUse(img), lock: img + ".lock"}, used, unused)
 	}
 	bases, _ := filepath.Glob(filepath.Join(system.Cache(), "windows", "go-*"))
 	for _, b := range bases {
@@ -156,12 +167,25 @@ func tidyStore(entries []StoreEntry, dry bool) []string {
 		}
 		switch e.Kind {
 		case "conda", "uv":
-			_ = os.RemoveAll(e.Path)
-			_ = os.Remove(e.Path + ".json")
+			if !removeUnused(e, func() {
+				_ = os.Remove(filepath.Join(e.Path, builtMark)) // no longer complete: no setup takes it from now on
+				if aside := e.Path + ".gone"; os.Rename(e.Path, aside) == nil {
+					_ = os.RemoveAll(aside)
+				}
+				_ = os.Remove(e.Path + ".json")
+			}) {
+				gone = gone[:len(gone)-1]
+				continue
+			}
 			condaGone = condaGone || e.Kind == "conda"
 		case "image":
-			for _, p := range []string{e.Path, e.Path + ".used", e.Path + ".prev", e.Path + ".new"} {
-				_ = os.RemoveAll(p)
+			if !removeUnused(e, func() {
+				for _, p := range []string{e.Path, e.Path + ".used", e.Path + ".prev", e.Path + ".new"} {
+					_ = os.RemoveAll(p)
+				}
+			}) {
+				gone = gone[:len(gone)-1]
+				continue
 			}
 		case "windows":
 			_ = os.RemoveAll(e.Path)
@@ -228,4 +252,41 @@ func storeAnswer(purge, dry bool, unused *float64) map[string]any {
 	}
 	out["entries"] = entries
 	return out
+}
+
+// usesOf: what a run in this stack uses of errand's environments, overlays and images
+func usesOf(stack []project.Layer, root string) []string {
+	var out []string
+	for _, l := range stack {
+		switch {
+		case l.Type() == "Uv" || layer.MambaOwned(l):
+			if ref, err := layer.ReadRef(root, l); err == nil && ref.Prefix != "" {
+				out = append(out, ref.Prefix)
+				if ref.Overlay != "" { // `<dir>/bin/python`
+					out = append(out, filepath.Dir(filepath.Dir(ref.Overlay)))
+				}
+			}
+		case l.Type() == "Apptainer":
+			if image := layer.ImageOf(l, root); image != "" && layer.InStore(image) {
+				out = append(out, image)
+			}
+		}
+	}
+	return out
+}
+
+// removeUnused: what is due removed, under the lock it is built under, if no run took it since it was looked at ->
+// whether it went
+func removeUnused(e StoreEntry, remove func()) bool {
+	release, _, err := dirlock.Take(e.lock, dirlock.Me("the tidying of "+e.Path, ""), dirlock.How{Wait: time.Second})
+	if err != nil {
+		return false // being built again
+	}
+	defer release()
+	if dirlock.InUse(e.Path) || time.Since(dirlock.LastUsed(e.Path)) < time.Hour {
+		return false
+	}
+	remove()
+	dirlock.Forget(e.Path)
+	return true
 }

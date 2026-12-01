@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/system"
 )
@@ -35,7 +36,6 @@ const (
 	cacheLock     = "errand-cache.lock"
 	CachesIdent   = "errand-caches.id" // in `$ERRAND_CACHES`: { id, host, made }
 	day           = 86400.0
-	staleCompact  = 15 * 60.0 // a lock older than this was left by a compactor that died
 	UnusedDays    = 30.0
 	isoLayout     = "2006-01-02T15:04:05Z"
 )
@@ -138,11 +138,7 @@ func WriteObject(path string, v any, indent bool) error {
 	if err := enc.Encode(v); err != nil {
 		return err
 	}
-	part := filepath.Join(filepath.Dir(path), fmt.Sprintf(".%s.%d.part", filepath.Base(path), os.Getpid()))
-	if err := os.WriteFile(part, b.Bytes(), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(part, path)
+	return system.WriteWhole(path, b.Bytes(), 0o644)
 }
 
 func sha256File(path string) (string, error) {
@@ -163,32 +159,12 @@ func sha256File(path string) (string, error) {
 // lockCache: the compactor's lock of the cache at `root`. -> nil when another holds it ( and `wait` ran out ): the
 // caller does nothing, the other one is at it.
 func lockCache(root string, wait float64) func() {
-	lock := filepath.Join(root, cacheLock)
-	deadline := time.Now().Add(time.Duration(wait * float64(time.Second)))
-	for {
-		err := os.Mkdir(lock, 0o777)
-		if err == nil {
-			break
-		}
-		if !os.IsExist(err) {
-			return nil
-		}
-		st, err := os.Stat(lock)
-		if err != nil {
-			continue
-		}
-		if time.Since(st.ModTime()).Seconds() > staleCompact {
-			_ = os.RemoveAll(lock)
-			continue
-		}
-		if !time.Now().Before(deadline) {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
+	release, _, err := dirlock.Take(filepath.Join(root, cacheLock), dirlock.Me("the cache's manifest", ""),
+		dirlock.How{Owner: "owner.json", Wait: max(time.Duration(wait*float64(time.Second)), time.Millisecond)})
+	if err != nil {
+		return nil
 	}
-	host := system.Hostname()
-	_ = os.WriteFile(filepath.Join(lock, "owner"), []byte(fmt.Sprintf("%s %d\n", host, os.Getpid())), 0o644)
-	return func() { _ = os.RemoveAll(lock) }
+	return release
 }
 
 // ── the manifest ─────────────────────────────────────────────────────────────

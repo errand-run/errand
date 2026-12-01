@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/kit"
 )
 
@@ -67,12 +68,14 @@ func RegisterView(vid, dir string) {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
 	}
-	views := RegisteredViews()
-	if views[vid] == dir {
+	if RegisteredViews()[vid] == dir {
 		return
 	}
-	views[vid] = dir
 	_ = os.MkdirAll(filepath.Dir(viewsFile()), 0o700)
-	b, _ := json.MarshalIndent(views, "", " ")
-	_ = kit.WriteWhole(viewsFile(), string(b))
+	_ = dirlock.Around(viewsFile(), func() error {
+		views := RegisteredViews()
+		views[vid] = dir
+		b, _ := json.MarshalIndent(views, "", " ")
+		return kit.WriteWhole(viewsFile(), string(b))
+	})
 }

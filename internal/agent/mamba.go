@@ -10,6 +10,7 @@ package agent
 
 import (
 	"bufio"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +25,7 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/caches"
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/project"
@@ -136,6 +138,22 @@ func readStore(kind, dir string) (storeRecord, bool) {
 func writeStore(r storeRecord) error {
 	_ = os.MkdirAll(storeDir(r.Kind), 0o755)
 	return kit.WriteRecord(filepath.Join(storeDir(r.Kind), r.Dir+".json"), r)
+}
+
+// updateStore: a record of the store changed as it is now, by one at a time -- what another said meanwhile ( built
+// again beside it ) is kept
+func updateStore(kind, dir string, change func(*storeRecord)) error {
+	release, _, err := dirlock.Take(filepath.Join(storeDir(kind), dir+".json.lock"), dirlock.Me("a record of the store", ""), dirlock.How{Wait: 10 * time.Second})
+	if err != nil {
+		return err
+	}
+	defer release()
+	r, ok := readStore(kind, dir)
+	if !ok {
+		return os.ErrNotExist
+	}
+	change(&r)
+	return writeStore(r)
 }
 
 // builtFor: the prefix in use for a resolution, if one is complete
@@ -655,16 +673,15 @@ func (s setting) ensureMamba(a layer.Artefact) error {
 	}
 	if !built || s.force {
 		if built { // built again beside it: the one there goes with the tidying, once nothing runs in it
-			rec.Replaced = true
-			_ = writeStore(rec)
+			_ = updateStore("mamba", rec.Dir, func(r *storeRecord) { r.Replaced = true })
 		}
 		s.say("  building " + a.Name)
 		if rec, err = s.buildResolution(exe, res, a.Name); err != nil {
 			return fmt.Errorf("%s: %v", a.Name, err)
 		}
 	}
-	rec.Used = nowSaid()
-	_ = writeStore(rec)
+	stamp := rec.Stamp
+	_ = updateStore("mamba", rec.Dir, func(r *storeRecord) { r.Used, r.Stamp = nowSaid(), stamp })
 	prefix := filepath.Join(mambaDir(), rec.Dir)
 	ref := layer.MambaRef{Root: filepath.Clean(s.root), Name: a.Name, Declaration: decl, ID: res.ID, Prefix: prefix, Exe: exe, Seen: nowSaid()}
 	if old, err := layer.ReadRef(s.root, l); err == nil {
@@ -700,20 +717,40 @@ func (s setting) overlay(a layer.Artefact, d layer.Declaration, ref *layer.Mamba
 		paths = append(paths, filepath.Clean(p))
 	}
 	want := ref.Prefix + "\x00" + strings.Join(paths, "\x00")
+	// one overlay per environment and set of packages, never made again in place: a run in it keeps it whatever the next
+	// run declares; the ones no run takes any more go with the builds unused ( `errand caches` )
 	where, _ := cachesOf(s.outputs, s.root, s.environ)
-	dir := filepath.Join(where, caches.BuildsCache, a.Slug(), "develop")
-	python := layer.VenvPython(dir)
-	if ref.Develop == want && kit.Exists(python) {
-		ref.Overlay = python
+	builds, name := filepath.Join(where, caches.BuildsCache), "develop-"+fmt.Sprintf("%x", sha256.Sum256([]byte(want)))[:12]
+	dir := filepath.Join(builds, a.Slug(), name)
+	python, mark := layer.VenvPython(dir), filepath.Join(dir, "errand-develop")
+	made := func() bool { // what it was made for, and complete
+		said, err := os.ReadFile(mark)
+		return err == nil && string(said) == want && kit.Exists(python)
+	}
+	taken := func() error {
+		caches.BuildUsed(builds, a.Slug(), name)
+		ref.Overlay, ref.Develop = python, want
 		return nil
 	}
-	s.say("    the packages one works on, over " + a.Name + ": " + strings.Join(l(d.Develop), ", "))
-	_ = os.RemoveAll(dir)
-	if _, err := caches.MakeBuild(filepath.Join(where, caches.BuildsCache), a.Slug(), "develop"); err != nil {
+	if made() {
+		return taken()
+	}
+	// two runs of the project at once: one makes it, the other waits for it, then takes it
+	release, _, err := s.holdAt(dir+".lock", "the overlay of "+a.Name, want)
+	if err != nil {
 		return err
 	}
-	var log strings.Builder
-	if code, _ := s.line(words(layer.VenvPython(ref.Prefix), "-m", "venv", "--system-site-packages", dir), &log); code != 0 {
+	defer release()
+	if made() {
+		return taken()
+	}
+	s.say("    the packages one works on, over " + a.Name + ": " + strings.Join(l(d.Develop), ", "))
+	_ = os.RemoveAll(dir) // what a build that went without a word left: nobody runs in it, it was never complete
+	if _, err := caches.MakeBuild(builds, a.Slug(), name); err != nil {
+		return err
+	}
+	var log strings.Builder // ( no pip in it: uv installs into it )
+	if code, _ := s.line(words(layer.VenvPython(ref.Prefix), "-m", "venv", "--system-site-packages", "--without-pip", dir), &log); code != 0 {
 		return fmt.Errorf("the overlay of %s could not be made: %s", a.Name, kit.EndOf(log.String(), 600))
 	}
 	// what the environment holds, seen from the overlay: a venv sees its base interpreter's packages, which for a venv
@@ -730,6 +767,9 @@ func (s setting) overlay(a layer.Artefact, d layer.Declaration, ref *layer.Mamba
 	log.Reset()
 	if code, _ := s.uvRun(&log, args...); code != 0 {
 		return fmt.Errorf("the packages of `develop` could not be installed over %s: %s", a.Name, kit.EndOf(log.String(), 800))
+	}
+	if err := os.WriteFile(mark, []byte(want), 0o644); err != nil {
+		return err
 	}
 	ref.Overlay, ref.Develop = python, want
 	return nil

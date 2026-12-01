@@ -379,10 +379,7 @@ func gaugesSaid(res map[string]any) string {
 
 // runs: the runs done that this machine holds ( read again when its history grew )
 func (u *Ui) runs() []runinfo.PastRun {
-	size := int64(0)
-	if st, err := os.Stat(runinfo.HistoryPath()); err == nil {
-		size = st.Size()
-	}
+	size := runinfo.HistorySize()
 	u.Mu.Lock()
 	fresh := size == u.pastSize && time.Since(u.PastAt) < 30*time.Second
 	out := u.past

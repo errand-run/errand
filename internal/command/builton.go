@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/agent"
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
@@ -165,6 +166,13 @@ func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *rea
 		return nil // one machine, one place: made where it is used
 	}
 	stage := filepath.Join(doc.OutputsDir(), "state", "carry", w.Slug)
+	// one carry of an image at a time: two runs that need it would share where it is staged, and where it goes
+	release, _, err := dirlock.Take(stage+".lock", dirlock.Me("the carry of "+w.Name, ""), dirlock.How{
+		Waits: func(dirlock.Holder) { say(fmt.Sprintf("  %s: being carried by another run: waiting for it", w.Image)) }})
+	if err != nil {
+		return err
+	}
+	defer release()
 	_ = os.RemoveAll(stage)
 	defer os.RemoveAll(stage)
 	if err := os.MkdirAll(stage, 0o755); err != nil {

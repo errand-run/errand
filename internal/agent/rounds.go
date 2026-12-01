@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/caches"
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/reach"
@@ -64,7 +65,7 @@ func (a *Place) Tidy(now time.Time) []string {
 	for _, kind := range []string{"bin", "binding"} {
 		dirs, _ := filepath.Glob(filepath.Join(kit.LocalCache(), kind, "*"))
 		for _, d := range dirs {
-			if st, err := os.Stat(d); err != nil || !st.IsDir() || d == mine {
+			if st, err := os.Stat(d); err != nil || !st.IsDir() || d == mine || strings.HasSuffix(d, ".inuse") {
 				continue
 			}
 			used := d
@@ -73,12 +74,13 @@ func (a *Place) Tidy(now time.Time) []string {
 				if filepath.Base(d) == current {
 					continue // what the machine's stable name leads to ( current.go )
 				}
-				if !kit.Exists(used) || reach.AgentAlive(filepath.Join(a.Root, filepath.Base(d))) {
-					continue // ( a program that runs is used )
+				if !kit.Exists(used) || reach.AgentAlive(filepath.Join(a.Root, filepath.Base(d))) || dirlock.InUse(d) {
+					continue // ( a program that runs is used, here or on a machine that shares this directory )
 				}
 			}
 			if old(used, programDays) && old(d, programDays) {
 				remove(d, "nothing used it for a week")
+				dirlock.Forget(d)
 			}
 		}
 	}

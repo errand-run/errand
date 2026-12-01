@@ -29,6 +29,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/queue"
@@ -261,21 +262,8 @@ func lockDownload(d, raw string) (func(), error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	lock := filepath.Join(dir, urlKey(raw))
-	for {
-		err := os.Mkdir(lock, 0o755)
-		if err == nil {
-			return func() { _ = os.Remove(lock) }, nil
-		}
-		if !os.IsExist(err) {
-			return nil, err
-		}
-		if st, serr := os.Stat(lock); serr == nil && time.Since(st.ModTime()) > time.Hour {
-			_ = os.Remove(lock)
-			continue
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+	release, _, err := dirlock.Take(filepath.Join(dir, urlKey(raw)), dirlock.Me("a download", raw), dirlock.How{})
+	return release, err
 }
 
 // AnswerWant: what a run wants, fetched into its directory by this process, and the answer written where it waits.

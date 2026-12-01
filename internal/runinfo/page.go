@@ -17,7 +17,15 @@ import (
 	"github.com/errand-run/errand/internal/units"
 )
 
-func WebDir() string { return filepath.Join(kit.LocalCache(), "page") }
+// WebDir: where the page of this machine says where it is -- one per machine, as errand's directory may be shared by
+// the machines of a cluster ( where a lock may only be seen by the machine that holds it )
+func WebDir() string { return filepath.Join(webShared(), system.ShortHost()) }
+
+// webShared: what the pages of every machine share ( the token that opens them, the views )
+func webShared() string { return filepath.Join(kit.LocalCache(), "page") }
+
+// WebToken: the file of the token that opens the page
+func WebToken() string { return filepath.Join(webShared(), "token") }
 
 func PortOfUser() int { return 20000 + os.Getuid()%10000 }
 
@@ -41,12 +49,19 @@ func (s WebSaid) Url() string {
 
 // WebNow: where the page of this machine is, if it is served
 func WebNow() (WebSaid, bool) {
+	if s, ok := webIn(WebDir()); ok {
+		return s, true
+	}
+	return webIn(webShared()) // ( one started by an errand of before 2026-12-01, which said it there )
+}
+
+func webIn(dir string) (WebSaid, bool) {
 	var s WebSaid
-	data, err := os.ReadFile(filepath.Join(WebDir(), "said.json"))
+	data, err := os.ReadFile(filepath.Join(dir, "said.json"))
 	if err != nil || json.Unmarshal(data, &s) != nil || s.Port == 0 {
 		return s, false
 	}
-	f, err := os.OpenFile(filepath.Join(WebDir(), "lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return s, false
 	}

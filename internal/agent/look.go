@@ -103,7 +103,13 @@ func (a *Place) uiOp(req map[string]any, f *reach.FarChan) {
 				for _, e := range left {
 					other = other || (e.Name() != "latest" && !strings.HasPrefix(e.Name(), "summary."))
 				}
-				if other || os.RemoveAll(d) != nil {
+				if other {
+					break
+				}
+				for _, e := range left { // by their names, then the directory if nothing came meanwhile ( a run of it starting )
+					_ = os.Remove(filepath.Join(d, e.Name()))
+				}
+				if os.Remove(d) != nil {
 					break
 				}
 			}

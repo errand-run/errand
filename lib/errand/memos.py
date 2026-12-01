@@ -23,16 +23,15 @@ import pickle
 import shutil
 import socket
 import sys
-import threading
 import time
 from pathlib import Path
+
+from .dirlock import DirLock
 
 ZONE     = "errand-cache"            # a cache zone of every project ( ADR 0013 )
 SUB      = "memo"
 WORK     = ".errand-work"
 ENV      = "ERRAND_MEMO"             # off | refresh
-BEAT     = 30.0                      # seconds between two touches of a held lock
-STALE    = 300.0                     # a lock untouched this long was left by a run that died
 SETTLED  = 10.0                      # seconds a file is left alone before its date is trusted to tell it from another
 FORMAT   = 1                         # how keys are made: raised if that changes
 
@@ -253,46 +252,6 @@ def read_value( d: Path, how: str, load = None ):
         return pickle.load( f )
 
 
-class _Locked:
-    """One computation of a key at a time, across processes and machines that share the disk. The lock is
-    touched while it is held: a long computation is not taken for a dead one."""
-
-    def __init__( self, path: Path ):
-        self.path, self.stop = path, threading.Event()
-
-    def __enter__( self ):
-        self.path.parent.mkdir( parents = True, exist_ok = True )
-        while True:
-            try:
-                os.mkdir( self.path )
-                break
-            except FileExistsError:
-                pass
-            try:
-                if time.time() - self.path.stat().st_mtime > STALE:
-                    os.rmdir( self.path )
-                    continue
-            except OSError:
-                continue
-            time.sleep( 0.2 )
-        threading.Thread( target = self._beat, daemon = True ).start()
-        return self
-
-    def _beat( self ):
-        while not self.stop.wait( BEAT ):
-            try:
-                os.utime( self.path, None )
-            except OSError:
-                return
-
-    def __exit__( self, *_ ):
-        self.stop.set()
-        try:
-            os.rmdir( self.path )
-        except OSError:
-            pass
-
-
 # -- the decorator ----------------------------------------------------------------
 
 _said_no_project = False
@@ -362,7 +321,7 @@ def memo( fn = None, *, version = 0, key = None, ignore = ( ), save = None, load
             except Exception as err:
                 print( f"errand.memo: {short}: {d} does not load ( {type( err ).__name__}: {err} ): computed again",
                        file = sys.stderr )
-        with _Locked( d.parent.parent / WORK / "locks" / f"{d.parent.name}-{d.name}" ):
+        with DirLock( d.parent.parent / WORK / "locks" / f"{d.parent.name}-{d.name}", "a memo" ):
             if mode == "on" and ( d / "meta.json" ).is_file():           # computed by another run meanwhile
                 try:
                     return loaded()
