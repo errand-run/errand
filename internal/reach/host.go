@@ -145,7 +145,11 @@ func (h HostSpec) argv() []string {
 			out = append(out, "-o", key+"="+value)
 		}
 	}
-	add("ConnectTimeout", fmt.Sprint(connectTimeout))
+	wait := connectTimeout
+	if h.Patient > 0 {
+		wait = h.Patient
+	}
+	add("ConnectTimeout", fmt.Sprint(wait))
 	add("ServerAliveInterval", "15")
 	add("ServerAliveCountMax", "4")
 	if dir := masterDir(); dir != "" && h.getenv("ERRAND_SSH_MASTER") == "1" && !strings.Contains(said, "controlpath") {
@@ -464,7 +468,47 @@ func (h HostSpec) refused(said string) error {
 }
 
 // Connect: a link to the errand over there -- sent first when it is not there yet
+// Connect: errand there, started -- sent first when it is not there yet. A way that is only slow or cut on the way
+// ( a jump host that answers late, a network that drops ) is tried again, waiting longer each time: about two minutes
+// before it is said not to answer. A refusal ( keys, a name nobody knows ) is said at once.
 func (h HostSpec) Connect() (*Link, error) {
+	waits := []int{connectTimeout, 30, 60}
+	for i := 0; ; i++ {
+		h.Patient = waits[i]
+		l, err := h.connectOnce()
+		if err == nil || i == len(waits)-1 || !passing(err) {
+			return l, err
+		}
+		if h.Say != nil {
+			h.Say(fmt.Sprintf("  %s: %s -- tried again, waiting up to %d s", h.Host, firstLine(err.Error()), waits[i+1]))
+		}
+		select {
+		case <-h.Stop:
+			return nil, err
+		case <-time.After(time.Duration(2*(i+1)) * time.Second):
+		}
+	}
+}
+
+// passing: a failure to reach a machine that may not be one the next time ( a timeout, a connection cut )
+func passing(err error) bool {
+	low := strings.ToLower(err.Error())
+	for _, w := range []string{"timed out", "connection closed by", "connection reset", "broken pipe", "no route to host", "network is unreachable"} {
+		if strings.Contains(low, w) {
+			return true
+		}
+	}
+	return false
+}
+
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[:i]
+	}
+	return s
+}
+
+func (h HostSpec) connectOnce() (*Link, error) {
 	info := h.known()
 	asked := false
 	for {

@@ -21,6 +21,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -41,7 +42,14 @@ func cliMain(verb string, args []string) int {
 		cwd = real // ( a directory reached through a link has two names: a project's root is read by this one )
 	}
 	ttyOut, ttyIn := draw.IsTerminal(os.Stdout), draw.IsTerminal(os.Stdin)
-	r := draw.NewRenderer(os.Stdout, os.Stderr)
+	var out, errOut io.Writer = os.Stdout, os.Stderr // off a terminal, a run's rows read as their lines, without their marks
+	if !ttyOut {
+		out = draw.WithoutMarks(os.Stdout)
+	}
+	if !draw.IsTerminal(os.Stderr) {
+		errOut = draw.WithoutMarks(os.Stderr)
+	}
+	r := draw.NewRenderer(out, errOut)
 	cols, rows := 0, 0
 	if ttyOut {
 		cols, rows, _ = draw.TermSize(os.Stdout)
@@ -50,7 +58,8 @@ func cliMain(verb string, args []string) int {
 		}
 	}
 	restore := func() {}
-	defer func() { restore(); r.Close() }() // whatever happens, the terminal is as it was found
+	var termMu sync.Mutex                                  // ( the terminal is put back by whichever ends first )
+	defer func() { termMu.Lock(); restore(); r.Close() }() // whatever happens, the terminal is as it was found
 	if newer := reach.NewerHere(); newer != "" {
 		fmt.Fprintf(os.Stderr, "errand: a newer errand ( release %s ) is in use on this machine, and this one is release %s: update it\n", newer, reach.Release)
 		return 1
@@ -81,11 +90,23 @@ func cliMain(verb string, args []string) int {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	// Ctrl-C ( SIGINT ) is someone stopping the work; SIGTERM or SIGHUP is this command being ended ( `timeout`, a
+	// terminal closed ): it lets go of what it follows, which goes on as after a lost connection, and ends here
 	sigs := make(chan os.Signal, 4)
-	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
 		for sig := range sigs {
 			n, _ := sig.(syscall.Signal)
+			if n == syscall.SIGTERM || n == syscall.SIGHUP {
+				_ = c.SendJSON(kit.SIGNAL, map[string]any{"sig": int(n), "leave": true})
+				time.AfterFunc(2*time.Second, func() { // what said it let go had its time to be shown
+					termMu.Lock()
+					restore()
+					r.Close()
+					os.Exit(128 + int(n))
+				})
+				continue
+			}
 			_ = c.SendJSON(kit.SIGNAL, map[string]any{"sig": int(n)})
 		}
 	}()
@@ -124,8 +145,10 @@ func cliMain(verb string, args []string) int {
 			}
 		}
 	}
-	if !ttyIn { // what this command was given to read, when nobody types it
+	if !ttyIn && givesInput[verb] { // what this command was given to read, when nobody types it
 		go forward(true)
+	} else if !ttyIn { // read by nothing: left to whoever reads after ( `while read f; do errand status; done < list` )
+		_ = c.Send(kit.EOF, nil)
 	}
 	typing, forwarding := false, false
 	for {
@@ -147,15 +170,19 @@ func cliMain(verb string, args []string) int {
 			if known && asked.Keys != nil { // a run reads what is typed, or does no more
 				if *asked.Keys && ttyIn && !typing {
 					if back, err := draw.RawKeys(os.Stdin, asked.Raw); err == nil {
+						termMu.Lock()
 						restore, typing, raw = back, true, asked.Raw
+						termMu.Unlock()
 						if !forwarding {
 							forwarding = true
 							go forward(false)
 						}
 					}
 				} else if !*asked.Keys && typing {
+					termMu.Lock()
 					restore()
 					restore, typing = func() {}, false
+					termMu.Unlock()
 				}
 			}
 			if known && asked.Reader { // what relays a stream is over once nobody reads it, whether or not there is something to write
@@ -190,6 +217,10 @@ func cliMain(verb string, args []string) int {
 		}
 	}
 }
+
+// givesInput: the verbs that hand what they are given to read to something ( a run, a service, a shell ); the others
+// leave it unread
+var givesInput = map[string]bool{"run": true, "serve": true, "shell": true, "python": true, "check": true}
 
 // carried: the verbs an agent carries out for a command line. The others are tools of a place, run by the
 // program that is typed.

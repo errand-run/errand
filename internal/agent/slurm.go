@@ -189,6 +189,11 @@ func readHanded(dir string, from int64) ([]handed, int64) {
 
 func runFile(dir, id string) string { return filepath.Join(dir, "runs", id+".jsonl") }
 
+// handedBackName: in a run's directory, what the agent of an allocation leaves when the allocation ends before the run's
+// turn came there -- it never started, and the agent that handed it over hands it to another ( watch ). In the run's
+// directory, not the allocation's: that one is taken away as its agent goes.
+const handedBackName = ".errand-handed-back"
+
 // runSaid is what an allocation's agent said of a run, so far.
 type runSaid struct {
 	taken   bool
@@ -260,6 +265,33 @@ func poke(number string) { _ = exec.Command("scancel", "--signal=USR1", "--batch
 
 // submit: the run handed to an allocation -- one that is there and that it fits in, else one asked for it
 func (a *Place) submit(s runinfo.LaunchSpec, at int, id, leaf, label, root, cwd string) error {
+	al, dir, there, err := a.hand(s, at, id, leaf, root)
+	if err != nil {
+		return err
+	}
+	record := filepath.Join(a.Dir, "jobs", id)
+	if err := os.MkdirAll(record, 0o755); err != nil {
+		return err
+	}
+	first := "slurm job " + al.Slurm + ": submitted"
+	if there {
+		first = "" // an allocation that is there: nothing to say of it yet
+	}
+	bj := &batchJob{a: a, dir: record, state: "waiting", more: first, changed: make(chan struct{}), spec: s, known: true,
+		meta: jobMeta{V: 1, ID: id, Leaf: leaf, What: label, Env: s.Env, Project: root, Started: s.When, Agent: os.Getpid(), Slurm: al.Slurm, Alloc: dir}}
+	_ = kit.WriteRecord(filepath.Join(record, "meta.json"), bj.meta)
+	_ = kit.WriteRecord(filepath.Join(record, specName), s)
+	a.mu.Lock()
+	a.batch[id] = bj
+	a.mu.Unlock()
+	go bj.watch()
+	a.touched()
+	return nil
+}
+
+// hand: the run written into an allocation's hand-over -- one that is there and that it fits in, else one asked for
+// it -> that allocation, its directory, and whether it was there
+func (a *Place) hand(s runinfo.LaunchSpec, at int, id, leaf, root string) (allocation, string, bool, error) {
 	slurm := s.Stack[at]
 	step := s // what the allocation's agent is told: the rest of the stack, the run's id and its directory
 	step.Stack, step.ID, step.Leaf, step.Environ = s.Stack[at+1:], id, leaf, nil
@@ -267,7 +299,7 @@ func (a *Place) submit(s runinfo.LaunchSpec, at int, id, leaf, label, root, cwd 
 	step.Tty = nil    // and there is no link to its node to carry a terminal over: pipes
 	step.MPI = slurm.String("mpi")
 	if err := layer.Check(step.Stack); err != nil {
-		return fmt.Errorf("the environment %s: %w", s.Env, err)
+		return allocation{}, "", false, fmt.Errorf("the environment %s: %w", s.Env, err)
 	}
 	keep := keepOf(slurm)
 	b, _ := json.Marshal(s.Stack[:at+1])
@@ -278,12 +310,12 @@ func (a *Place) submit(s runinfo.LaunchSpec, at int, id, leaf, label, root, cwd 
 	}
 	dir := filepath.Join(allocsDir(), key)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+		return allocation{}, "", false, err
 	}
 	// one decision at a time about an allocation: the lock is in its directory, which another login node sees too
 	release, err := lockAlloc(dir)
 	if err != nil {
-		return err
+		return allocation{}, "", false, err
 	}
 	defer release()
 
@@ -327,7 +359,7 @@ func (a *Place) submit(s runinfo.LaunchSpec, at int, id, leaf, label, root, cwd 
 			// an allocation of its own, sized for it
 			dir = filepath.Join(allocsDir(), key+"-"+id[:8])
 			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return err
+				return allocation{}, "", false, err
 			}
 			there = false
 		} else if state == "" {
@@ -337,7 +369,7 @@ func (a *Place) submit(s runinfo.LaunchSpec, at int, id, leaf, label, root, cwd 
 		}
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "runs"), 0o755); err != nil {
-		return err
+		return allocation{}, "", false, err
 	}
 	if !there {
 		environ := s.Environ
@@ -350,11 +382,11 @@ func (a *Place) submit(s runinfo.LaunchSpec, at int, id, leaf, label, root, cwd 
 			"--job-name", "errand-"+filepath.Base(dir), "--output", dir+".out", "--chdir", root, "--wrap", line)
 		cmd, err := layer.Wrap(s.Stack[:at], layer.Command{Argv: argv}, layer.Context{Root: root, Tags: s.Tags, Environ: environ})
 		if err != nil {
-			return fmt.Errorf("the environment %s: %w", s.Env, err)
+			return allocation{}, "", false, fmt.Errorf("the environment %s: %w", s.Env, err)
 		}
 		path, err := kit.LookIn(cmd.Argv[0], environ, root)
 		if err != nil {
-			return fmt.Errorf("the environment %s hands its work to Slurm, and there is no %s here", s.Env, cmd.Argv[0])
+			return allocation{}, "", false, fmt.Errorf("the environment %s hands its work to Slurm, and there is no %s here", s.Env, cmd.Argv[0])
 		}
 		proc := &exec.Cmd{Path: path, Args: cmd.Argv, Env: environ, Dir: root}
 		for k, v := range cmd.Env {
@@ -365,12 +397,12 @@ func (a *Place) submit(s runinfo.LaunchSpec, at int, id, leaf, label, root, cwd 
 		out, err := proc.Output()
 		number := strings.TrimSpace(strings.SplitN(strings.TrimSpace(string(out)), ";", 2)[0])
 		if err != nil || number == "" {
-			return fmt.Errorf("the run could not be submitted: %s", strings.TrimSpace(said.String()+" "+string(out)))
+			return allocation{}, "", false, fmt.Errorf("the run could not be submitted: %s", strings.TrimSpace(said.String()+" "+string(out)))
 		}
 		al = want
 		al.Slurm, al.From = number, queue.Host()
 		if err := kit.WriteRecord(filepath.Join(dir, "alloc.json"), al); err != nil {
-			return err
+			return allocation{}, "", false, err
 		}
 	}
 	// made before the node's agent is told: what it will write is never looked for before it exists
@@ -381,30 +413,13 @@ func (a *Place) submit(s runinfo.LaunchSpec, at int, id, leaf, label, root, cwd 
 		}
 	}
 	if err := kit.AppendLine(handedFile(dir), handed{Run: id, Spec: &step}); err != nil { // ( one writer at a time: the lock above )
-		return err
+		return al, dir, there, err
 	}
 	poke(al.Slurm)
 	slurmKept.Lock()
 	slurmKept.at = time.Time{} // ( what was known of the jobs is of before this one was handed over )
 	slurmKept.Unlock()
-	record := filepath.Join(a.Dir, "jobs", id)
-	if err := os.MkdirAll(record, 0o755); err != nil {
-		return err
-	}
-	first := "slurm job " + al.Slurm + ": submitted"
-	if there {
-		first = "" // an allocation that is there: nothing to say of it yet
-	}
-	bj := &batchJob{a: a, dir: record, state: "waiting", more: first, changed: make(chan struct{}), spec: s, known: true,
-		meta: jobMeta{V: 1, ID: id, Leaf: leaf, What: label, Env: s.Env, Project: root, Started: s.When, Agent: os.Getpid(), Slurm: al.Slurm, Alloc: dir}}
-	_ = kit.WriteRecord(filepath.Join(record, "meta.json"), bj.meta)
-	_ = kit.WriteRecord(filepath.Join(record, specName), s)
-	a.mu.Lock()
-	a.batch[id] = bj
-	a.mu.Unlock()
-	go bj.watch()
-	a.touched()
-	return nil
+	return al, dir, there, nil
 }
 
 // adopt: a run handed to a batch system by an agent that is gone -- of before, of another version --, known again
@@ -430,7 +445,7 @@ var slurmKept struct {
 	sync.Mutex
 	at   time.Time
 	ok   bool
-	jobs map[string][4]string
+	jobs map[string][5]string
 }
 
 // slurmSays: how the batch system says the job is -- its state, why it waits, where it runs, the time it has left.
@@ -439,18 +454,18 @@ func slurmSays(number string) (state, reason, node, left string) {
 	slurmKept.Lock()
 	defer slurmKept.Unlock()
 	if time.Since(slurmKept.at) >= 2*time.Second {
-		args := []string{"-h", "-o", "%i|%T|%r|%N|%L"}
+		args := []string{"-h", "-o", "%i|%T|%r|%N|%L|%S"}
 		if name := os.Getenv("USER"); name != "" {
 			args = append(args, "-u", name)
 		}
 		out, err := exec.Command("squeue", args...).Output()
-		slurmKept.at, slurmKept.ok, slurmKept.jobs = time.Now(), err == nil, map[string][4]string{}
+		slurmKept.at, slurmKept.ok, slurmKept.jobs = time.Now(), err == nil, map[string][5]string{}
 		for _, line := range strings.Split(string(out), "\n") {
 			parts := strings.Split(strings.TrimSpace(line), "|")
 			if len(parts) < 4 || parts[0] == "" {
 				continue
 			}
-			var row [4]string
+			var row [5]string
 			copy(row[:], parts[1:])
 			if !strings.ContainsAny(row[3], "0123456789") {
 				row[3] = ""
@@ -463,6 +478,29 @@ func slurmSays(number string) (state, reason, node, left string) {
 	}
 	row := slurmKept.jobs[number]
 	return row[0], row[1], row[2], row[3]
+}
+
+// slurmStart: when the batch system expects a job that waits to start, as it was last asked ( slurmSays ) -- "" when
+// it does not say
+func slurmStart(number string) time.Time {
+	slurmKept.Lock()
+	defer slurmKept.Unlock()
+	at, err := time.ParseInLocation("2006-01-02T15:04:05", slurmKept.jobs[number][4], time.Local)
+	if err != nil {
+		return time.Time{}
+	}
+	return at
+}
+
+// startSaid: a start the batch system expects, as a person reads it -- the time alone today, the day with it after
+func startSaid(at, now time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	if y, m, d := at.Date(); y == now.Year() && m == now.Month() && d == now.Day() {
+		return "slurm expects it to start at " + at.Format("15:04")
+	}
+	return "slurm expects it to start " + at.Format("Mon 2 Jan 15:04")
 }
 
 // watch: the job followed to its end, by what the batch system says and what the run wrote
@@ -503,6 +541,12 @@ func (b *batchJob) watch() {
 			// said lost after 5 s ). So the directory is looked at afresh, and waited for past that minute, before
 			// anything is said for the run.
 			freshLook(leaf)
+			if _, err := os.Stat(filepath.Join(leaf, handedBackName)); err == nil { // its allocation ended before its turn
+				if b.handOn() {
+					since, asked, gone = time.Now(), time.Time{}, 0
+					continue
+				}
+			}
 			if r, ok := runinfo.ReadRecord(filepath.Join(leaf, runinfo.ResultName)); ok { // the run did say how it ended: its word stands
 				code := 1
 				if r.Exit != nil {
@@ -541,7 +585,13 @@ func (b *batchJob) watch() {
 				now, more = "waiting", what+", in the allocation"
 			}
 		case reason != "" && reason != "None":
-			more += " ( " + reason + " )"
+			// why it waits, and when it may start: a node held for another job's turn says nothing else ( seen on
+			// cinaps: 9 h of "ReqNodeNotAvail, May be reserved for other job" )
+			why := reason // ( what the batch system said, kept between two questions: said anew each time )
+			if start := startSaid(slurmStart(b.meta.Slurm), time.Now()); start != "" {
+				why += "; " + start
+			}
+			more += " ( " + why + " )"
 		}
 		gone = 0
 		b.mu.Lock()
@@ -567,6 +617,40 @@ func (b *batchJob) watch() {
 			time.Sleep(2 * time.Second)
 		}
 	}
+}
+
+// handOn: a run its allocation gave back, the allocation ending before the run's turn came there ( a run ahead of it
+// took the allocation whole, and its time ), handed to another: nothing of it ran -> whether it was
+func (b *batchJob) handOn() bool {
+	_ = os.Remove(filepath.Join(b.meta.Leaf, handedBackName))
+	at := schedulerAt(b.spec.Stack)
+	if !b.known || at < 0 {
+		return false
+	}
+	al, dir, _, err := b.a.hand(b.spec, at, b.meta.ID, b.meta.Leaf, b.meta.Project)
+	text := "errand: slurm job " + b.meta.Slurm + " ended before this run's turn came there: "
+	if err != nil {
+		text += err.Error()
+	} else {
+		text += "handed to slurm job " + al.Slurm
+	}
+	for _, name := range []string{runinfo.StreamNames["err"], runinfo.StreamNames["both"]} { // said to whoever follows it
+		if f, ferr := os.OpenFile(filepath.Join(b.meta.Leaf, name), os.O_WRONLY|os.O_APPEND, 0o644); ferr == nil {
+			_, _ = f.WriteString(text + "\n")
+			f.Close()
+		}
+	}
+	if err != nil {
+		return false
+	}
+	b.mu.Lock()
+	b.meta.Slurm, b.meta.Alloc = al.Slurm, dir
+	b.state, b.more = "waiting", "slurm job "+al.Slurm+": submitted"
+	b.wake()
+	b.mu.Unlock()
+	_ = kit.WriteRecord(filepath.Join(b.dir, "meta.json"), b.meta)
+	b.a.touched()
+	return true
 }
 
 func (b *batchJob) end(code int) {
@@ -832,7 +916,9 @@ func (a *Place) serveAllocation(dir string, looked chan struct{}) {
 					code = *j.code
 				}
 				j.mu.Unlock()
-				_ = kit.AppendLine(runFile(dir, id), map[string]any{"done": code})
+				if !j.back { // ( one given back says so in its own directory: this one goes with the allocation )
+					_ = kit.AppendLine(runFile(dir, id), map[string]any{"done": code})
+				}
 				a.mu.Lock()
 				delete(a.jobs, id)
 				a.mu.Unlock()

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/errand-run/errand/internal/kit"
@@ -123,14 +124,24 @@ func (j *job) command(stack []project.Layer, lctx layer.Context, env *[]string) 
 	target := j.argv
 	n := j.spec.Ranks
 	box := containerAt(stack)
-	if box >= 0 { // the ranks start outside the container, each entering it: this agent is not the container's
+	if box >= 0 { // the job enters the container itself -- its ranks each, or the one process of a run on a batch system's
+		// node ( route ): this agent is not the container's
 		inner, err := layer.Wrap(stack[box+1:], layer.Command{Argv: target}, lctx)
 		if err != nil {
 			return inner, 0, "", err
 		}
-		entered, err := layer.Enter(stack[box], lctx, nil, inner.Argv)
+		// what the job needs to see from inside, at the same paths: this program ( `$ERRAND` ), errand's directory
+		binds := []string{filepath.Dir(kit.SelfPath())}
+		if os.Getenv("ERRAND_CACHE_DIR") != "" {
+			binds = append(binds, kit.LocalCache())
+		}
+		entered, err := layer.Enter(stack[box], lctx, binds, inner.Argv)
 		if err != nil {
 			return entered, 0, "", err
+		}
+		if n <= 1 { // one process: no launcher
+			out, err := layer.Wrap(stack[:box], layer.Command{Argv: entered.Argv, Env: inner.Env}, lctx)
+			return out, -1, "", err
 		}
 		var before []project.Layer
 		for _, l := range stack[:box] {

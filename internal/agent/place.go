@@ -71,6 +71,7 @@ type Place struct {
 	idleSince  time.Time
 	retired    bool
 	leaving    bool                // told to go: it answers nobody new
+	going      bool                // stopping what it holds because it goes ( an allocation's end ), not because a run was stopped
 	told       chan struct{}       // that it is time to
 	changed    chan struct{}       // closed, and made again, whenever something here may have changed
 	services   map[string]*service // by key ( serve.go )
@@ -457,6 +458,7 @@ func (a *Place) retireOthers() {
 
 func (a *Place) stopAll() {
 	a.mu.Lock()
+	a.going = true
 	var all []*job
 	for _, j := range a.jobs {
 		all = append(all, j)
@@ -1090,6 +1092,15 @@ func (a *Place) route(spec runinfo.LaunchSpec, say func(string), stop <-chan str
 			spec.Refused = err.Error()
 			return a.launch(spec)
 		}
+	}
+	if sched := schedulerAt(spec.Stack); sched >= 0 && sched < at {
+		// handed to a batch system first: the image is entered on the node, by the job itself ( ranks.go ), not here --
+		// a login node may run no container at all ( Jean Zay's ), and the node's agent holds the run
+		if len(layer.Artefacts(spec.Stack[at+1:])) > 0 {
+			return runinfo.Launched{}, fmt.Errorf("the environment %s: what is built inside an image that a batch system's node enters ( %s ) is not done yet: put it in the image's recipe",
+				spec.Env, layer.Describe(spec.Stack[at+1:]))
+		}
+		return a.launch(spec)
 	}
 	dir, rest, err := a.inside(spec.Stack, reach.CopyRoot(spec.Root), spec.Tags, spec.Environ)
 	if err != nil {

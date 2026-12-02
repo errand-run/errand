@@ -391,6 +391,9 @@ func (s *syncChan) session() {
 	w := newWriter(root, dst, errands, spareDir())
 	written := newManifest()
 	for k, e := range dst.entries {
+		if t, has := errands.entries[k]; has && t.from != 0 && !errands.foreign[k] && t.sameContents(e) {
+			e.from = t.from // as errand wrote it: dated when it arrived, and sent from a file of that date
+		}
 		written.entries[k] = e
 		// not as errand wrote it, or never written by it: not errand's, until it writes it
 		if t, has := errands.entries[k]; e.kind != "d" && (!has || errands.foreign[k] || !t.sameContents(e)) {
@@ -421,7 +424,16 @@ func (s *syncChan) session() {
 	for _, f := range findings {
 		found = append(found, f.wire())
 	}
-	s.say(map[string]any{"dst": ordered{inOrder(dst.entries), dst.entries}, "findings": found, "ci": !dry && caseInsensitive(root), "foreign": sortedKeys(written.foreign), "root": root})
+	// what is there, as the side that pushes compares it with its own: a file errand wrote is said with the date of the
+	// file it came from ( on the disk, it has the date it arrived: see `arrived` )
+	said := make(map[string]entry, len(dst.entries))
+	for k, e := range dst.entries {
+		if t := written.entries[k]; t.from != 0 && !written.foreign[k] {
+			e.mtimeNs, e.from = t.from, 0
+		}
+		said[k] = e
+	}
+	s.say(map[string]any{"dst": ordered{inOrder(said), said}, "findings": found, "ci": !dry && caseInsensitive(root), "foreign": sortedKeys(written.foreign), "root": root})
 	prior := map[string]any{} // a run's directories, said already ( ADR 0019 )
 	if known != nil {
 		for k, v := range known.theirs {
@@ -458,7 +470,7 @@ func (s *syncChan) session() {
 				}
 				out[key] = d
 				if e, has := written.entries[key]; has && e.digest == "" { // known from now on, and not read again
-					if st, err := os.Lstat(w.path(key)); err == nil && e.size == st.Size() && e.mtimeNs == st.ModTime().UnixNano() {
+					if st, err := os.Lstat(w.path(key)); err == nil && e.size == st.Size() && sameTime(e.mtimeNs, st.ModTime().UnixNano()) {
 						e.digest = d
 						written.entries[key] = e
 					}
@@ -535,6 +547,7 @@ func (s *syncChan) session() {
 					written.entries[key] = scanOne(w.path(key))
 					written.foreign[key] = true
 				} else {
+					e = arrived(e)
 					log.say(key, e)
 					w.commit(h, e, key)
 					mine(key, e)
@@ -555,6 +568,10 @@ func (s *syncChan) session() {
 					continue
 				}
 				e, _ := entryFromWire(pair[1])
+				if t, has := written.entries[kit.Text(pair[0])]; has && t.kind == "f" && !written.foreign[kit.Text(pair[0])] {
+					// the same contents, another date here: the date over there stays, what it was sent from changes
+					e.from, e.mtimeNs = e.mtimeNs, t.mtimeNs
+				}
 				log.say(kit.Text(pair[0]), e)
 				w.touch(kit.Text(pair[0]), e)
 				mine(kit.Text(pair[0]), e)
@@ -704,7 +721,13 @@ func (s *syncChan) receive() {
 		}
 		msg := message(got)
 		if key, ok := msg["file"]; ok {
-			h = w.begin(kit.Text(key))
+			if r, ok := msg["resume"].(map[string]any); ok { // taken up where a cut left it ( `SendTakingUp` )
+				var have int64
+				h, have = w.takeUp(kit.Text(key), kit.Text(r["tag"]), int64(kit.Num(r["size"], 0)))
+				s.say(map[string]any{"have": have})
+			} else {
+				h = w.begin(kit.Text(key))
+			}
 		} else if _, ok := msg["restart"]; ok {
 			if h == nil {
 				fail("a file started over that was not begun")
@@ -715,6 +738,14 @@ func (s *syncChan) receive() {
 				fail("the end of a file that was not begun")
 			}
 			e, _ := entryFromWire(raw)
+			if h.kept {
+				st, err := h.f.Stat()
+				must(err)
+				if st.Size() != e.size {
+					h.kept = false // dropped: a part that is not the file is no start for the next try
+					fail("%s arrived with %d bytes, not %d", kit.Text(msg["key"]), st.Size(), e.size)
+				}
+			}
 			switch {
 			case replace: // what an image built elsewhere comes to replace: the one it replaces is kept, once
 				if st, err := os.Lstat(h.target); err == nil && st.Mode().IsRegular() {
@@ -738,6 +769,15 @@ func (s *syncChan) receive() {
 		}
 	}
 	s.say(map[string]any{"saved": true, "left": left})
+}
+
+// arrived: a file a push writes, dated when it arrives -- not with the date of the file it is sent from, which may be older
+// than what was built there from its previous version ( a header edited before a build over there, pushed after it: make
+// and ninja would see nothing newer, and build nothing ). The date it was sent from is kept in the manifest, and is what
+// the side that pushes is told ( a file that did not change is not sent again ).
+func arrived(e entry) entry {
+	e.from, e.mtimeNs = e.mtimeNs, time.Now().UnixNano()
+	return e
 }
 
 // CheckAll: whoever held these copies goes -- each is checked once more, and what changed there since is kept for the

@@ -699,7 +699,7 @@ func (r aRun) run() int {
 		return r.notStarted(err.Error())
 	}
 	if !o.noSetup { // an image that is built in another environment is made there, and brought here, first
-		err := carryImages(t, doc, nil, l, map[string]any{"root": root, "outputs": doc.OutputsDir(), "tags": r.tags, "environ": t.Environ}, spec.Stack, false, o)
+		l, err = carryImages(t, doc, nil, l, map[string]any{"root": root, "outputs": doc.OutputsDir(), "tags": r.tags, "environ": t.Environ}, spec.Stack, false, o)
 		if errors.Is(err, reach.ErrStopped) {
 			return 130
 		}

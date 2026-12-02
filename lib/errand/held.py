@@ -98,6 +98,7 @@ def _parameters( e, args ):
     """-> ( the values of the entry's declared parameters, what is left of the arguments ). Raises ValueError."""
     given, rest, i = { }, [ ], 0
     names = { "--" + n.replace( "_", "-" ): n for n in e.params }
+    names.update( { "--" + n: n for n in e.params } )   # ( as it is declared, too: `--alpha_all=1` as well as `--alpha-all=1` )
     while i < len( args ):
         flag, eq, value = args[ i ].partition( "=" )
         if flag in names:

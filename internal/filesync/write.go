@@ -486,6 +486,7 @@ type writer struct {
 type handle struct {
 	part, target string
 	f            *os.File
+	kept         bool // a part taken up after a cut ( `takeUp` ): what came is kept when the transfer is cut again
 }
 
 func newWriter(root string, dst, trusted *manifest, spareIn string) *writer {
@@ -509,7 +510,7 @@ func (m *manifest) asWritten(key, p string, st os.FileInfo) bool {
 		target, _ := os.Readlink(p)
 		return t.kind == "l" && t.target == target
 	}
-	return t.kind == "f" && t.size == st.Size() && floorDiv(t.mtimeNs, 100) == floorDiv(st.ModTime().UnixNano(), 100)
+	return t.kind == "f" && t.size == st.Size() && sameTime(t.mtimeNs, st.ModTime().UnixNano())
 }
 
 // notOurs: "" when errand wrote what is at `p` as it is -- this copy's pushes, or those of a copy that holds this one, or
@@ -630,6 +631,35 @@ func (w *writer) begin(key string) *handle {
 	return &handle{part: part, target: p, f: f}
 }
 
+// takeUp: a file a cut may have left part of -- its part named after `tag` ( what the file is: its size and time ),
+// kept when the transfer is cut, and written on from where it stopped. Another part of the same file, of another
+// version, goes. -> the handle, and how much of the file is there already
+func (w *writer) takeUp(key, tag string, size int64) (*handle, int64) {
+	p := w.path(key)
+	dir := filepath.Dir(p)
+	must(os.MkdirAll(dir, 0o777))
+	prefix := "." + filepath.Base(p) + ".carry-"
+	part := filepath.Join(dir, prefix+tag+partSuffix)
+	if ents, err := os.ReadDir(dir); err == nil {
+		for _, e := range ents {
+			if n := e.Name(); strings.HasPrefix(n, prefix) && strings.HasSuffix(n, partSuffix) && filepath.Join(dir, n) != part {
+				_ = os.Remove(filepath.Join(dir, n))
+			}
+		}
+	}
+	f, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE, 0o666)
+	must(err)
+	have, err := f.Seek(0, io.SeekEnd)
+	must(err)
+	if have > size { // not what it is said to be: from the start
+		must(f.Truncate(0))
+		_, err = f.Seek(0, io.SeekStart)
+		must(err)
+		have = 0
+	}
+	return &handle{part: part, target: p, f: f, kept: true}, have
+}
+
 func (w *writer) restart(h *handle) {
 	_, err := h.f.Seek(0, io.SeekStart)
 	must(err)
@@ -666,7 +696,9 @@ func (w *writer) commit(h *handle, e entry, key string) {
 
 func (w *writer) abort(h *handle) {
 	h.f.Close()
-	_ = os.Remove(h.part)
+	if !h.kept {
+		_ = os.Remove(h.part)
+	}
 }
 
 // keepTheirs: for a file of a cache zone, at its end -- one already at its target is not replaced ( ADR 0012 ).

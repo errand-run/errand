@@ -2,6 +2,7 @@ package layer
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -40,5 +41,45 @@ func TestAnImageIsMadeOfWhatItCopies(t *testing.T) {
 	write("src/m.py", "x = 2\n")
 	if dock.Fingerprint(ctx) == before {
 		t.Error("a file COPY takes changed nothing")
+	}
+}
+
+// An image built elsewhere is built with the builder's own apptainer: the name the place it is used gives the program
+// ( `exe`, Jean Zay's `singularity` ), and how it is run there ( `flags` ), stay there
+func TestTheBuilderBuildsWithItsOwnApptainer(t *testing.T) {
+	a := Artefact{Name: "jax-cuda.sif", Layer: project.Layer{"type": "Apptainer", "image": "containers/jax-cuda.sif",
+		"recipe": "containers/jax-cuda.def", "build_on": "lmo", "exe": "singularity", "flags": []any{"--nv"},
+		"install": "idrcontmgr cp {image}", "run_from": "$SINGULARITY_ALLOWED_DIR/jax-cuda.sif"}}
+	built := Artefact{Name: a.Name, Layer: a.Built()}
+	steps := strings.Join(built.containerSteps(t.TempDir()), "\n")
+	if !strings.Contains(steps, "apptainer build") || strings.Contains(steps, "singularity") || strings.Contains(steps, "idrcontmgr") {
+		t.Fatalf("the builder's steps: %s", steps)
+	}
+	if _, ok := built.Layer["flags"]; ok {
+		t.Fatal("the flags of where it runs went to the builder")
+	}
+	if a.Fingerprint(Context{Root: t.TempDir()}) != built.Fingerprint(Context{Root: t.TempDir()}) {
+		t.Fatal("the image the builder makes is not the one that is used")
+	}
+}
+
+// An image run from where its site installs it ( `run_from`, a path of that machine's: Jean Zay's
+// $SINGULARITY_ALLOWED_DIR ) is entered with the command it is given -- through a shell, which expands the path.
+func TestAnInstalledImageIsEnteredWithItsCommand(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "singularity")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l := project.Layer{"type": "Apptainer", "image": "x.sif", "exe": bin, "run_from": "$ALLOWED/x.sif"}
+	cmd, err := Enter(l, Context{Root: dir}, nil, []string{"errand", "place", "--dir", "a b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := exec.Command(cmd.Argv[0], cmd.Argv[1:]...)
+	c.Env = append(os.Environ(), "ALLOWED=/allowed")
+	out, err := c.Output()
+	if got := strings.TrimSpace(string(out)); err != nil || got != "exec /allowed/x.sif errand place --dir a b" {
+		t.Fatalf("entered as %q ( %v )", got, err)
 	}
 }

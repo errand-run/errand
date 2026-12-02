@@ -236,6 +236,9 @@ func allocationsKept() []reach.KeptRow {
 			text += ", " + left + " left"
 		}
 		if why != "" && why != "None" {
+			if start := startSaid(slurmStart(al.Slurm), time.Now()); start != "" {
+				why += "; " + start
+			}
 			text += " ( " + why + " )"
 		}
 		out = append(out, reach.KeptRow{Kind: "allocation", ID: al.Slurm, Text: text, On: node})

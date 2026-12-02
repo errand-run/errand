@@ -259,9 +259,13 @@ type entry struct {
 	exe     bool
 	digest  string
 	target  string
+	from    int64 // in a copy's manifest, for a file errand wrote: the date of the file it was sent from ( 0: the same as its own )
 }
 
 func (e entry) wire() []any {
+	if e.from != 0 {
+		return []any{e.kind, e.size, e.mtimeNs, e.exe, e.digest, e.target, e.from}
+	}
 	return []any{e.kind, e.size, e.mtimeNs, e.exe, e.digest, e.target}
 }
 
@@ -286,6 +290,9 @@ func entryFromWire(v any) (entry, bool) {
 	e.exe, _ = get(3).(bool)
 	e.digest, _ = get(4).(string)
 	e.target, _ = get(5).(string)
+	if n, ok := get(6).(json.Number); ok {
+		e.from, _ = n.Int64()
+	}
 	return e, true
 }
 
@@ -296,7 +303,7 @@ func (e entry) same(o entry) bool {
 	}
 	switch e.kind {
 	case "f":
-		return e.size == o.size && floorDiv(e.mtimeNs, 100) == floorDiv(o.mtimeNs, 100) && e.exe == o.exe
+		return e.size == o.size && sameTime(e.mtimeNs, o.mtimeNs) && e.exe == o.exe
 	case "l":
 		return e.target == o.target
 	}
@@ -307,6 +314,21 @@ func (e entry) same(o entry) bool {
 func (e entry) sameContents(o entry) bool {
 	o.exe = e.exe
 	return e.same(o)
+}
+
+// sameTime: two dates of one file, as far as the disks that hold them tell. One is set to the other ( a copy ) and
+// read back as its disk keeps it: to 100 ns ( Windows ), to the microsecond, or to the second ( Lustre, as on Jean
+// Zay ) -- the coarser one is what both are compared at.
+func sameTime(a, b int64) bool {
+	if floorDiv(a, 100) == floorDiv(b, 100) {
+		return true
+	}
+	for _, g := range []int64{1_000, 1_000_000_000} {
+		if (a%g == 0 || b%g == 0) && floorDiv(a, g) == floorDiv(b, g) {
+			return true
+		}
+	}
+	return false
 }
 
 func floorDiv(a, b int64) int64 {
@@ -433,7 +455,7 @@ func scanTree(root string, sel *Selection, cache map[string]entry, hashing bool)
 				}
 			case mode.IsRegular():
 				e2 := entry{kind: "f", size: st.Size(), mtimeNs: st.ModTime().UnixNano(), exe: mode&0o100 != 0}
-				if prev, ok := cache[key]; ok && prev.kind == "f" && prev.size == e2.size && prev.mtimeNs == e2.mtimeNs {
+				if prev, ok := cache[key]; ok && prev.kind == "f" && prev.size == e2.size && sameTime(prev.mtimeNs, e2.mtimeNs) {
 					e2.digest = prev.digest
 				}
 				if hashing && e2.digest == "" {

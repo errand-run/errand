@@ -240,6 +240,7 @@ type HostSpec struct {
 	Environ []string        `json:"-"`
 	Say     func(string)    `json:"-"`
 	Stop    <-chan struct{} `json:"-"` // closed: what is asked of it is left
+	Patient int             `json:"-"` // seconds ssh waits for it to answer ( 0: connectTimeout ), longer at each try
 }
 
 func (h HostSpec) Key() string {

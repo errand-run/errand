@@ -172,7 +172,8 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 				h := reach.HostOf(env.Stack[0])
 				dest = &h
 			}
-			if err := carryImages(t, doc, dest, l, where, stack, force, runOptions{flags: map[string][]string{}}); err != nil {
+			var err error
+			if l, err = carryImages(t, doc, dest, l, where, stack, force, runOptions{flags: map[string][]string{}}); err != nil {
 				if errors.Is(err, reach.ErrStopped) {
 					return 130
 				}

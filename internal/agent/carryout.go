@@ -60,7 +60,9 @@ func (a *Place) serveCommand(req map[string]any, f *reach.FarChan) {
 				case kit.SIGNAL:
 					var said map[string]any
 					_ = json.Unmarshal(m.Payload, &said)
-					if let, _ := said["detach"].(bool); let { // let go of the run: it is not stopped
+					let, _ := said["detach"].(bool)
+					leave, _ := said["leave"].(bool) // the command is being ended ( SIGTERM, SIGHUP ): the same, then it goes
+					if let || leave {                // let go of the run: it is not stopped
 						select {
 						case t.Detach <- struct{}{}:
 						default:

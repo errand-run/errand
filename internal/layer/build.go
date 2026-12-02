@@ -281,7 +281,7 @@ func Enter(l project.Layer, ctx Context, binds []string, argv []string) (Command
 		enter = append(enter, "--bind", b)
 	}
 	if from := l.String("run_from"); from != "" { // a path to expand where it runs: through a shell
-		return Command{[]string{"sh", "-c", "exec " + sh(enter...) + " " + from + ` "$@"`, "sh"}, map[string]string{}}, nil
+		return Command{append([]string{"sh", "-c", "exec " + sh(enter...) + " " + from + ` "$@"`, "sh"}, argv...), map[string]string{}}, nil
 	}
 	image := ImageOf(l, ctx.Root)
 	if !filepath.IsAbs(image) {

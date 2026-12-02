@@ -1213,7 +1213,7 @@ if [ "$1" = build ]; then # an image made from a recipe: it says how it was aske
     [ -d "$(dirname "$target")" ] || { echo "FATAL: no directory for $target" >&2; exit 255; }
     case "$recipe" in docker://*) body="$recipe";; *) body="$(cat "$recipe")" || exit 255;; esac
     echo "building $target"
-    case "$body" in *VERYSLOW*) sleep 30;; *SLOW*) sleep 1;; esac
+    case "$body" in *VERYSLOW*) sleep 30.017;; *SLOW*) sleep 1;; esac
     case "$body" in *FAIL*) echo "FATAL: the build of $target failed" >&2; echo partial > "$target"; exit 255;; esac
     echo "built from: $body" > "$target"
     exit 0
@@ -1463,7 +1463,8 @@ exit 0
 
 func TestHandedToABatchSystem(t *testing.T) {
 	p := newPlace(t)
-	p.env = append(p.env, python(t)...)
+	// a job pending longer than errand keeps what squeue said ( 2 s ): its wait is seen, whatever the machine's load
+	p.env = append(append(p.env, python(t)...), "FAKE_SLURM_WAIT=2.5")
 	slurm := p.slurm()
 	p.write("errand-envs.py", `import errand
 errand.envs[ "hpc" ] = errand.Env( [ errand.Slurm( partition = "short", time = "00:10:00", keep_alive = 0 ), errand.Vars( { "IN": "the allocation" } ) ] )
@@ -2407,7 +2408,8 @@ errand.envs[ "b" ] = errand.Env( [ errand.Apptainer( image = "images/b.sif", rec
 	if _, err := os.Stat(slow); err == nil {
 		t.Error("an image taken for good after Ctrl-C")
 	}
-	if out, _ := exec.Command("pgrep", "-f", "sleep 30").Output(); len(bytes.TrimSpace(out)) != 0 {
+	// ( the build sleeps a time of its own: what other programs sleep is not found )
+	if out, _ := exec.Command("pgrep", "-f", "sleep 30.017").Output(); len(bytes.TrimSpace(out)) != 0 {
 		t.Errorf("the build still runs after Ctrl-C: %s", out)
 	}
 	p.write("images/veryslow.def", "Bootstrap: docker\nFrom: fast\n")

@@ -52,6 +52,7 @@ type job struct {
 	cwd     string
 	label   string
 	rec     runinfo.Record
+	back    bool // given back before it started: its allocation ended while it waited its turn there ( slurm.go )
 
 	mu           sync.Mutex
 	changed      chan struct{} // closed, and made again, whenever something a follower waits for changed
@@ -154,6 +155,18 @@ func jobExit(dir string) (int, bool) {
 // end: how it ended, written -- the run's result, then its exit code where its machine keeps it
 func (j *job) end(code int, began time.Time, usage *syscall.Rusage, why string) {
 	j.inLine.Do(func() { close(j.queued) })
+	if j.back { // nothing of it ran: no record of an end, the login node's agent hands it on
+		_ = kit.WriteWhole(filepath.Join(j.dir, "exit"), strconv.Itoa(code))
+		j.mu.Lock()
+		j.code = &code
+		for _, f := range j.files {
+			f.Close()
+		}
+		j.wake()
+		j.mu.Unlock()
+		j.a.touched()
+		return
+	}
 	rec := j.rec
 	rec.Ended(code, filepath.Join(j.leaf, runinfo.StreamNames["err"]))
 	if why != "" {
@@ -372,6 +385,13 @@ func (j *job) run() {
 		why := "stopped while it waited for the machine"
 		if ctx.Err() == nil {
 			why = err.Error()
+		}
+		j.a.mu.Lock()
+		going := j.a.going && j.a.kind == "node"
+		j.a.mu.Unlock()
+		if going && ctx.Err() != nil { // its allocation ends before its turn came: not a run that failed, one to hand on
+			j.back = true
+			_ = kit.WriteWhole(filepath.Join(j.leaf, handedBackName), queue.Host())
 		}
 		j.end(130, time.Time{}, nil, why)
 		return

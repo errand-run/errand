@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -662,6 +663,62 @@ func pull(l *reach.Link, remoteRoot, localRoot string, paths []string, sel *Sele
 // place there is left.
 func SendFiles(l *reach.Link, localDir, remoteDir string, keys []string, answerPath string, body any) error {
 	return SendInto(l, localDir, remoteDir, keys, false, answerPath, body)
+}
+
+// SendTakingUp: one file into `remoteDir` over there, replacing what is there ( the one replaced is kept as
+// `<name>.prev` ), from where a send of the same file that was cut left it: what arrived then is not sent again.
+// `sent`, when it is not nil, is told how far it is, as it goes.
+func SendTakingUp(l *reach.Link, localFile, remoteDir string, sent func(done, size int64)) error {
+	st, err := os.Stat(localFile)
+	if err != nil {
+		return err
+	}
+	c := l.Open(map[string]any{"op": "receive", "root": remoteDir, "replace": true})
+	defer c.Close()
+	theirs, err := c.Reply()
+	if err != nil {
+		return err
+	}
+	accepted := []string{}
+	for _, t := range kit.Strs(theirs["codecs"]) {
+		if t == "d" || t == "-" {
+			accepted = append(accepted, t)
+		}
+	}
+	x := xfer{c}
+	return guarded(func() {
+		name := filepath.Base(localFile)
+		size, mtime := st.Size(), st.ModTime().UnixNano()
+		x.say(map[string]any{"file": name, "resume": map[string]any{"tag": fmt.Sprintf("%d-%d", size, mtime), "size": size}})
+		done := int64(kit.Num(x.get()["have"], 0))
+		f, err := os.Open(localFile)
+		must(err)
+		defer f.Close()
+		_, err = f.Seek(done, io.SeekStart)
+		must(err)
+		buf := make([]byte, chunkSize)
+		for {
+			n, err := io.ReadFull(f, buf)
+			if n > 0 {
+				must(c.Send(kit.IN, append([]byte{'C'}, packChunk(append([]byte(nil), buf[:n]...), accepted)...)))
+				done += int64(n)
+				if sent != nil {
+					sent(done, size)
+				}
+			}
+			if err == io.EOF || err == io.ErrUnexpectedEOF {
+				break
+			}
+			must(err)
+		}
+		if after, err := os.Stat(localFile); err != nil || after.Size() != size || after.ModTime().UnixNano() != mtime || done != size {
+			fail("%s changed while it was sent", localFile)
+		}
+		e := entry{kind: "f", size: size, mtimeNs: mtime, exe: st.Mode()&0o100 != 0}
+		x.say(map[string]any{"end": e.wire(), "key": name})
+		x.say(map[string]any{"done": true})
+		_ = x.get()
+	})
 }
 
 // SendInto: sendFiles, the files replacing what is there when `replace` says so ( the one replaced is kept as

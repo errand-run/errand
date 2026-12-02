@@ -185,7 +185,8 @@ func (r aRun) reach(stack []project.Layer, tags map[string]any) (*placed, int) {
 		return nil, 1
 	}
 	if !o.noSetup { // an image that is built in another environment is made there, and brought here, first
-		err := carryImages(t, doc, &h, l, map[string]any{"root": remoteRoot, "tags": tags}, stack[1:], false, o)
+		var err error
+		l, err = carryImages(t, doc, &h, l, map[string]any{"root": remoteRoot, "tags": tags}, stack[1:], false, o)
 		if errors.Is(err, reach.ErrStopped) {
 			return nil, 130
 		}

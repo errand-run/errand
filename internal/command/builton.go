@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/agent"
+	"github.com/errand-run/errand/internal/data"
 	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
@@ -50,9 +51,10 @@ func builtElsewhere(stack []project.Layer) bool {
 // carryImages: what a stack holds that is built in another environment, and is wanted now -- made there and put where
 // the agent `l` holds the project's copy ( at `dest`: a machine reached by ssh, or nil for this one ). `req` says where
 // that is: its `root`, the `tags`, the surroundings. `o`: the command it is a step of.
-func carryImages(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *reach.Link, req map[string]any, stack []project.Layer, force bool, o runOptions) error {
+// -> the link to that agent: another one, when the connection was lost while the image was sent
+func carryImages(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *reach.Link, req map[string]any, stack []project.Layer, force bool, o runOptions) (*reach.Link, error) {
 	if !builtElsewhere(stack) {
-		return nil
+		return l, nil
 	}
 	ask := map[string]any{"op": "elsewhere", "stack": stack, "force": force}
 	for _, k := range []string{"root", "outputs", "tags", "environ"} {
@@ -62,38 +64,38 @@ func carryImages(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *
 	}
 	got, err := l.Ask(ask)
 	if err != nil {
-		return err
+		return l, err
 	}
 	var wanted []agent.CarriedImage
 	if err := reach.DecodeInto(got["wanted"], &wanted); err != nil {
-		return err
+		return l, err
 	}
 	slugs := []string{}
 	from := ""
 	for _, w := range wanted {
-		if err := carryOne(t, doc, dest, l, req, stack, w, force, o); err != nil {
-			return err
+		if l, err = carryOne(t, doc, dest, l, req, stack, w, force, o); err != nil {
+			return l, err
 		}
 		slugs, from = append(slugs, w.Slug), w.Builder
 	}
 	if len(slugs) == 0 {
-		return nil
+		return l, nil
 	}
 	ask["op"], ask["slugs"], ask["from"] = "carried", slugs, from
 	got, err = l.Ask(ask)
 	if err != nil {
-		return err
+		return l, err
 	}
 	if !o.quiet {
 		for _, line := range kit.Strs(got["said"]) {
 			t.Say(line)
 		}
 	}
-	return nil
+	return l, nil
 }
 
 // carryOne: one image, made in its builder when the builder does not have it as it should be, and brought here
-func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *reach.Link, req map[string]any, stack []project.Layer, w agent.CarriedImage, force bool, o runOptions) error {
+func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *reach.Link, req map[string]any, stack []project.Layer, w agent.CarriedImage, force bool, o runOptions) (*reach.Link, error) {
 	var art *layer.Artefact
 	for _, a := range layer.Artefacts(stack) {
 		if a.Slug() == w.Slug {
@@ -102,11 +104,11 @@ func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *rea
 		}
 	}
 	if art == nil {
-		return fmt.Errorf("%s: it is not in the environment's stack", w.Name)
+		return l, fmt.Errorf("%s: it is not in the environment's stack", w.Name)
 	}
 	builder, builderName, err := builderOf(doc, *art)
 	if err != nil {
-		return fmt.Errorf("%s: %w", w.Name, err)
+		return l, fmt.Errorf("%s: %w", w.Name, err)
 	}
 	say := func(text string) {
 		if !o.quiet {
@@ -117,7 +119,7 @@ func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *rea
 	// where the builder is: its machine's agent, and the project's copy there ( pushed first: the recipe is in it )
 	lb, _, where, err := placeOf(t, doc, builderName, builder, true, o.force)
 	if err != nil {
-		return fmt.Errorf("%s: the environment %s, where it is built: %w", w.Name, w.Builder, err)
+		return l, fmt.Errorf("%s: the environment %s, where it is built: %w", w.Name, w.Builder, err)
 	}
 	// is it as it should be there already? a second place that wants the same image is a copy, not a build
 	ask := map[string]any{"op": "elsewhere", "stack": []project.Layer{mine.Layer}, "force": force, "all": true}
@@ -128,12 +130,12 @@ func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *rea
 	}
 	got, err := lb.Ask(ask)
 	if err != nil {
-		return fmt.Errorf("%s: asked of %s: %w", w.Name, w.Builder, err)
+		return l, fmt.Errorf("%s: asked of %s: %w", w.Name, w.Builder, err)
 	}
 	var there []agent.CarriedImage // the image as the builder has it: where, and whether it is to be made
 	_ = reach.DecodeInto(got["wanted"], &there)
 	if len(there) != 1 {
-		return fmt.Errorf("%s: %s did not say where it builds it", w.Name, w.Builder)
+		return l, fmt.Errorf("%s: %s did not say where it builds it", w.Name, w.Builder)
 	}
 	builderRoot := kit.Text(where["root"])
 	builderImage := there[0].Image // its path there: in errand's cache of that machine, or the project's copy
@@ -149,11 +151,11 @@ func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *rea
 		}
 		at.Layer["image"] = there[0].Image // ( as the builder said it: from its copy, where the build runs, or its cache )
 		if err := buildIn(t, doc, w, builderName, builder, at, o); err != nil {
-			return err
+			return l, err
 		}
 		ask["op"], ask["slugs"], ask["from"] = "carried", []string{w.Slug}, ""
 		if _, err := lb.Ask(ask); err != nil { // the record there: what it was made from, and when
-			return fmt.Errorf("%s: %w", w.Name, err)
+			return l, fmt.Errorf("%s: %w", w.Name, err)
 		}
 	}
 	// carried: from the builder, through this machine, to where it is used
@@ -163,57 +165,161 @@ func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *rea
 		destImage = path.Join(filepath.ToSlash(kit.Text(req["root"])), destImage)
 	}
 	if dest == nil && !building && filepath.Clean(builderImage) == filepath.Clean(destImage) {
-		return nil // one machine, one place: made where it is used
+		return l, nil // one machine, one place: made where it is used
 	}
 	stage := filepath.Join(doc.OutputsDir(), "state", "carry", w.Slug)
 	// one carry of an image at a time: two runs that need it would share where it is staged, and where it goes
 	release, _, err := dirlock.Take(stage+".lock", dirlock.Me("the carry of "+w.Name, ""), dirlock.How{
 		Waits: func(dirlock.Holder) { say(fmt.Sprintf("  %s: being carried by another run: waiting for it", w.Image)) }})
 	if err != nil {
-		return err
+		return l, err
 	}
 	defer release()
-	_ = os.RemoveAll(stage)
-	defer os.RemoveAll(stage)
-	if err := os.MkdirAll(stage, 0o755); err != nil {
-		return err
+	if err := os.MkdirAll(stage, 0o755); err != nil { // kept until the image is where it goes: what a cut left is taken up
+		return l, err
 	}
 	file := filepath.Join(stage, path.Base(destImage)) // named as it is where it goes
 	if building {
-		host := reach.HostOf(builder.Stack[0]).Host
-		done := t.Working("work", "↓ pull "+path.Base(builderImage)+" ← "+host)
-		_, err := filesync.Pull(lb, path.Dir(builderImage), stage, []string{path.Base(builderImage)}, nil, false, host, t.Say)
-		done()
+		host := reach.HostOf(builder.Stack[0])
+		_, err := takenUp(t, say, w.Name+" from "+host.Host, func() (*reach.Link, error) { return reach.LinkTo(t, &host) }, lb,
+			func(lb *reach.Link) error { return pullTakingUp(t, lb, builderImage, file, host.Host) })
 		if err != nil {
-			return fmt.Errorf("%s could not be brought from %s: %w", w.Name, host, err)
-		}
-		if got := filepath.Join(stage, path.Base(builderImage)); got != file {
-			if err := os.Rename(got, file); err != nil {
-				return err
-			}
+			return l, fmt.Errorf("%s could not be brought from %s: %w", w.Name, host.Host, err)
 		}
 	} else if err := copyFile(filepath.FromSlash(builderImage), file); err != nil { // the builder's stays its own
-		return fmt.Errorf("%s: %s did not make %s: %w", w.Name, w.Builder, builderImage, err)
+		return l, fmt.Errorf("%s: %s did not make %s: %w", w.Name, w.Builder, builderImage, err)
 	}
 	if st, err := os.Stat(file); err != nil || !st.Mode().IsRegular() {
-		return fmt.Errorf("%s: %s did not make %s", w.Name, w.Builder, builderImage)
+		return l, fmt.Errorf("%s: %s did not make %s", w.Name, w.Builder, builderImage)
 	}
 	switch {
 	case dest != nil:
-		done := t.Working("work", "↑ send "+path.Base(destImage)+" → "+dest.Host)
-		err := filesync.SendInto(l, stage, path.Dir(destImage), []string{path.Base(destImage)}, true, "", nil)
-		done()
+		l, err = takenUp(t, say, w.Name+" to "+dest.Host, func() (*reach.Link, error) { return reach.LinkTo(t, dest) }, l,
+			func(l *reach.Link) error {
+				done := t.Working("work", "↑ send "+path.Base(destImage)+" → "+dest.Host)
+				defer done()
+				return filesync.SendTakingUp(l, file, path.Dir(destImage), nil)
+			})
 		if err != nil {
-			return fmt.Errorf("%s could not be sent to %s: %w", w.Name, dest.Host, err)
+			return l, fmt.Errorf("%s could not be sent to %s: %w", w.Name, dest.Host, err)
 		}
 		say(fmt.Sprintf("  %s: carried to %s", w.Image, dest.Host))
 	default:
 		if err := moveInto(file, filepath.FromSlash(destImage)); err != nil {
-			return fmt.Errorf("%s could not be put in place: %w", w.Name, err)
+			return l, fmt.Errorf("%s could not be put in place: %w", w.Name, err)
 		}
 		say(fmt.Sprintf("  %s: carried here", w.Image))
 	}
-	return nil
+	_ = os.RemoveAll(stage)
+	return l, nil
+}
+
+// pullTakingUp: the image over there ( `remote`, on the machine `lb` leads to ) into `file` here, from where a pull of
+// the same image that was cut left it -- read by blocks from an offset, as `errand.local_path` reads its data. A
+// `.of` beside the file says what it was brought from: brought already, it is not brought again.
+func pullTakingUp(t *reach.Term, lb *reach.Link, remote, file, host string) error {
+	src := data.LinkSource{L: lb, Path: remote, OfCopy: true} // ( a copy's root may be said from errand's home there )
+	m, err := src.Look(false)
+	if err != nil {
+		return err
+	}
+	if m.Kind != "file" || len(m.Files) != 1 {
+		return fmt.Errorf("%s is not a file there", remote)
+	}
+	fe := m.Files[0]
+	tag := fmt.Sprintf("%d-%d", fe.Size, fe.Mtime)
+	if of, err := os.ReadFile(file + ".of"); err == nil && string(of) == tag {
+		if st, err := os.Stat(file); err == nil && st.Size() == fe.Size {
+			return nil
+		}
+	}
+	_ = os.Remove(file + ".of")
+	part := file + "." + tag + ".part"
+	if olds, err := filepath.Glob(file + ".*.part"); err == nil {
+		for _, o := range olds {
+			if o != part {
+				_ = os.Remove(o)
+			}
+		}
+	}
+	f, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE, 0o644)
+	if err != nil {
+		return err
+	}
+	have, err := f.Seek(0, io.SeekEnd)
+	if err == nil && have > fe.Size {
+		if err = f.Truncate(0); err == nil {
+			have, err = f.Seek(0, io.SeekStart)
+		}
+	}
+	if err != nil {
+		f.Close()
+		return err
+	}
+	done := t.Working("work", "↓ pull "+path.Base(remote)+" ← "+host)
+	stable, err := src.Read(fe, have, func(b []byte) error { _, err := f.Write(b); return err })
+	done()
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err // what came is kept, and taken up
+	}
+	if st, serr := os.Stat(part); !stable || serr != nil || st.Size() != fe.Size {
+		_ = os.Remove(part)
+		return fmt.Errorf("%s changed there while it was read", remote)
+	}
+	if err := os.Rename(part, file); err != nil {
+		return err
+	}
+	return os.WriteFile(file+".of", []byte(tag), 0o644)
+}
+
+// takenUp: a transfer tried again after its connection was lost -- a new connection, and the transfer taken up where
+// it stopped --, as long as the connection comes back. A failure that is not a lost connection is said at once.
+// -> the link it went through
+func takenUp(t *reach.Term, say func(string), what string, link func() (*reach.Link, error), l *reach.Link, do func(*reach.Link) error) (*reach.Link, error) {
+	const tries = 12 // in a row, without a minute of transfer between them: about ten minutes of no connection
+	wait, failed := 5*time.Second, 0
+	for {
+		var err error
+		if l == nil {
+			l, err = link()
+		}
+		if err == nil {
+			began := time.Now()
+			if err = do(l); err == nil {
+				return l, nil
+			}
+			if errors.Is(err, reach.ErrStopped) || !lost(l) {
+				return l, err
+			}
+			if time.Since(began) > time.Minute { // it went on a while: a new cut, not the same one
+				wait, failed = 5*time.Second, 0
+			}
+		}
+		if failed++; failed > tries {
+			return l, err
+		}
+		say(fmt.Sprintf("  %s: %v -- taken up again in %s", what, err, wait))
+		select {
+		case <-t.Sigs:
+			return l, reach.ErrStopped
+		case <-time.After(wait):
+		}
+		wait = min(2*wait, time.Minute)
+		l = nil
+	}
+}
+
+// lost: whether a link is gone ( its end may come a moment after what failed on it )
+func lost(l *reach.Link) bool {
+	select {
+	case <-l.Dead:
+		return true
+	case <-time.After(2 * time.Second):
+		return false
+	}
 }
 
 // copyFile: a file copied, whole or not at all

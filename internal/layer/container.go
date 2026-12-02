@@ -258,11 +258,13 @@ func (a Artefact) Refusal() string {
 }
 
 // Built: the layer as the environment that builds it is asked to make it -- the image alone: what is done once it is
-// where it is used ( `install` ) is done there, and where it is built is not a reason to build it again
+// where it is used ( `install` ) is done there, and where it is built is not a reason to build it again. How it is run
+// there ( `exe`, `flags` ) is that place's: the builder builds with its own `apptainer` ( Jean Zay's `singularity` is
+// not what lmo calls by that name )
 func (a Artefact) Built() project.Layer {
 	out := project.Layer{}
 	for k, v := range a.Layer {
-		if k != "build_on" && k != "install" && k != "run_from" {
+		if k != "build_on" && k != "install" && k != "run_from" && k != "exe" && k != "flags" {
 			out[k] = v
 		}
 	}

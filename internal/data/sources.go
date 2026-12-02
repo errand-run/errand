@@ -46,9 +46,10 @@ func manifestFrom(v any) (*Manifest, error) {
 
 // ── the source's side: what its agent serves ─────────────────────────────────
 
-// ServeLook: `data_look { path, hashed }` -> what the path holds here
+// ServeLook: `data_look { path, hashed, of_copy }` -> what the path holds here. `of_copy`: a path of a project's copy,
+// as its root is said ( from errand's home there when it is not absolute: an image carried from its builder )
 func ServeLook(req map[string]any, f *reach.FarChan) {
-	path := kit.Text(req["path"])
+	path := servedPath(req)
 	if !filepath.IsAbs(path) {
 		f.Fail("%s: an absolute path", path)
 		return
@@ -73,7 +74,7 @@ func ServeRead(req map[string]any, f *reach.FarChan) {
 	var fe FileEntry
 	_ = reach.DecodeInto(req["file"], &fe)
 	f.Reply(map[string]any{"ok": true})
-	stable, err := readFile(kit.Text(req["path"]), fe, int64(kit.Num(req["offset"], 0)), func(b []byte) error {
+	stable, err := readFile(servedPath(req), fe, int64(kit.Num(req["offset"], 0)), func(b []byte) error {
 		f.Out(kit.OUT, append([]byte{'C'}, b...))
 		select {
 		case <-f.Gone:
@@ -87,6 +88,13 @@ func ServeRead(req map[string]any, f *reach.FarChan) {
 		return
 	}
 	f.Out(kit.OUT, said(map[string]any{"end": true, "stable": stable}))
+}
+
+func servedPath(req map[string]any) string {
+	if of, _ := req["of_copy"].(bool); of {
+		return reach.CopyRoot(kit.Text(req["path"]))
+	}
+	return kit.Text(req["path"])
 }
 
 // readFile: a file of what `root` holds, from `offset` -> whether it was as `fe` says before and after
@@ -139,14 +147,15 @@ func (s LocalSource) Read(f FileEntry, offset int64, write func([]byte) error) (
 }
 func (s LocalSource) Close() {}
 
-// LinkSource: a path on the machine an agent's link leads to
+// LinkSource: a path on the machine an agent's link leads to ( `OfCopy`: of a project's copy there, see ServeLook )
 type LinkSource struct {
-	L    *reach.Link
-	Path string
+	L      *reach.Link
+	Path   string
+	OfCopy bool
 }
 
 func (s LinkSource) Look(hashed bool) (*Manifest, error) {
-	got, err := s.L.Ask(map[string]any{"op": "data_look", "path": s.Path, "hashed": hashed})
+	got, err := s.L.Ask(map[string]any{"op": "data_look", "path": s.Path, "hashed": hashed, "of_copy": s.OfCopy})
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +163,7 @@ func (s LinkSource) Look(hashed bool) (*Manifest, error) {
 }
 
 func (s LinkSource) Read(f FileEntry, offset int64, write func([]byte) error) (bool, error) {
-	c := s.L.Open(map[string]any{"op": "data_read", "path": s.Path, "file": f, "offset": offset})
+	c := s.L.Open(map[string]any{"op": "data_read", "path": s.Path, "file": f, "offset": offset, "of_copy": s.OfCopy})
 	defer c.Close()
 	if _, err := c.Reply(); err != nil {
 		return false, err
