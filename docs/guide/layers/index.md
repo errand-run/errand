@@ -8,7 +8,7 @@ them, read **outside in**:
 import errand
 
 errand.envs[ "cluster" ] = errand.Env( [
-    errand.Ssh( host = "login.hpc", root = "/scratch/me/proj" ),   # that machine
+    errand.Ssh( host = "login.hpc" ),                              # that machine
     errand.Slurm( time = "2:00:00" ),                              # an allocation on it
     errand.Apptainer( image = "containers/cuda.sif" ),             # the container in it
     errand.Vars( { "OMP_NUM_THREADS": "8" } ),                     # the child's variables
@@ -55,7 +55,7 @@ environment gives it its own with `prepare =`. Copy what both share. At most one
 See [Preparing, then running](../environments#preparing-then-running).
 
 ```python
-base = [ errand.Ssh( host = "login.hpc", root = "/scratch/me/proj" ) ]
+base = [ errand.Ssh( host = "login.hpc" ) ]
 errand.Env( base + [ errand.Slurm( partition = "gpu", gpus = 1 ) ],
             prepare = base + [ errand.Slurm( cpus = 16 ) ] )
 ```

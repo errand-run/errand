@@ -14,8 +14,8 @@ import (
 func (h HostSpec) RemoveInstance(name string) (string, error) {
 	base := `"${ERRAND_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/errand}"`
 	ready := ""
-	if h.Cache != "" {
-		at, err := declaredPath(h.Cache)
+	if h.Store != "" {
+		at, err := declaredPath(h.Store)
 		if err != nil {
 			return "", err
 		}

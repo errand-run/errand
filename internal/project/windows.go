@@ -98,7 +98,7 @@ func (d *Document) folded(stack []Layer) []Layer {
 	out := Layer{"type": "Ssh", "also": win["also"], "fetch": win["fetch"]}
 	box, mark := win.Type() == "WindowsBox", ""
 	if box {
-		out["host"], out["options"], out["cache"], out["root"] = via["host"], via["options"], via["cache"], orString(win, "root", "C:/errand/work/"+name)
+		out["host"], out["options"], out["store"], out["root"] = via["host"], via["options"], via["store"], orString(win, "root", "C:/errand/work/"+name)
 		setup := d.setupOf(win)
 		b, _ := json.Marshal(setup)
 		sum := sha256.Sum256(b)
@@ -134,7 +134,7 @@ func (d *Document) folded(stack []Layer) []Layer {
 			"ram": orString(win, "ram", "8G"), "keep": orString(win, "keep", "5m"), "data": data, "keyed": orString(win, "key", "") != ""}
 		w := map[string]any{"vm": vm, "setup": d.setupOf(win)}
 		if via != nil {
-			w["via"] = map[string]any{"host": via["host"], "options": via["options"], "cache": via["cache"]}
+			w["via"] = map[string]any{"host": via["host"], "options": via["options"], "store": via["store"]}
 		}
 		out["windows"] = w
 	}

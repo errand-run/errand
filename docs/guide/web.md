@@ -151,16 +151,17 @@ The page is served by a program of its own, `errand web serve`, started when it 
 after 15 minutes without a request: a bookmark then finds nothing.
 
 ```bash
-errand web keep           # the system keeps the page's port and the stores'
+errand web keep           # the system keeps the page's port and its folders'
 errand web unkeep         # gives them back
 errand web stop           # the page's program stops now
 ```
 
-With `keep`, `launchd` ( macOS ) or `systemd --user` ( Linux ) listens on the page's port and the stores' in errand's
+With `keep`, `launchd` ( macOS ) or `systemd --user` ( Linux ) listens on the page's port and its folders' in errand's
 stead. At the first connection it starts a small relay, which starts the page's program if need be and passes the
 connection on; after five minutes without one the relay goes, and nothing of errand's runs until the next. The
 page's program listens behind it on ports of its own, so it can stop, restart, or hand over to a newer errand while
 the page keeps its address ( and its login ). Never on a shared machine or a cluster.
+Worth doing once on a machine of one's own: `errand web` and `errand open` suggest it until it is done.
 
 ## From another machine
 

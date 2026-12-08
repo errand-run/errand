@@ -606,6 +606,72 @@ Nothing goes by itself: `errand serve prune` removes the versions not run nor au
 their envs; the code fetched for one goes with the last that needed it. `--unused DAYS` sets the delay. The storage tab of
 `errand web` lists them under the disk of errand's directory, `d` removes one.
 
+## A page that answers
+
+A page errand serves can also send something back: answers to its questions, an image. Its files stay read only; it may
+write only to a target that exists and has a file `<target>.errand-post` beside it saying on what terms ( ADR 0049 ):
+
+```text
+answers.md                 ( empty to start with )
+answers.md.errand-post     append
+                           max 64k
+images/
+images.errand-post         new
+                           max 20M
+                           count 20
+                           types png jpg jpeg gif webp heic pdf
+                           for 14d
+```
+
+| word | meaning |
+|---|---|
+| `append` / `replace` | a file: the body is added at its end, or replaces it ( `append` by default ) |
+| `new` | a directory: each post makes a new file, named by errand ( date, then the sent name ), never overwritten |
+| `max SIZE` | the most one post carries ( 64k to a file, 10M to a directory by default; 100M at most ) |
+| `count N`, `types EXT …` | a directory: how many files in all, and of which extensions |
+| `once` | the right goes after the first post: the file becomes `<target>.errand-post.used` |
+| `for DURATION` | the right ends that long after the file's date ( `14d`, `2h` ) |
+
+A word errand does not know refuses every post to that target. Removing the `.errand-post` file withdraws the right.
+
+The page posts the raw body to `.errand/post/<target>`, relative to itself, and gets `{ path, bytes }` or `{ error }`:
+
+```js
+await fetch(".errand/post/images?name=" + encodeURIComponent(file.name), { method: "POST", body: file })
+await fetch(".errand/post/answers.md", { method: "POST", body: text })
+```
+
+Each post accepted is a line of `.posted` in the directory. Whoever waits for it runs
+
+```bash
+errand posted path/to/page.view answers.md
+```
+
+which returns at the next post to `answers.md` ( to any target when none is named ) and prints what came: the text added,
+or the path of the file received. A page that sends images and then text, waited on for the text, wakes its reader once.
+
+Only a directory of this machine takes posts: a view served from the copy of another machine's directory refuses them.
+
+`errand open --app Firefox DIR` opens it in that application. The first time, the address carries a code used once, which
+also gives the browser the cookie of `errand web`'s page: a page linking a run, `<a href=".errand/run/NAME">`, takes it to
+the run's page without asking for the token. `NAME` is the run's directory name, or its path in the tree of runs; `/r/NAME`
+on `errand web`'s port says the same.
+
+errand serves a directory's files as they are: it adds nothing to its pages. The server goes after a while without a
+request, and a page that waits an hour for its answer would then send it nowhere. Two ways to avoid that:
+
+- `errand web keep`, once, on a machine of one's own: the system keeps the address and starts the server at the first
+  connection, so a page left open, or a bookmark, always finds it ( [Keeping its address](./web#keeping-its-address) ).
+  `errand open` suggests it when it is not done.
+- A page that must say when it is no longer served includes errand's script:
+
+  ```html
+  <script src=".errand/alive.js"></script>
+  ```
+
+  While the page is open the server stays. Once it has gone, a red band on the page says so and gives the command that
+  serves it again; the page then carries on by itself.
+
 ## Next
 
 [Sharing a machine](./machine) · [Agents](./agents) · [What is running](./status)

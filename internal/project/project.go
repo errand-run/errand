@@ -320,6 +320,20 @@ func Load(root string, declared bool) (*Document, error) { return LoadIn(root, d
 // LoadIn: what the project at `root` declares, read in the surroundings given ( nil: this process's ). `declared`
 // false: a directory with no project file, whose document is the empty one, and no Python is asked anything.
 func LoadIn(root string, declared bool, environ []string) (*Document, error) {
+	d, err := declarations(root, declared, environ)
+	if err != nil {
+		return nil, err
+	}
+	if declared { // ( read every time: the cached document does not hold them. Not where nothing is declared: that root may be $HOME )
+		if err := d.marks(); err != nil {
+			return nil, err
+		}
+	}
+	return d, nil
+}
+
+// declarations: what the project's files declare -- the document kept when it still says what they say, else asked of Python
+func declarations(root string, declared bool, environ []string) (*Document, error) {
 	if !declared {
 		d := empty(root)
 		d.environ = environ

@@ -62,11 +62,12 @@ type runOptions struct {
 	ranks            int            // --ranks: how many processes of the program
 	exclusive, batch bool
 	needs            queue.Needs
-	pull             []string // --pull DIR: what else a run elsewhere brings back, from the project's root
-	data             []string // --data ADDRESS: what the run reads, copied where it runs before it takes its turn ( ADR 0045 )
-	jobs             int      // -j N: how many runs of the command at a time
-	runner           string   // -r NAME: the runner asked, whatever the files say
-	words            []string // the targets, and what is theirs
+	pull             []string           // --pull DIR: what else a run elsewhere brings back, from the project's root
+	data             []string           // --data ADDRESS: what the run reads, copied where it runs before it takes its turn ( ADR 0045 )
+	jobs             int                // -j N: how many runs of the command at a time
+	runner           string             // -r NAME: the runner asked, whatever the files say
+	words            []string           // the targets, and what is theirs
+	snap             *filesync.Snapshot // the files every push of the command sends, taken when it is given ( ADR 0046 )
 }
 
 // several: a value, split into several under `--grid=SEP`. Without a grid a value is one value; a comma where it
@@ -320,6 +321,7 @@ type aRun struct {
 	report         *project.Report
 	what           string
 	placed         *placed
+	share          *placeShare // the places the command's runs share while they wait ( ADR 0046 )
 	redo           *runinfo.Redo  // what makes it again with some of its entries, when it asks for what it does not have ( agent/rerun.go )
 	params         map[string]any // what tells it from its siblings, by name
 	requires       *project.Requires
@@ -444,6 +446,18 @@ func runMain(t *reach.Term, args []string) int {
 		rest = o.words[1:]
 	}
 	when := time.Now()
+	// what goes elsewhere is what the person had when they typed the command, whenever each run's turn to push comes
+	for _, c := range choices {
+		if isElsewhere(doc.Envs[c.Env].Stack) && o.snap == nil {
+			snap, err := snapshotOf(doc)
+			if err != nil {
+				t.Sayln("errand: the files of the command could not be taken:", err)
+				return 1
+			}
+			o.snap = snap
+			defer snap.Release()
+		}
+	}
 	var runs []aRun
 	for _, name := range names {
 		for _, c := range choices {
@@ -494,8 +508,11 @@ func runMain(t *reach.Term, args []string) int {
 		runs[i].when, runs[i].only = when, len(runs) == 1 || (runs[i].as != "" && len(choices) == 1)
 	}
 	leaves, ids, refused := make([]string, len(runs)), make([]string, len(runs)), make([]string, len(runs))
+	share := newPlaceShare(len(runs))
+	defer share.releaseAll() // ( given back, whatever stopped the command before its last launch )
 	for i := range runs {
 		runs[i].leaf, runs[i].id, runs[i].refused = &leaves[i], &ids[i], &refused[i]
+		runs[i].share = share
 	}
 	if o.jobs > 1 && len(runs) > 1 {
 		code := severalAtOnce(t, runs, o.jobs)
@@ -546,7 +563,7 @@ func epilogue(t *reach.Term, o runOptions, runs []aRun) {
 	if o.quiet || o.batch {
 		return
 	}
-	var failed, skipped, away []string
+	var failed, skipped, away, warned []string
 	for _, r := range runs {
 		what := r.what
 		if what == "" {
@@ -572,11 +589,16 @@ func epilogue(t *reach.Term, o runOptions, runs []aRun) {
 			failed = append(failed, "  FAILED "+what+"  "+why)
 		case res.Status == "SKIP":
 			skipped = append(skipped, "    "+what+"  "+why)
+		case res.Status == "WARN":
+			warned = append(warned, "    "+what+"  "+why)
 		}
 	}
 	t.Say(strings.Repeat("=", 46))
 	if len(skipped) > 0 {
 		t.Sayf("  %d skipped:\n%s", len(skipped), strings.Join(skipped, "\n"))
+	}
+	if len(warned) > 0 {
+		t.Sayf("  %d with a warning:\n%s", len(warned), strings.Join(warned, "\n"))
 	}
 	if len(away) > 0 {
 		t.Say(strings.Join(away, "\n"))

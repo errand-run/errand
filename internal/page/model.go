@@ -473,6 +473,8 @@ func statusMark(status string) string {
 		return "FAIL"
 	case "SKIP":
 		return "skip"
+	case "WARN":
+		return "warn"
 	}
 	return "lost"
 }

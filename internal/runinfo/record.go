@@ -59,7 +59,7 @@ type Record struct {
 	Tags     map[string]any `json:"tags"`
 	Label    string         `json:"label,omitempty"` // what it is called
 	// once it ended
-	Status   string         `json:"status,omitempty"` // PASS | FAIL | SKIP
+	Status   string         `json:"status,omitempty"` // PASS | WARN | FAIL | SKIP
 	Error    *string        `json:"error"`
 	Exit     *int           `json:"exit,omitempty"`
 	Duration *float64       `json:"duration_s,omitempty"` // the work, not the waiting
@@ -73,7 +73,14 @@ type Record struct {
 	Again []madeAgain `json:"again,omitempty"`
 	// the data it was given ( errand.local_path, --data; ADR 0045 ): its address, its path, the hash of what it was
 	Data []map[string]any `json:"data,omitempty"`
+	// what it left in the project's copy, that errand did not write ( ADR 0048 ): moved into its record, under `left/`;
+	// or, other runs still there, seen and left for the last of them to take
+	Left     []string `json:"left,omitempty"`
+	LeftHeld []string `json:"left_held,omitempty"`
 }
+
+// Passed: a status that is no failure, nor a skip -- what a run left in the copy makes it WARN, not failed
+func Passed(status string) bool { return status == "PASS" || status == "WARN" }
 
 func ReadRecord(path string) (Record, bool) {
 	var r Record

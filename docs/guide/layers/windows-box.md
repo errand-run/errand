@@ -74,8 +74,9 @@ them. Files cross through the agent over there, as from any other machine, and
 Windows' own `ssh.exe` starts it: a key in Windows' ssh-agent, `~/.ssh/config` and the known hosts
 all work as they do for `ssh` at the prompt.
 
-The project goes to the `root` of the `Ssh`, a POSIX path over there. Without one it would go to
-the same path as here, which that machine does not have: say where.
+The project goes to a [place](./ssh#where-the-runs-run) in errand's store over there, a POSIX path:
+the path it has here, which that machine does not have, plays no part. ( A `WindowsBox` has its own
+`root`, above. )
 Links in a run's outputs (`latest`) are left over there, since Windows makes them only in developer
 mode.
 

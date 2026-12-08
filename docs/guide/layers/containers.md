@@ -63,7 +63,7 @@ usual national cluster.
   ( `$SINGULARITY_ALLOWED_DIR/main.sif` ).
 
 ```python
-errand.envs[ "builder" ] = errand.Env( [ errand.Ssh( host = "lab-server", root = "/home/me/proj" ) ] )
+errand.envs[ "builder" ] = errand.Env( [ errand.Ssh( host = "lab-server" ) ] )
 
 errand.Apptainer( image = "containers/main.sif", recipe = "containers/main.def", build_on = "builder",
                   install = "idrcontmgr cp {image}", run_from = "$SINGULARITY_ALLOWED_DIR/main.sif",

@@ -50,3 +50,7 @@ is in the history of the repository that was errand before this one.
 | [0043](0043-errand-makes-the-downloads.md) | errand brings the files: tools resolve and install offline, from indexes and packages errand fetched | proposed |
 | [0044](0044-what-a-layer-builds-is-named-by-what-defines-it.md) | What a layer builds is named by what defines it, kept in errand's caches, and never changed once built | proposed |
 | [0045](0045-data-at-an-address-and-its-copy-here.md) | Data at an address, and its copy here: `errand.local_path` | proposed |
+| [0046](0046-a-run-sees-the-files-of-its-launch.md) | A run sees the files of its launch, in a place of its own | accepted |
+| [0047](0047-a-directory-says-what-it-is-in-a-dot-errand-file.md) | A directory says what it is, in a `.errand` file | proposed |
+| [0048](0048-what-a-run-leaves-in-the-copy-goes-into-its-record.md) | What a run leaves in the copy goes into its record | accepted |
+| [0049](0049-a-page-writes-only-where-a-file-beside-allows-it.md) | A page writes only where a file beside the target allows it | accepted |

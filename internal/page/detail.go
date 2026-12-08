@@ -1063,8 +1063,8 @@ func (u *Ui) Plan(keys []string, how string) (*removal, error) {
 			g = newest(g)
 			passed := false
 			for i, r := range g {
-				if i == 0 || (!passed && r.Status == "PASS") {
-					passed = passed || r.Status == "PASS"
+				if i == 0 || (!passed && runinfo.Passed(r.Status)) {
+					passed = passed || runinfo.Passed(r.Status)
 					continue
 				}
 				gone = append(gone, r)

@@ -186,7 +186,49 @@ const (
 
 func Umask() int { return 0 }
 
-func Device(path string) (uint64, bool) { return 0, false }
+// Device: the volume that holds `path`, by its serial number
+func Device(path string) (uint64, bool) {
+	p, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, false
+	}
+	h, err := syscall.CreateFile(p, 0, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE|syscall.FILE_SHARE_DELETE, nil,
+		syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS, 0) // ( a directory too )
+	if err != nil {
+		return 0, false
+	}
+	defer syscall.CloseHandle(h)
+	var info syscall.ByHandleFileInformation
+	if err := syscall.GetFileInformationByHandle(h, &info); err != nil {
+		return 0, false
+	}
+	return uint64(info.VolumeSerialNumber), true
+}
+
+var (
+	getLogicalDrives = kernel32.NewProc("GetLogicalDrives")
+	getDriveType     = kernel32.NewProc("GetDriveTypeW")
+)
+
+// Drives: this machine's drive letters ( `C:` ), and whether each is a network share
+func Drives() []Drive {
+	mask, _, _ := getLogicalDrives.Call()
+	var out []Drive
+	for i := 0; i < 26; i++ {
+		if mask&(1<<uint(i)) == 0 {
+			continue
+		}
+		letter := string(rune('A'+i)) + ":"
+		root, _ := syscall.UTF16PtrFromString(letter + `\`)
+		kind, _, _ := getDriveType.Call(uintptr(unsafe.Pointer(root)))
+		const unknown, noRoot, remote = 0, 1, 4
+		if kind == unknown || kind == noRoot {
+			continue
+		}
+		out = append(out, Drive{Letter: letter, Remote: kind == remote})
+	}
+	return out
+}
 
 func Rights(fds ...int) []byte { return nil }
 

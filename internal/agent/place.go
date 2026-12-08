@@ -296,6 +296,8 @@ func PlaceMain(args []string) int {
 		fmt.Fprintln(os.Stderr, "usage: errand place --dir DIR [--keep SECONDS]")
 		return 2
 	}
+	// what it runs keeps its tools' caches in errand's directory, not the home's ( ADR 0046 )
+	system.ToolCaches(func(k, v string) { _ = os.Setenv(k, v) }, func(k string) bool { return os.Getenv(k) != "" })
 	a := makePlace(dir, keep, kind, parent)
 	_ = os.MkdirAll(filepath.Join(dir, "jobs"), 0o755)
 	// one agent per directory: its lock, held for its whole life
@@ -615,7 +617,7 @@ func (a *Place) serve(req map[string]any, f *reach.FarChan) {
 	case "build_dir":
 		st := a.setting(req, nil)
 		where, _ := cachesOf(st.outputs, st.root, nil)
-		dir, err := caches.MakeBuild(filepath.Join(where, caches.BuildsCache), project.BuildName(kit.Text(req["env"])), project.BuildName(kit.Text(req["name"])))
+		dir, err := caches.MakeBuild(filepath.Join(where, caches.BuildsCache), buildOf(kit.Text(req["env"]), st.root), project.BuildName(kit.Text(req["name"])))
 		if err != nil {
 			f.Fail("%v", err)
 			return
@@ -666,6 +668,29 @@ func (a *Place) serve(req map[string]any, f *reach.FarChan) {
 		}
 		_ = kit.WriteWhole(filepath.Join(a.Dir, "retired"), strconv.FormatInt(time.Now().Unix(), 10))
 		f.Reply(map[string]any{"ok": true, "running": a.running()})
+	case "place": // a place for a push, held by its launch ( ADR 0046 ); or the latest, to look at
+		var ask filesync.PlaceAsk
+		if err := reach.DecodeInto(req["ask"], &ask); err != nil {
+			f.Fail("a place this errand cannot read ( its version: %s )", system.Version)
+			return
+		}
+		if latest, _ := req["latest"].(bool); latest {
+			if root := filesync.LatestPlace(ask.Key); root != "" {
+				f.Reply(map[string]any{"ok": true, "root": root})
+			} else { // nothing pushed here yet: where it would be, with nothing in it
+				f.Reply(map[string]any{"ok": true, "root": filepath.Join(filesync.PlacesRoot(), ask.Key, "0", filepath.FromSlash(ask.Layout)), "none": true})
+			}
+			return
+		}
+		root, err := filesync.TakePlace(ask)
+		if err != nil {
+			f.Fail("%v", err)
+			return
+		}
+		f.Reply(map[string]any{"ok": true, "root": root})
+	case "place_release": // a launch's hold given back: its runs hold the place now
+		filesync.ReleasePlace(kit.Text(req["root"]), kit.Text(req["id"]))
+		f.Reply(map[string]any{"ok": true})
 	case "prepare":
 		root, err := reach.PrepareCopy(kit.Text(req["root"]), kit.Text(req["outputs"]))
 		if err != nil {
@@ -1133,6 +1158,12 @@ func (a *Place) launch(s runinfo.LaunchSpec) (runinfo.Launched, error) {
 	outputs := s.Outputs
 	if outputs == "" {
 		outputs = filepath.Join(root, "errand-outputs")
+		if filesync.InPlace(root) { // what the places share, by its own path: a run's directory is no place's ( ADR 0046 )
+			_ = os.MkdirAll(outputs, 0o755)
+			if real, err := filepath.EvalSymlinks(outputs); err == nil {
+				outputs = real
+			}
+		}
 	}
 	cwd := s.Cwd
 	if !filepath.IsAbs(cwd) {
@@ -1150,6 +1181,7 @@ func (a *Place) launch(s runinfo.LaunchSpec) (runinfo.Launched, error) {
 	if given := runinfo.ToolWords(words[0], s.Tools); len(words[0]) > 0 && s.File == "" && (len(given) > 1 || given[0] != words[0]) {
 		words = append(given, words[1:]...) // a tool the environment names its own way
 	}
+	words = placeBuilds(words, s.Env, "", filesync.PlaceNumber(root)) // a runner's build directory, its place's ( ADR 0046 )
 	argv, path, file := runinfo.Target(words, root, cwd)
 	if argv[0] == "python" && words[0] != "python" { // a `.py`, run by the place's Python
 		argv = append(append([]string{}, runinfo.ToolWords("python", s.Tools)...), argv[1:]...)
@@ -1275,6 +1307,7 @@ func (a *Place) launch(s runinfo.LaunchSpec) (runinfo.Launched, error) {
 		return runinfo.Launched{}, err
 	}
 	j.saveMeta()
+	filesync.WaitInPlace(root, id, j.dir) // the launch's place, held while it waits ( ADR 0046 )
 	a.mu.Lock()
 	a.jobs[id] = j
 	a.idleSince = time.Now()

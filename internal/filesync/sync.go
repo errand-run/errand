@@ -168,7 +168,9 @@ type Selection struct {
 		kind string
 		ps   *patterns
 	}
-	cache *patterns
+	cache     *patterns
+	noCache   bool // a snapshot's: the cache zones left out, as what is live
+	onlyCache bool // the cache zones alone, beside a snapshot
 }
 
 func NewSelection(excludes []string, follow bool, zones []Zone) (*Selection, error) {
@@ -232,7 +234,7 @@ func (s *Selection) skips(key, name string) bool {
 		return true
 	}
 	z, ok := s.zoneOf(key, name)
-	return ok && z.Kind != "cache"
+	return ok && (z.Kind != "cache" || s.noCache)
 }
 
 // cached: the cache zone `key` is in ( itself or one of its parents )
@@ -423,6 +425,11 @@ func scanTree(root string, sel *Selection, cache map[string]entry, hashing bool)
 			if sel.skips(key, name) || strings.HasPrefix(name, CopyState) || isPart(name) {
 				continue
 			}
+			if sel.onlyCache && !e.IsDir() {
+				if _, in := sel.cached(key); !in {
+					continue
+				}
+			}
 			if _, dup := out.entries[key]; dup {
 				was := key
 				if r, ok := out.real[key]; ok {
@@ -444,6 +451,14 @@ func scanTree(root string, sel *Selection, cache map[string]entry, hashing bool)
 				out.real[key] = real
 			}
 			mode := st.Mode()
+			if mode&os.ModeSymlink != 0 {
+				if z, ok := sel.zoneOf(key, name); ok && z.Kind == "cache" && kit.IsDir(path) {
+					// a cache zone that places share ( ADR 0046 ): its directory, as if it were here
+					if target, err := os.Stat(path); err == nil {
+						st, mode = target, target.Mode()
+					}
+				}
+			}
 			switch {
 			case mode&os.ModeSymlink != 0:
 				target, _ := os.Readlink(path)

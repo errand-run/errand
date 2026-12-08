@@ -16,6 +16,7 @@ import (
 	"github.com/errand-run/errand/internal/agent"
 	"github.com/errand-run/errand/internal/caches"
 	"github.com/errand-run/errand/internal/data"
+	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
@@ -230,7 +231,7 @@ import errand
 #                                                         requirements = 'requirements.txt' ) ] )
 #
 # errand.envs[ 'cluster' ] = errand.Env(
-#     [ errand.Ssh( host = 'my-cluster', root = '~/errand/myproject' ),
+#     [ errand.Ssh( host = 'my-cluster', store = '$WORK/errand' ),
 #       errand.Slurm( partition = 'gpu', time = '00:30:00' ),
 #       errand.Apptainer( image = 'containers/main.sif' ) ],
 #     gpu = True )
@@ -674,6 +675,14 @@ func cachesCommand(t *reach.Term, args []string) int {
 			}
 		}
 		proposed += showStore(t, got["store"], dry)
+		showPlaces(t, got["places"])
+		if gone := kit.Strs(got["places_gone"]); len(gone) > 0 {
+			verb := "removed"
+			if dry {
+				verb = "would be removed"
+			}
+			t.Printf("  %d free place%s not pushed to for that long %s\n", len(gone), reach.Plural(len(gone)), verb)
+		}
 		var under []data.Transfer
 		_ = reach.DecodeInto(got["transfers"], &under)
 		for _, tr := range under {
@@ -684,6 +693,28 @@ func cachesCommand(t *reach.Term, args []string) int {
 		}
 	}
 	return code
+}
+
+// showPlaces: the places of the projects a machine runs ( ADR 0046 ): a copy of the sources per run, taken again by the
+// next push once free
+func showPlaces(t *reach.Term, v any) {
+	var projects []filesync.PlacesOf
+	if reach.DecodeInto(v, &projects) != nil || len(projects) == 0 {
+		return
+	}
+	t.Println("  places, where the runs launched there run:")
+	for _, p := range projects {
+		held, running, last := 0, 0, 0.0
+		for _, x := range p.Places {
+			if x.Held > 0 {
+				held++
+			}
+			running += x.Runs
+			last = max(last, x.Pushed)
+		}
+		t.Printf("    %s: %d place%s, %d held, %d run%s in them · pushed to last %s\n", p.Layout, len(p.Places), reach.Plural(len(p.Places)),
+			held, running, reach.Plural(running), time.Unix(int64(last), 0).Format("2006-01-02 15:04"))
+	}
 }
 
 // showStore: errand's store on a machine ( ADR 0044 ): its environments, images and installed Windows, and what went

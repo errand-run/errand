@@ -26,8 +26,30 @@ The push is a **sync by manifest**. Each side keeps a manifest of its files ( si
 The local side sends its own, the agent over there answers with what it lacks, and whole files
 cross, compressed. The manifest of the copy is kept in the copy ( `.errand-copy` ). So two hosts
 that share a file system ( a cluster's login and compute nodes ) share it too, with nothing to
-declare. The agent walks the copy when it starts and when it goes, and trusts the manifest in
-between.
+declare. The agent walks the copy when it starts, when it goes, and at the first push after a run
+went in the copy ( a run writes where it wants ), and trusts the manifest in between.
+
+**What a command pushes is what you had when you typed it.** The runs of a command push one after
+the other, each when its turn comes, maybe hours later: they all send the files as they were when
+the command was given, not what you changed since. errand keeps them as tags in
+`errand-outputs/state/snapshots/`: a tag holds a copy of what changed since the one before, and says
+which tag holds each of the others. A command whose files did not change takes the latest tag. A tag
+goes once no command uses it, and nothing newer holds files through it. Cache zones are not in it:
+they are live, pushed as they are. On `~/Projects` ( 11,100 files ): 2.7 s for the first tag, 0.15 s
+when nothing changed, 0.25 s after one change.
+
+**Over there, each run has a place of its own.** A place is a copy of the project's files as its
+command pushed them, in errand's directory of that machine ( `places/` ): a clone where the disk can
+( xfs, APFS ), a copy elsewhere. The run reads and writes there as it would here, at a path of its own
+( its line says `↑ push → lmo:place 2` ). The push of a command goes straight into a free place, and
+sends only what differs from what that place holds; a new place is first filled over there from the
+most recent one. The runs of one command share its place while they wait their turn ( `--batch`,
+`-j` ); the one that goes while others still wait gets a place of its own, filled from it. A run that
+ends leaves its place free for the next push, which keeps its path: a build in it stays incremental
+( `$ERRAND_BUILD_DIR` is one per place ). `errand-outputs` and the cache zones are shared by the places
+of a project, live. A place is errand's, all of it: what a run left in it is undone by the next push
+into it, which never stops on it. `errand caches MACHINE` shows the places, and `--unused DAYS` removes
+the free ones not pushed to for that long ( ADR 0046 ). A Windows keeps its copy, where its layer says.
 
 Every copy goes this way: the push before a run, `errand setup`, an image built on another machine
 ( `build_on` ), the `also` checkouts, the pulls of results, zones and views. There is one set of

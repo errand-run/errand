@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/reach"
@@ -147,7 +148,12 @@ func removeInstance(name string, yes, here bool) int {
 	}
 	system.StopIn(dir)
 	units.UnkeepAll(units.Label(""))
-	if err := os.RemoveAll(dir); err != nil {
+	err := os.RemoveAll(dir)
+	for try := 0; err != nil && try < 20; try++ { // its agents, told to stop, may still be writing their last words
+		time.Sleep(250 * time.Millisecond)
+		err = os.RemoveAll(dir)
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "errand instances: %v\n", err)
 		return 1
 	}

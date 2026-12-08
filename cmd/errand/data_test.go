@@ -33,7 +33,7 @@ cd "$HOME" && exec /bin/sh -c "$*"
 	p.write("errand-envs.py", `import errand
 errand.envs[ 'local' ] = errand.Env( [ ] )
 for h in ( 'box', 'other', 'twin' ):
-    errand.envs[ h ] = errand.Env( [ errand.Ssh( host = h, root = 'copy/proj' ) ] )
+    errand.envs[ h ] = errand.Env( [ errand.Ssh( host = h ) ] )
 `)
 	for _, h := range []string{"box", "other", "twin"} { // ( the machines this one knows: work was sent there )
 		if o := p.errand("", "run", "-q", "--env", h, "true"); o.code != 0 {

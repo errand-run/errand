@@ -74,7 +74,7 @@ body.dragging { user-select: none; }
 .row.note .label, .row.more .label { color: var(--dim); }
 .row.broken .right { color: var(--bad); }
 .hit { color: var(--acc); font-weight: 700; }
-.m-run, .m-ok { color: var(--ok); } .m-wait { color: var(--wait); } .m-FAIL, .m-orph, .m-lost, .m-refused { color: var(--bad); } .m-dead { color: var(--wait); } .m-skip { color: var(--dim); } .m-there { color: var(--wait); }
+.m-run, .m-ok { color: var(--ok); } .m-wait { color: var(--wait); } .m-FAIL, .m-orph, .m-lost, .m-refused { color: var(--bad); } .m-dead { color: var(--wait); } .m-skip { color: var(--dim); } .m-warn { color: var(--wait); } .m-there { color: var(--wait); }
 .row.machine .label, .row.broken .label, .row.dormant .label { flex: none; width: 24ch; }   /* the gauges in one column */
 .meters { display: flex; gap: 14px; color: var(--dim); flex: none; }
 .meter { display: flex; align-items: center; gap: 5px; width: 15ch; }
@@ -284,7 +284,7 @@ footer kbd { font: inherit; color: var(--fg); }
 <div class="veil" id="veil"><div class="box" id="box"></div></div>
 <script>
 "use strict";
-const SIGNS = {run: "●", wait: "◌", ok: "✓", FAIL: "✗", refused: "⊘", skip: "–", lost: "?", orph: "?", dead: "✗", going: "·", there: "◇"};
+const SIGNS = {run: "●", wait: "◌", ok: "✓", FAIL: "✗", refused: "⊘", skip: "–", warn: "!", lost: "?", orph: "?", dead: "✗", going: "·", there: "◇"};
 // what the detail says always; the rest is folded ( `more` )
 const RARE = new Set(["pid", "agent", "id", "outputs", "reached", "host", "keeper", "qemu", "port", "image", "warm", "agents", "said"]);
 const OPENED_IN_A_TAB = /\.(html?|svg|pdf|png|jpe?g|gif|webp|bmp)$/i;

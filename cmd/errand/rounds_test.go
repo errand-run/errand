@@ -109,7 +109,7 @@ func TestTheCopiesOfAResult(t *testing.T) {
 func TestAMachineSharedWithOthers(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box', root = 'copy', shared = True ) ] )\n")
+	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box', shared = True ) ] )\n")
 	if o := p.errand("", "run", "-q", "--env", "box", "sh", "-c", "echo $ERRAND_SHARED"); o.code != 0 || o.out != "1\n" {
 		t.Errorf("a machine said shared: %d %q %q", o.code, o.out, o.err)
 	}

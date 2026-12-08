@@ -173,7 +173,11 @@ func (r aRun) carry(p aRun) error {
 		here = filepath.Join(r.doc.Root, here)
 	}
 	if p.placed != nil && p.placed.h != nil {
-		if _, err := filesync.Pull(p.placed.l, path.Join(filepath.ToSlash(p.placed.root), path.Dir(dir)), filepath.Dir(here), []string{path.Base(dir)}, nil, false, p.placed.h.Host, r.t.Say); err != nil {
+		from := dir
+		if n := placeNumber(p.placed.root); n != "" { // its place's own ( ADR 0046 )
+			from = strings.Replace(dir, project.Builds+"/"+project.BuildName(p.envName)+"/", project.Builds+"/"+project.BuildName(p.envName)+"@"+n+"/", 1)
+		}
+		if _, err := filesync.Pull(p.placed.l, path.Join(filepath.ToSlash(p.placed.root), path.Dir(from)), filepath.Dir(here), []string{path.Base(from)}, nil, false, p.placed.h.Host, r.t.Say); err != nil {
 			return err
 		}
 	}
@@ -182,8 +186,12 @@ func (r aRun) carry(p aRun) error {
 			return nil
 		}
 		sel, _ := filesync.NewSelection(nil, false, nil)
+		there := dir
+		if n := placeNumber(r.placed.root); n != "" { // its place's own ( ADR 0046 )
+			there = strings.Replace(dir, project.Builds+"/"+project.BuildName(r.envName)+"/", project.Builds+"/"+project.BuildName(r.envName)+"@"+n+"/", 1)
+		}
 		// ( the build directory is errand's: whatever is in it )
-		if _, err := filesync.Push(r.placed.l, here, path.Join(filepath.ToSlash(r.placed.root), dir), sel, "", r.placed.h.Host, true, nil, r.t.Say); err != nil {
+		if _, err := filesync.Push(r.placed.l, here, path.Join(filepath.ToSlash(r.placed.root), there), sel, "", r.placed.h.Host, true, nil, r.t.Say); err != nil {
 			return err
 		}
 	}

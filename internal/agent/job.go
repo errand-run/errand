@@ -32,6 +32,7 @@ import (
 	"github.com/errand-run/errand/internal/data"
 	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/draw"
+	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/queue"
@@ -203,6 +204,7 @@ func (j *job) end(code int, began time.Time, usage *syscall.Rusage, why string) 
 		}
 		rec.NoteAsked(asks, j.spec.Redo == nil || code == 75, next, said, refused) // ( 75: the whole run stopped, every entry of it asked )
 	}
+	j.leftovers(&rec)
 	out := runinfo.StreamNames["both"]
 	rec.Output = &out
 	_ = kit.WriteRecord(filepath.Join(j.leaf, runinfo.ResultName), rec)
@@ -210,6 +212,8 @@ func (j *job) end(code int, began time.Time, usage *syscall.Rusage, why string) 
 		runinfo.Settled(j.leaf, nil, "")
 	}
 	caches.NoteBuilds(filepath.Join(j.outputs, "caches"))
+	filesync.RanIn(j.rec.Project)
+	filesync.LeavePlace(j.rec.Project, j.id) // free for the next push, unless others hold it ( ADR 0046 )
 	_ = kit.WriteWhole(filepath.Join(j.dir, "exit"), strconv.Itoa(code))
 	_ = os.Remove(filepath.Join(j.dir, "waiting"))
 	j.mu.Lock()
@@ -237,6 +241,9 @@ func (j *job) say(text string) { // errand's own words about a job go where the 
 // run: the job's whole life, in the agent
 func (j *job) run() {
 	defer close(j.done)
+	filesync.RanIn(j.rec.Project) // what it writes in the copy is seen at the next push, not taken as errand's ( and at its end )
+	// and what it leaves there is taken at its end ( ADR 0048 )
+	filesync.EnterCopy(j.rec.Project, j.id, j.dir)
 	for name, as := range runinfo.StreamNames {
 		f, err := os.OpenFile(filepath.Join(j.leaf, as), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
 		if err != nil {
@@ -263,6 +270,10 @@ func (j *job) run() {
 		env = os.Environ()
 	}
 	env = append([]string{}, env...)
+	system.ToolCaches(func(k, v string) { env = append(env, k+"="+v) }, func(k string) bool { // ( ADR 0046 )
+		v, said := kit.EnvOf(env, k)
+		return said && v != ""
+	})
 	if runtime.GOOS == "windows" { // what it writes is read as UTF-8, whatever this system's code page is
 		if _, said := kit.EnvOf(env, "PYTHONUTF8"); !said {
 			env = append(env, "PYTHONUTF8=1")
@@ -397,6 +408,15 @@ func (j *job) run() {
 		return
 	}
 	defer granted.Release()
+	// its turn: alone in its launch's place, it runs there; with others still holding it, in a place of its own, filled
+	// from it ( ADR 0046 )
+	if own, err := filesync.RunInPlace(j.rec.Project, j.id, j.dir); err != nil {
+		j.say("errand: " + err.Error() + "\n")
+		j.end(1, time.Time{}, nil, strings.SplitN(err.Error(), "\n", 2)[0])
+		return
+	} else if own != j.rec.Project {
+		j.moveTo(own, &env)
+	}
 
 	self, _ := os.Executable()
 	set := func(k, v string) { env = append(env, k+"="+v) }
@@ -419,9 +439,9 @@ func (j *job) run() {
 	set("ERRAND_ROOT", j.rec.Project)
 	set(data.EnvAgent, j.a.Dir)                            // what it asks of its data, asked of this agent
 	set(data.EnvServed, filepath.Join(j.leaf, servedName)) // and what it was given, kept in its record
-	if j.spec.Own {
-		set("ERRAND_OUT_DIR", j.leaf)
-	}
+	// every run is told where it writes, `-o` or not: a script never falls back to "." and leaves its files in the
+	// project's copy, where they stop every later push ( ADR 0048 )
+	set("ERRAND_OUT_DIR", j.leaf)
 	j.handed(env, set)
 	if isPython(target) {
 		j.argv = j.warmed(j.argv, first, env)
@@ -949,3 +969,39 @@ func servedTo(leaf string) []map[string]any {
 	_ = os.Remove(path)
 	return out
 }
+
+// moveTo: the run goes to another place, with the same files ( ADR 0046 ): every path of it in its launch's place is
+// said in the new one -- its project, its directory, its words, its surroundings
+func (j *job) moveTo(root string, env *[]string) {
+	was := j.rec.Project
+	from, to := placePrefixes(was, root)
+	swap := func(s string) string {
+		if s == from {
+			return to
+		}
+		return strings.ReplaceAll(s, from+string(filepath.Separator), to+string(filepath.Separator))
+	}
+	j.rec.Project, j.spec.Root, j.cwd = root, swap(j.spec.Root), swap(j.cwd)
+	for i := range j.argv {
+		j.argv[i] = swap(j.argv[i])
+	}
+	j.argv = placeBuilds(j.argv, j.spec.Env, filesync.PlaceNumber(was), filesync.PlaceNumber(root))
+	for k, v := range j.env {
+		j.env[k] = swap(v)
+	}
+	for i := range *env {
+		(*env)[i] = swap((*env)[i])
+	}
+	j.forkBuilds(was, root)
+	j.saveMeta()
+}
+
+// placePrefixes: the places of two paths of the same project -- what differs between them, from the start
+func placePrefixes(a, b string) (string, string) {
+	pa, pb := strings.Split(a, string(filepath.Separator)), strings.Split(b, string(filepath.Separator))
+	for len(pa) > 0 && len(pb) > 0 && pa[len(pa)-1] == pb[len(pb)-1] {
+		pa, pb = pa[:len(pa)-1], pb[:len(pb)-1]
+	}
+	return strings.Join(pa, string(filepath.Separator)), strings.Join(pb, string(filepath.Separator))
+}
+

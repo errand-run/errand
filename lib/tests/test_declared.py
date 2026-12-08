@@ -40,7 +40,7 @@ def refused( fn, *said, kind = ValueError ):
 
 ENVS = '''
 import errand
-lmo = errand.Ssh( host = "lmo", root = "/data/proj", options = [ "-o", "ConnectTimeout=5" ] )
+lmo = errand.Ssh( host = "lmo", store = "/data/errand", options = [ "-o", "ConnectTimeout=5" ] )
 errand.envs[ "plain" ] = errand.Env( [ errand.Vars( { "A": "1", "P": "{root}/src" } ) ], driver = "cpu", fp = "32|64" )
 errand.envs[ "gpu" ] = errand.Env( [ lmo, errand.Micromamba( "torch", python = "3.12", pip = [ "torch", "-e", "." ] ),
                                      errand.Vars( lambda t: { "FTYPE": t.get( "fp", "64" ) } ), errand.Preload( "torch", learn = False ) ],
@@ -61,7 +61,7 @@ if test( "a project's declarations are one document: every environment, its laye
         assert doc[ "settings" ][ "src" ] == [ "lib" ] and doc[ "settings" ][ "zones" ] == { "/results": "back" }
         assert [ f[ "path" ] for f in doc[ "files" ] ] == [ "errand-envs.py" ]
         gpu = doc[ "envs" ][ "gpu" ]
-        assert gpu[ "stack" ][ 0 ] == { "type": "Ssh", "host": "lmo", "root": "/data/proj", "options": [ "-o", "ConnectTimeout=5" ] }, \
+        assert gpu[ "stack" ][ 0 ] == { "type": "Ssh", "host": "lmo", "options": [ "-o", "ConnectTimeout=5" ], "store": "/data/errand" }, \
             "a field left at its default is written, or one given is not"
         assert gpu[ "stack" ][ 1 ] == { "type": "Micromamba", "name": "torch", "python": "3.12", "pip": [ "torch", "-e", "." ] }
         assert gpu[ "stack" ][ 3 ] == { "type": "Preload", "modules": [ "torch" ], "learn": False }
@@ -111,6 +111,8 @@ errand.runners[ "said" ] = Said()
 if test( "a declaration that cannot be right is refused where it is written" ):
     env, ssh = C.Env, L.Ssh( host = "h" )
     refused( lambda: env( [ L.Apptainer( image = "x.sif" ), ssh ] ), "Ssh must be the first" )
+    refused( lambda: L.Ssh( host = "lmo", cache = "/data/errand" ), "store = '/data/errand'" )   # ( ADR 0046 )
+    refused( lambda: L.Ssh( host = "lmo", root = "/home/me/proj" ), "a place of its own", "store =" )
     refused( lambda: env( [ L.WindowsBox() ] ), "must follow" )
     refused( lambda: env( [ L.Vars( { } ), L.Windows() ] ), "first layer" )
     refused( lambda: env( [ L.Slurm(), L.Slurm() ] ), "several schedulers" )
@@ -238,3 +240,4 @@ if test( "tags, parameters, steps: what a run reads and says" ):
             steps.flush()
             for k, v in kept.items():
                 os.environ.pop( k, None ) if v is None else os.environ.__setitem__( k, v )
+

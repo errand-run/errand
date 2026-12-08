@@ -13,7 +13,7 @@ import (
 func TestInstancesSideBySide(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box', root = 'copy' ) ] )\n")
+	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
 	base := filepath.Dir(p.cache())
 	if o := p.errand("", "run", "-q", "--env", "box", "echo", "main"); o.code != 0 || o.out != "main\n" {
 		t.Fatalf("main: %d %q %q", o.code, o.out, o.err)

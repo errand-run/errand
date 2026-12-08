@@ -21,6 +21,7 @@ import (
 
 	"github.com/errand-run/errand/internal/caches"
 	"github.com/errand-run/errand/internal/dirlock"
+	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/project"
@@ -33,12 +34,61 @@ import (
 //go:embed steps.sh
 var shellSteps string
 
+// buildOf: the name of an environment's builds -- one per place, where the project is in one ( ADR 0046 ): a build in a
+// place stays incremental, and two places never build into the same directory
+func buildOf(env, root string) string {
+	name := project.BuildName(env)
+	if n := filesync.PlaceNumber(root); n != "" {
+		name += "@" + n
+	}
+	return name
+}
+
+// placeBuilds: words that name an environment's builds by the project's path ( a runner's `{build_dir}` ), made to name
+// those of a place: `caches/build/<env>/` ( or `<env>@<from>/` ) becomes `caches/build/<env>@<to>/`
+func placeBuilds(words []string, env, from, to string) []string {
+	if to == "" {
+		return words
+	}
+	name := project.BuildName(env)
+	was := project.Builds + "/" + name
+	if from != "" {
+		was += "@" + from
+	}
+	out := make([]string, len(words))
+	for i, w := range words {
+		out[i] = strings.ReplaceAll(filepath.ToSlash(w), was+"/", project.Builds+"/"+name+"@"+to+"/")
+		if out[i] == filepath.ToSlash(w) {
+			out[i] = w
+		}
+	}
+	return out
+}
+
+// forkBuilds: a run that goes to a place of its own takes the builds of its launch's with it
+func (j *job) forkBuilds(was, root string) {
+	from, to := filesync.PlaceNumber(was), filesync.PlaceNumber(root)
+	if from == "" || to == "" {
+		return
+	}
+	dir := filepath.Join(j.outputs, "caches", "build")
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	name := project.BuildName(j.spec.Env)
+	if kit.IsDir(filepath.Join(dir, name+"@"+from)) {
+		if err := filesync.SyncTree(filepath.Join(dir, name+"@"+from), filepath.Join(dir, name+"@"+to)); err != nil {
+			j.say("errand: the builds of its launch's place could not be taken along: " + err.Error() + "\n")
+		}
+	}
+}
+
 // handed: the rest of what a run is handed
 func (j *job) handed(env []string, set func(k, v string)) {
 	root := j.rec.Project
 	where, view := cachesOf(j.outputs, root, env)
 	// where what it builds goes ( ADR 0039 ): the directory of its environment, or what the project says
-	builds := filepath.Join(where, "build", project.BuildName(j.spec.Env))
+	builds := filepath.Join(where, "build", buildOf(j.spec.Env, root))
 	main := filepath.Join(builds, project.MainBuild)
 	if dir := filepath.FromSlash(j.spec.BuildDir); dir != "" {
 		if !filepath.IsAbs(dir) {
@@ -51,7 +101,7 @@ func (j *job) handed(env []string, set func(k, v string)) {
 	set("ERRAND_BUILDS", builds)
 	set("ERRAND_BUILD_DIR", main)
 	if uses := strings.Join(j.argv, "\x00"); strings.Contains(uses, builds) || (j.spec.BuildDir != "" && strings.Contains(uses, j.spec.BuildDir)) {
-		caches.BuildUsed(filepath.Dir(builds), project.BuildName(j.spec.Env), project.MainBuild)
+		caches.BuildUsed(filepath.Dir(builds), buildOf(j.spec.Env, root), project.MainBuild)
 	}
 	set("ERRAND_CACHES", where)
 	set("ERRAND_CACHES_VIEW", view)

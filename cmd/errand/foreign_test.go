@@ -10,150 +10,43 @@ import (
 	"time"
 )
 
-// What errand did not write over there is never removed nor replaced by a push ( ADR 0038 )
-func TestAPushNeverLosesWhatIsNotErrands(t *testing.T) {
+// A place is errand's ( ADR 0046 ): what a run changed in it, in place or not, is undone by the next push into it, which
+// never stops on it -- the run's own files went into its record ( ADR 0048 )
+func TestWhatARunChangesInItsPlaceGoesWithTheNextPush(t *testing.T) {
 	p := newPlace(t)
 	p.write("errand-envs.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
-	p.write("job.sh", "#!/bin/sh\necho ran\n")
-	p.write("old.txt", "mine\n")
-	p.write("dir/a.txt", "a\n")
-	there := filepath.Join(p.far, "home", "copy", "proj")
-	at := func(rel string) string { return filepath.Join(there, rel) }
-	put := func(rel, text string) {
+	p.write("job.sh", "#!/bin/sh\ncat data.txt\n")
+	p.write("data.txt", "d\n")
+	p.write("changes.sh", "#!/bin/sh\necho w >> data.txt\n")
+	run := func(script string) outcome {
 		t.Helper()
-		_ = os.MkdirAll(filepath.Dir(at(rel)), 0o755)
-		if err := os.WriteFile(at(rel), []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		return p.errand("", "run", "--env", "box", script)
 	}
-	gone := func(rel string) bool { _, err := os.Lstat(at(rel)); return err != nil }
-	walked := func() { // the agent over there gone: the next one looks at the whole copy
-		_ = exec.Command("pkill", "-f", filepath.Join(p.farCache(), "place")).Run()
-		time.Sleep(300 * time.Millisecond)
-	}
-	run := func(more ...string) outcome {
-		t.Helper()
-		return p.errand("", append(append([]string{"run", "--env", "box"}, more...), "./job.sh")...)
-	}
-
-	// a first push, where there is something already: nothing is touched, and what is in the way is named
-	put("old.txt", "somebody's\n")
-	put("notes/theirs.txt", "somebody's too\n")
-	o := run()
-	if o.code == 0 || !strings.Contains(o.err, "old.txt") || !strings.Contains(o.err, "notes/theirs.txt") || !strings.Contains(o.err, "--force") || strings.Contains(o.out, "ran") {
-		t.Fatalf("a first push onto files that are there: exit %d, %q %q", o.code, o.out, o.err)
-	}
-	if read(t, at("old.txt")) != "somebody's\n" || read(t, at("notes/theirs.txt")) != "somebody's too\n" || !gone("job.sh") || !gone("dir") {
-		t.Fatalf("a push that stopped touched something")
-	}
-	// removed by hand, or the same as here: nothing would be lost, it goes on
-	_ = os.RemoveAll(at("notes"))
-	put("old.txt", "mine\n")
-	if o = run(); o.code != 0 || !strings.Contains(o.out, "ran") {
-		t.Fatalf("once nothing is in the way: exit %d, %q %q", o.code, o.out, o.err)
-	}
-	// what was there before errand is not errand's for being the same: not to replace, not to remove, walked again or not
-	for _, again := range []bool{false, true} {
-		if again {
-			walked()
-		}
-		p.write("old.txt", "mine, changed\n")
-		if o = run(); o.code == 0 || !strings.Contains(o.err, "old.txt: not written by errand") || read(t, at("old.txt")) != "mine\n" {
-			t.Fatalf("what was there before, replaced: exit %d, %q", o.code, o.err)
-		}
-		_ = os.Remove(filepath.Join(p.root, "old.txt"))
-		if o = run(); o.code == 0 || !strings.Contains(o.err, "old.txt: not written by errand") || gone("old.txt") {
-			t.Fatalf("what was there before, removed: exit %d, %q", o.code, o.err)
-		}
-		p.write("old.txt", "mine\n")
-		if o = run(); o.code != 0 {
-			t.Fatalf("the same again: exit %d, %q", o.code, o.err)
-		}
-	}
-	_ = os.Remove(at("old.txt"))
-	_ = os.Remove(filepath.Join(p.root, "old.txt"))
-
-	// what errand wrote goes without a word
-	_ = os.RemoveAll(filepath.Join(p.root, "dir"))
-	if o = run(); o.code != 0 || !gone("dir") || strings.Contains(o.err, "a.txt") {
-		t.Fatalf("what errand had written there: exit %d, %q", o.code, o.err)
-	}
-
-	// a file that appeared
-	walked()
-	put("appeared.txt", "a run's\n")
-	if o = run(); o.code == 0 || !strings.Contains(o.err, "appeared.txt: not written by errand") || gone("appeared.txt") {
-		t.Fatalf("a file that appeared: exit %d, %q", o.code, o.err)
-	}
-	if o = run(); o.code == 0 || gone("appeared.txt") { // and again
-		t.Fatalf("asked again: exit %d, %q", o.code, o.err)
-	}
-	_ = os.Remove(at("appeared.txt"))
-
-	// a file errand wrote, changed there since; seen without a walk when the push replaces it
-	p.write("data.txt", "one\n")
-	if o = run(); o.code != 0 {
+	if o := run("./changes.sh"); o.code != 0 {
 		t.Fatalf("exit %d, %q", o.code, o.err)
 	}
-	put("data.txt", "theirs, changed\n")
-	p.write("data.txt", "two two\n")
-	if o = run(); o.code == 0 || !strings.Contains(o.err, "data.txt: changed there") || read(t, at("data.txt")) != "theirs, changed\n" {
-		t.Fatalf("a file changed there: exit %d, %q", o.code, o.err)
+	there := p.there()
+	if read(t, filepath.Join(there, "data.txt")) != "d\nw\n" {
+		t.Fatal("the run changed nothing in its place")
 	}
-	// a file that is new here, where one is there the agent did not know of
-	put("fresh.txt", "theirs\n")
-	p.write("fresh.txt", "ours\n")
-	if o = run(); o.code == 0 || !strings.Contains(o.err, "fresh.txt: not written") || read(t, at("fresh.txt")) != "theirs\n" {
-		t.Fatalf("a new file, there already: exit %d, %q", o.code, o.err)
+	if read(t, filepath.Join(p.root, "data.txt")) != "d\n" {
+		t.Error("what a run changed over there came here by itself")
 	}
-	// forced: moved aside, said, and the run goes
-	if o = run("--force"); o.code != 0 || !strings.Contains(o.err, "moved aside") || read(t, at("fresh.txt")) != "ours\n" || read(t, at("data.txt")) != "two two\n" {
-		t.Fatalf("forced: exit %d, %q", o.code, o.err)
+	o := run("./job.sh")
+	if o.code != 0 || o.out != "d\n" && !strings.Contains(o.out, "d\n") || strings.Contains(o.out, "w") {
+		t.Fatalf("the next push: exit %d, %q %q", o.code, o.out, o.err)
 	}
-	kept, _ := filepath.Glob(filepath.Join(there, ".errand-copy-kept", "*", "data.txt"))
-	if len(kept) != 1 || read(t, kept[0]) != "theirs, changed\n" {
-		t.Errorf("what was moved aside: %v", kept)
-	}
-	if o = run(); o.code != 0 || strings.Contains(o.err, "aside") {
-		t.Errorf("afterwards: exit %d, %q", o.code, o.err)
-	}
-}
-
-// A copy in a copy: what the one's push wrote is errand's for the other's
-func TestACopyInACopyIsErrands(t *testing.T) {
-	p := newPlace(t)
-	env := func(root string) string {
-		return "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", root = \"" + root + "\" ) ] )\n"
-	}
-	whole := p.root
-	p.write("errand-envs.py", env("copy"))
-	p.write("job.sh", "#!/bin/sh\necho ran\n")
-	p.write("sub/errand-envs.py", env("copy/sub"))
-	p.write("sub/job.sh", "#!/bin/sh\necho sub\n")
-	p.write("sub/extra.txt", "x\n")
-	p.root = filepath.Join(whole, "sub")
-	if o := p.errand("", "run", "--env", "box", "./job.sh"); o.code != 0 {
-		t.Fatalf("the inner one: exit %d, %q", o.code, o.err)
-	}
-	_ = os.Remove(filepath.Join(p.root, "extra.txt")) // errand wrote it there, by the other's push
-	p.root = whole
-	if o := p.errand("", "run", "--env", "box", "./job.sh"); o.code != 0 || strings.Contains(o.err, "errand-copy") {
-		t.Fatalf("the outer one: exit %d, %q", o.code, o.err)
-	}
-	if _, err := os.Stat(filepath.Join(p.far, "home", "copy", "sub", ".errand-copy")); err != nil {
-		t.Errorf("the inner copy's records are not there any more")
-	}
-	if _, err := os.Stat(filepath.Join(p.far, "home", "copy", "sub", "extra.txt")); err == nil {
-		t.Errorf("what errand wrote and the project has no more is still there")
+	if p.there() != there || read(t, filepath.Join(there, "data.txt")) != "d\n" {
+		t.Errorf("the place was not taken again, as it is here: %s", p.there())
 	}
 }
 
 // What errand wrote, changed over there and brought back, is no change behind its back any more
 func TestWhatIsBroughtBackIsNoObstacle(t *testing.T) {
 	p := newPlace(t)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", root = \"copy/proj\" ) ] )\n")
+	p.write("errand-envs.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", ) ] )\n")
 	p.write("job.sh", "#!/bin/sh\n[ -n \"$1\" ] && echo \"$1\" > data/a.txt; echo ran\n")
 	p.write("data/a.txt", "one\n")
 	run := func(pull bool, arg string) outcome {
@@ -175,7 +68,7 @@ func TestWhatIsBroughtBackIsNoObstacle(t *testing.T) {
 		t.Fatalf("exit %d, %q", o.code, o.err)
 	}
 	p.write("data/a.txt", "here too\n")
-	if o := run(false, ""); o.code == 0 || !strings.Contains(o.err, "data/a.txt: changed there") {
+	if o := run(false, ""); o.code != 0 { // ( not brought back: a place is errand's all the same, ADR 0046 )
 		t.Fatalf("and when it was not: exit %d, %q", o.code, o.err)
 	}
 }
@@ -183,19 +76,22 @@ func TestWhatIsBroughtBackIsNoObstacle(t *testing.T) {
 // A push that is cut, its agent killed, leaves what it wrote errand's
 func TestAPushThatIsCut(t *testing.T) {
 	p := newPlace(t)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", root = \"copy/proj\" ) ] )\n")
+	p.write("errand-envs.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", ) ] )\n")
 	p.write("job.sh", "#!/bin/sh\necho ran\n")
 	big := strings.Repeat("0123456789abcdef", 1<<12)
 	for i := 0; i < 3000; i++ {
 		p.write(fmt.Sprintf("many/%04d.txt", i), fmt.Sprint(i, big))
 	}
-	there := filepath.Join(p.far, "home", "copy", "proj")
+	there := ""
 	cmd := p.command("run", "--env", "box", "./job.sh")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
-		if _, err := os.Stat(filepath.Join(there, "many", "0200.txt")); err == nil {
+		if there == "" {
+			there = p.there()
+		}
+		if _, err := os.Stat(filepath.Join(there, "many", "0200.txt")); there != "" && err == nil {
 			break
 		}
 	}
@@ -213,80 +109,49 @@ func TestAPushThatIsCut(t *testing.T) {
 	if o := p.errand("", "run", "--env", "box", "./job.sh"); o.code != 0 {
 		t.Fatalf("the next push: exit %d, %q", o.code, o.err)
 	}
+	there = p.there() // ( the cut push's launch still holds its place: the next one may go to another, ADR 0046 )
 	if _, err := os.Stat(filepath.Join(there, "many", "0101.txt")); err == nil || read(t, filepath.Join(there, "many", "0100.txt")) != "changed here\n" {
 		t.Errorf("what errand wrote was not errand's")
 	}
 }
 
-// --keep-remote: what is in the way and not errand's is left there as it is, not pushed, and the push goes on;
-// --keep-remote=a,b only those, anything else still stops it
-func TestKeepRemoteLeavesWhatIsNotErrands(t *testing.T) {
+func TestWhatARunLeavesGoesIntoItsRecord(t *testing.T) {
+	// ADR 0048: what a run leaves beside the sources, over there, is moved into its record, under left/, and comes back
+	// with it; the run ends WARN, its code kept, and the next push finds nothing that is not errand's
 	p := newPlace(t)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", root = \"copy/proj\" ) ] )\n")
+	p.write("errand-envs.py", `import errand
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
+`)
 	p.write("job.sh", "#!/bin/sh\necho ran\n")
-	p.write("bench/simd_r", "ours\n")
-	p.write("bench/solve3_r", "ours too\n")
-	there := filepath.Join(p.far, "home", "copy", "proj")
-	at := func(rel string) string { return filepath.Join(there, rel) }
-	put := func(rel, text string) {
+	p.write("sub/keep.txt", "k\n")
+	p.write("leaves.sh", "#!/bin/sh\necho w > rows.json; mkdir -p made; echo a > made/w_0.npy; echo b > sub/child_0.txt\n")
+	run := func(script string) outcome {
 		t.Helper()
-		_ = os.MkdirAll(filepath.Dir(at(rel)), 0o755)
-		if err := os.WriteFile(at(rel), []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		return p.errand("", "run", "--env", "box", script)
 	}
-	run := func(more ...string) outcome {
-		t.Helper()
-		return p.errand("", append(append([]string{"run", "--env", "box"}, more...), "./job.sh")...)
-	}
-	if o := run(); o.code != 0 {
+	if o := run("./job.sh"); o.code != 0 {
 		t.Fatalf("exit %d, %q", o.code, o.err)
 	}
-	// another session's binaries, written over what errand wrote
-	put("bench/simd_r", "a benchmark's\n")
-	put("bench/solve3_r", "a benchmark's too\n")
-	p.write("bench/simd_r", "ours, changed\n")
-	p.write("bench/solve3_r", "ours too, changed\n")
-	p.write("new.txt", "new\n")
-	o := run()
-	if o.code == 0 || !strings.Contains(o.err, "--keep-remote") {
-		t.Fatalf("without it: exit %d, %q", o.code, o.err)
+	o := run("./leaves.sh")
+	there := p.there()
+	if o.code != 0 || !strings.Contains(o.err, "left 3 files in the project's copy") {
+		t.Fatalf("exit %d, %q", o.code, o.err)
 	}
-	// only one named: the other still stops it, and nothing is touched
-	o = run("--keep-remote=bench/simd_r")
-	if o.code == 0 || !strings.Contains(o.err, "bench/solve3_r") || strings.Contains(o.err, "bench/simd_r:") || !strings.Contains(o.err, "would have been kept") {
-		t.Fatalf("one of two named: exit %d, %q", o.code, o.err)
+	if o.result.Status != "WARN" || len(o.result.Left) != 3 {
+		t.Errorf("its record: %s %v", o.result.Status, o.result.Left)
 	}
-	if read(t, at("bench/simd_r")) != "a benchmark's\n" || read(t, at("bench/solve3_r")) != "a benchmark's too\n" {
-		t.Fatalf("a push that stopped touched something")
+	for _, k := range []string{"rows.json", "made/w_0.npy", "sub/child_0.txt"} {
+		if _, err := os.Stat(filepath.Join(there, filepath.FromSlash(k))); err == nil {
+			t.Errorf("%s: still in the copy", k)
+		}
+		if _, err := os.Stat(filepath.Join(o.leaf, "left", filepath.FromSlash(k))); err != nil {
+			t.Errorf("%s: not in its record here: %v", k, err)
+		}
 	}
-	if _, err := os.Stat(at("new.txt")); err == nil {
-		t.Fatalf("a push that stopped sent something")
+	if read(t, filepath.Join(there, "sub", "keep.txt")) != "k\n" {
+		t.Error("errand's own file was moved")
 	}
-	// both named, by their directory: kept, said, and the rest goes
-	o = run("--keep-remote=bench/")
-	if o.code != 0 || !strings.Contains(o.out, "ran") || !strings.Contains(o.err, "bench/simd_r: changed there") || !strings.Contains(o.err, "kept there as it is") {
-		t.Fatalf("both named: exit %d, %q %q", o.code, o.out, o.err)
-	}
-	if read(t, at("bench/simd_r")) != "a benchmark's\n" || read(t, at("bench/solve3_r")) != "a benchmark's too\n" || read(t, at("new.txt")) != "new\n" {
-		t.Fatalf("kept, or the rest sent: %q %q", read(t, at("bench/simd_r")), read(t, at("bench/solve3_r")))
-	}
-	if kept, _ := filepath.Glob(filepath.Join(there, ".errand-copy-kept", "*")); len(kept) != 0 {
-		t.Errorf("moved aside: %v", kept)
-	}
-	// kept is not errand's: the next push stops again
-	if o = run(); o.code == 0 || !strings.Contains(o.err, "bench/simd_r") {
-		t.Fatalf("afterwards: exit %d, %q", o.code, o.err)
-	}
-	// alone, it keeps whatever is in the way, a file errand never wrote too; with --force, what it names is kept all the same
-	put("stray.txt", "somebody's\n")
-	if o = run("--keep-remote", "--force"); o.code != 0 || strings.Contains(o.err, "moved aside") || !strings.Contains(o.err, "kept there") {
-		t.Fatalf("alone, with --force: exit %d, %q", o.code, o.err)
-	}
-	if read(t, at("bench/simd_r")) != "a benchmark's\n" || read(t, at("stray.txt")) != "somebody's\n" {
-		t.Fatalf("not kept")
-	}
-	if o = run("--keep-remote=,"); o.code != 2 {
-		t.Errorf("an empty list: exit %d, %q", o.code, o.err)
+	if o := run("./job.sh"); o.code != 0 || strings.Contains(o.err, "not written by errand") || o.result.Status != "PASS" {
+		t.Errorf("the next push: exit %d, %s, %q", o.code, o.result.Status, o.err)
 	}
 }

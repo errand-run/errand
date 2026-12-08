@@ -474,6 +474,7 @@ var fileModes = func() [2]os.FileMode { // what a new file and a new program get
 // `trusted`: what errand wrote there last. A file about to be replaced or removed that is not as it says ( changed
 // since, or never written by errand ) is moved under `spareIn`, relative to the root, rather than lost.
 type writer struct {
+	all     bool // a place ( ADR 0046 ): everything in it is errand's
 	root    string
 	dst     *manifest
 	trusted *manifest
@@ -516,7 +517,7 @@ func (m *manifest) asWritten(key, p string, st os.FileInfo) bool {
 // notOurs: "" when errand wrote what is at `p` as it is -- this copy's pushes, or those of a copy that holds this one, or
 // that it holds --; else "changed" ( errand wrote it, and something wrote it since ) or "added" ( errand never did )
 func (w *writer) notOurs(key, p string, st os.FileInfo) string {
-	if w.trusted.asWritten(key, p, st) {
+	if w.all || w.trusted.asWritten(key, p, st) {
 		return ""
 	}
 	for dir := filepath.Dir(p); ; dir = filepath.Dir(dir) {

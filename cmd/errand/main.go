@@ -50,7 +50,7 @@ func main() {
 	switch {
 	case len(args) >= 1 && args[0] == "web":
 		os.Exit(page.WebProgram(args[1:]))
-	case len(args) >= 1 && args[0] == "open":
+	case len(args) >= 1 && (args[0] == "open" || args[0] == "posted"):
 		os.Exit(page.WebProgram(args))
 	case len(args) >= 1 && args[0] == "tui":
 		os.Exit(tui.TuiMain())

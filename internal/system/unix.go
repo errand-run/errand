@@ -119,3 +119,6 @@ func MaxRSS(u *syscall.Rusage) float64 {
 
 // Terminate: a process asked to end ( SIGTERM )
 func Terminate(pid int) { _ = syscall.Kill(pid, syscall.SIGTERM) }
+
+// Drives: Windows' drive letters; none here
+func Drives() []Drive { return nil }

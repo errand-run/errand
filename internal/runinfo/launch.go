@@ -35,9 +35,10 @@ type LaunchSpec struct {
 	Python    string          `json:"python"`   // the interpreter to try first, when no layer chose one
 	NoSetup   bool            `json:"no_setup"` // the environment used as it is: nothing built, nothing brought up to date
 	Verbose   bool            `json:"verbose"`
-	Time      string          `json:"time,omitempty"`  // how long it may take, for a batch system ( `--time` )
-	Ranks     int             `json:"ranks,omitempty"` // how many processes of the program ( `--ranks` ): what it needs is one rank's
-	MPI       string          `json:"mpi,omitempty"`   // what the batch system's launcher speaks to the ranks, when its layer says
+	Version   string          `json:"version,omitempty"` // the version of the copy's files it reads, made by the push of its command ( ADR 0046 )
+	Time      string          `json:"time,omitempty"`    // how long it may take, for a batch system ( `--time` )
+	Ranks     int             `json:"ranks,omitempty"`   // how many processes of the program ( `--ranks` ): what it needs is one rank's
+	MPI       string          `json:"mpi,omitempty"`     // what the batch system's launcher speaks to the ranks, when its layer says
 	// what a run that asks for what it does not have is made again with ( agent/rerun.go ): how many times it was already, the
 	// words that tell its tool which entries, and -- inside a container -- the spec as the machine's agent was given it,
 	// which routes a run made again as it routed the first

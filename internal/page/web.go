@@ -126,6 +126,14 @@ func openInBrowser(url string) bool {
 	return exec.Command(name, url).Run() == nil
 }
 
+// openWith: an address opened in an application by its name ( macOS ), or in the browser
+func openWith(app, url string) bool {
+	if app == "" || runtime.GOOS != "darwin" || os.Getenv("ERRAND_NO_BROWSER") != "" {
+		return openInBrowser(url)
+	}
+	return exec.Command("open", "-a", app, url).Run() == nil
+}
+
 func webMain(args []string) int {
 	what := ""
 	if len(args) > 0 {
@@ -144,10 +152,16 @@ func webMain(args []string) int {
 	case "keep", "unkeep":
 		return webKeep(what == "keep")
 	case "open": // a directory opened as it is
-		if len(args) != 2 {
-			return say(errors.New("errand open DIR"))
+		app := ""
+		if len(args) == 4 && args[1] == "--app" {
+			app, args = args[2], []string{args[0], args[3]}
 		}
-		return openDir(args[1])
+		if len(args) != 2 {
+			return say(errors.New("errand open [--app NAME] DIR"))
+		}
+		return openDir(args[1], app)
+	case "posted": // what a view's page sent, waited for ( ADR 0049 )
+		return postedMain(args[1:])
 	case "static": // where a view of a run is served: asked by what drives a run
 		if len(args) < 3 {
 			return 2
@@ -192,6 +206,7 @@ func webMain(args []string) int {
 		link := s.Url() + "?o=" + once()
 		if openInBrowser(link) {
 			fmt.Println("  " + s.Url())
+			sayKeep()
 		} else {
 			fmt.Printf("  %s\n  ( from another machine: ssh -L %d:localhost:%d, then this address )\n", link, s.Port, s.Port)
 		}
@@ -1170,6 +1185,27 @@ func (u *Ui) runKey(ident string) string {
 	for _, r := range u.runs() {
 		if runinfo.RunIdent(r.Leaf) == ident || runinfo.RunIdent(r.FarLeaf) == ident {
 			return workKey(r.Leaf)
+		}
+	}
+	// by its directory's name, or its path in the tree of runs: the latest started ( ADR 0049 )
+	ident = strings.Trim(ident, "/")
+	best, at := "", 0.0
+	for _, r := range u.runs() {
+		if (filepath.Base(r.Leaf) == ident || strings.Trim(r.Rel, "/") == ident) && (best == "" || r.Started > at) {
+			best, at = workKey(r.Leaf), r.Started
+		}
+	}
+	if best != "" {
+		return best
+	}
+	for _, m := range u.snapshot() { // ( one that runs, not in the record yet )
+		if m.doc == nil {
+			continue
+		}
+		for _, r := range m.doc.Rows {
+			if r.Leaf != "" && filepath.Base(r.Leaf) == ident {
+				return workKey(r.Leaf)
+			}
 		}
 	}
 	return ""

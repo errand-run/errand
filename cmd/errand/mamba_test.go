@@ -23,7 +23,7 @@ func TestAnEnvironmentOfErrands(t *testing.T) {
 	p.write("errand-envs.py", `import errand
 demo = errand.Micromamba( name = "demo", python = "3.12", packages = [ "numpy" ], pip = [ "rich" ], develop = [ "libs/mylib" ] )
 errand.envs[ "here" ] = errand.Env( [ demo ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ), demo ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), demo ] )
 errand.default_env = "here"
 `)
 	p.write("libs/mylib/pyproject.toml", "[build-system]\nrequires = [ \"setuptools\" ]\nbuild-backend = \"setuptools.build_meta\"\n\n"+

@@ -77,14 +77,35 @@ errand run --env cluster -o train.py
 ```python
 # train.py
 import os, pathlib
-out = pathlib.Path( os.environ.get( "ERRAND_OUT_DIR", "out" ) )
+out = pathlib.Path( os.environ[ "ERRAND_OUT_DIR" ] )
 torch.save( model, out / "model.pt" )
 ```
 
-`-o` hands the command the run's directory as **`$ERRAND_OUT_DIR`**. What it writes there is brought
-back with the record, from the other machine, the container, the allocation, and is seen with it in
-`errand web`. Two runs never share it: a grid, or the same command typed twice, writes into as many
-directories. Without `-o`, the variable is not set: nobody is handed a directory they did not ask for.
+Every run is handed its directory as **`$ERRAND_OUT_DIR`**. What it writes there is brought back with
+the record, from the other machine, the container, the allocation, and is seen with it in `errand web`;
+`-o` shows those files as the run's results. Two runs never share it: a grid, or the same command typed
+twice, writes into as many directories. A script needs no fallback such as `"."`: one would write into
+the project's copy over there ( below ).
+
+## What a run leaves in the project's copy
+
+On another machine the project is errand's copy of the sources, and a push never replaces nor removes
+a file errand did not write there. So when a run ends, errand looks at the copy: what appeared there
+during the run, outside the [zones](./sync#zones) and what is excluded, is **moved into the run's
+record, under `left/`**, at its path in the project, and comes back here with it. The run ends
+**WARN**, its exit code kept, and says what it left:
+
+```text
+errand: left 3 files in the project's copy: moved to its record ( left/ )
+  rows.json
+  made
+  sub/child_0.txt
+```
+
+When several runs are in the same copy at once, nobody can tell which one wrote what: the files go to
+the record of the last of them to end, and the others say so. A file errand pushed and a run changed
+in place is not seen there ( its directory keeps its date ): the next push stops on it and names it.
+Write into `$ERRAND_OUT_DIR`, the build directory, or a `cache` zone instead ( ADR 0048 ).
 
 `--out` does the same under another tree, or as a pattern from the project root:
 

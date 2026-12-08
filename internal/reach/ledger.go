@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/errand-run/errand/internal/kit"
@@ -24,6 +23,7 @@ type machineSaid struct {
 	Doc  OverviewDoc
 	Err  error
 	None bool // dormant: not asked
+	at   int  // ( its place among the machines, while they are asked )
 }
 
 // look: what there is on a machine -- through the link that is kept to it, else by its agents that are there: none is
@@ -118,24 +118,44 @@ func (h HostSpec) There(words ...string) ([]byte, error) {
 
 // Gather: what every machine says, this one first; `all`: dormant ones too
 func Gather(t *Term, all bool) []machineSaid {
-	ms := Ledger(HereName())
+	return gather(Ledger(HereName()), all, func(m Machine) (OverviewDoc, error) { return m.look(t) })
+}
+
+func gather(ms []Machine, all bool, look func(Machine) (OverviewDoc, error)) []machineSaid {
 	out := make([]machineSaid, len(ms))
-	var wg sync.WaitGroup
+	got := make(chan machineSaid, len(ms))
+	asked := map[int]bool{}
 	for i, m := range ms {
 		out[i] = machineSaid{M: m}
 		if m.Dormant() && !all {
 			out[i].None = true
 			continue
 		}
-		wg.Add(1)
+		asked[i] = true
 		go func(i int, m Machine) {
-			defer wg.Done()
-			out[i].Doc, out[i].Err = m.look(t)
+			doc, err := look(m)
+			got <- machineSaid{M: m, Doc: doc, Err: err, at: i}
 		}(i, m)
 	}
-	wg.Wait()
+	// One machine that does not answer -- away, or its agent stuck -- holds back nobody's view of the others: what
+	// has not answered by then is said not to ( and what it was asked goes on, apart )
+	deadline := time.After(gatherPatience)
+	for len(asked) > 0 {
+		select {
+		case s := <-got:
+			out[s.at] = s
+			delete(asked, s.at)
+		case <-deadline:
+			for i := range asked {
+				out[i].Err = fmt.Errorf("no answer within %v", gatherPatience)
+			}
+			return out
+		}
+	}
 	return out
 }
+
+var gatherPatience = 20 * time.Second
 
 // Once: what the machines said, a run or an allocation said by the machine it runs on only ( Elsewhere )
 func Once(said []machineSaid) []machineSaid {

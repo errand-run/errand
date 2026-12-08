@@ -25,7 +25,7 @@ import (
 // stack, and the request's fields that say so. `pushing`: the project pushed there first, when it is elsewhere.
 func placeOf(t *reach.Term, doc *project.Document, name string, env project.Env, pushing, force bool) (*reach.Link, []project.Layer, map[string]any, error) {
 	if len(env.Stack) > 0 && env.Stack[0].Type() == "Ssh" {
-		if !pushing {
+		if !pushing && env.Stack[0]["windows"] != nil { // ( a Windows keeps its copy, where its layer says )
 			h := reach.HostOf(env.Stack[0])
 			l, err := reach.LinkTo(t, &h)
 			root := env.Stack[0].String("root")
@@ -34,7 +34,14 @@ func placeOf(t *reach.Term, doc *project.Document, name string, env project.Env,
 			}
 			return l, env.Stack[1:], map[string]any{"root": root, "tags": env.Tags}, err
 		}
-		l, _, root, err := pushTo(t, doc, name, env.Stack, true, false, force, nil)
+		if !pushing { // the place pushed to last ( ADR 0046 )
+			l, root, err := latestPlace(t, doc, env.Stack[0])
+			return l, env.Stack[1:], map[string]any{"root": root, "tags": env.Tags}, err
+		}
+		l, _, root, hold, err := pushTo(t, doc, name, env.Stack, true, false, force, nil, nil)
+		if err == nil { // ( what follows reads it, and holds nothing )
+			(&placed{l: l, h: &reach.HostSpec{}, root: root, hold: hold}).release()
+		}
 		return l, env.Stack[1:], map[string]any{"root": root, "tags": env.Tags}, err
 	}
 	l, err := reach.LinkTo(t, nil)

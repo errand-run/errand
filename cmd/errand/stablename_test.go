@@ -21,7 +21,7 @@ func TestAStableNameWhereErrandWasSent(t *testing.T) {
 	}
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box', root = 'copy' ) ] )\n")
+	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
 	far := filepath.Join(p.far, "cache")
 	name := filepath.Join(far, "main", "bin", "errand") // ( main's stable name; <errand's>/bin/errand leads to it )
 	leads := func(program string) {

@@ -85,7 +85,7 @@ func TestThePage(t *testing.T) {
 	p.env = append(p.env, "ERRAND_NO_BROWSER=1")
 	p.pytest()
 	p.suite()
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box', root = 'copy/proj' ) ] )\n")
+	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
 	p.write("see.sh", `#!/bin/sh
 mkdir -p "$ERRAND_OUT_DIR/scene.sviz"; echo "<p>scene</p>" > "$ERRAND_OUT_DIR/scene.sviz/index.html"; echo data > "$ERRAND_OUT_DIR/scene.sviz/d.txt"
 echo "<p>hello</p>" > "$ERRAND_OUT_DIR/page.html"
@@ -320,7 +320,7 @@ echo out-said; [ "$1" = wait ] && while [ ! -f gate ]; do sleep 0.1; done; exit 
 	for i := 0; i < 60 && left > 0; i++ {
 		time.Sleep(100 * time.Millisecond)
 		a, _ := filepath.Glob(filepath.Join(p.root, "errand-outputs", "runs", "sh", "*", "launch.json"))
-		f, _ := filepath.Glob(filepath.Join(p.far, "home", "copy", "proj", "errand-outputs", "runs", "sh", "*", "launch.json"))
+		f, _ := filepath.Glob(filepath.Join(p.there(), "errand-outputs", "runs", "sh", "*", "launch.json"))
 		left = len(a) + len(f)
 	}
 	if left != 0 {

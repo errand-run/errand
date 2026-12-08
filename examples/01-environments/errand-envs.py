@@ -58,14 +58,14 @@ errand.envs[ "boxed" ] = errand.Env(
 # layers as anywhere else -- they run over there instead of here.
 
 errand.envs[ "box" ] = errand.Env(
-     [ errand.Ssh( host = "gpu-box", root = "/home/me/demo" ) ] + CUDA + FTYPE,
+     [ errand.Ssh( host = "gpu-box" ) ] + CUDA + FTYPE,
      driver = "cuda", cuda = True, remote = True )
 
 # ...and a batch system is one more layer, not a separate mode. `--batch`
 # turns the `srun` below into an `sbatch`; everything else is unchanged.
 
 errand.envs[ "cluster" ] = errand.Env(
-     [ errand.Ssh( host = "login.hpc", root = "/scratch/me/demo" ),
+     [ errand.Ssh( host = "login.hpc", store = "/scratch/me/errand" ),
        errand.Slurm( partition = "gpu", gpus = 1, cpus = 16, time = "2:00:00" ) ] + CUDA + FTYPE,
      driver = "cuda", cuda = True, fp = "64", remote = True )
 
@@ -82,6 +82,6 @@ errand.envs[ "cluster" ] = errand.Env(
 # benchmark: a virtual machine takes commands, not entries, for now.
 
 errand.envs[ "windows" ] = errand.Env(
-     [ errand.Ssh( host = "lmo", root = "/home/leclerc/errand-demo" ),
+     [ errand.Ssh( host = "lmo", store = "/data/errand" ),
        errand.Windows( fetch = [ "build" ] ) ],
      driver = "msvc", remote = True )

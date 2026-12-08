@@ -220,23 +220,34 @@ class Ssh( Layer ):
     `ProxyJump` ), so that an environment file works for whoever has none: `jump` is a host or a list of them, gone through
     in order, and ends up in `options` as `-J`."""
     host   : str
-    root   : str | None = None          # where the project's copy is there; its own path, by default
     python : str = "python3"
     options: list = field( default_factory = list )
     also   : list = field( default_factory = list )   # sibling checkouts the work needs, pushed with the project
     # Where errand writes for the project over there ( runs, builds, state ): a scratch disk, say. The project's copy then
     # holds a link to it, by its usual name.
     errand_outputs_directory: str | None = None
-    # Where errand keeps what is its own over there ( its program, its agent ), in place of `~/.cache/errand`: a disk of that
-    # machine when its home is slow, or shared with machines that do not see it. `~` and `$NAME` are that machine's.
-    cache  : str | None = None
+    # errand's store on that machine: everything errand keeps there ( its program and agents, environments and images, the
+    # places the runs run in and their builds, copies of data, the tools' caches ), in place of `~/.cache/errand`. A disk
+    # of that machine with room, `/data/errand` say. `~` and `$NAME` are that machine's. One per machine: every project
+    # that goes there names the same, or none.
+    store  : str | None = None
     user   : str | None = None
     jump   : str | list | None = None
     # A machine shared with others ( ADR 0028 §7 ): what errand keeps there goes sooner, no port kept. None: as the machine
     # says ( Slurm there: shared ).
     shared : bool | None = None
+    # gone ( ADR 0046 ): said so, with what to write
+    root   : str | None = None
+    cache  : str | None = None
 
     def __post_init__( self ):
+        if self.cache is not None:
+            raise ValueError( f"Ssh( cache = {self.cache!r} ) is now `store = {self.cache!r}`: errand's store on that machine, "
+                              f"where it keeps everything of its own ( ADR 0046 )" )
+        if self.root is not None:
+            raise ValueError( f"Ssh( root = {self.root!r} ) is gone: each run runs in a place of its own, in errand's store "
+                              f"on that machine ( ADR 0046 ). Remove it; to put the store on a disk with room, "
+                              f"`store = \"/data/errand\"` say" )
         if self.user and "@" not in self.host:
             self.host = f"{self.user}@{self.host}"
         if self.jump:

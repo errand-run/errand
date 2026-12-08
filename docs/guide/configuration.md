@@ -18,7 +18,7 @@ errand.default_run = [ "tests/**::*" ]          # what a bare `errand run` runs
 import errand
 
 errand.envs[ "local" ] = errand.Env( [ errand.Micromamba( "myenv", python = "3.13", requirements = "requirements.txt" ) ] )
-errand.envs[ "gpu" ]   = errand.Env( [ errand.Ssh( host = "gpu-box", root = "/scratch/me/proj" ),
+errand.envs[ "gpu" ]   = errand.Env( [ errand.Ssh( host = "gpu-box" ),
                                        errand.Apptainer( image = "containers/cuda.sif", recipe = "containers/cuda.def" ) ],
                                      cuda = True )
 errand.default_env = "local"
@@ -77,9 +77,27 @@ errand.configure(
 | `builds_directory` | where the disk of a [`Windows`](/guide/layers/windows) virtual machine is kept, elsewhere than `errand-outputs/builds/`: another disk, a shared directory. Relative to the root, or absolute: then the same path on every machine |
 | `build` | where what is built goes, `<build>/<env>/`, from the root: the project's to tidy then. None: [a build directory](/guide/caching#build-directories) errand keeps, the `{build_dir}` of [Catch2](/guide/runners/catch2) |
 | `src` | your package layout, so a child process imports your code without an install |
-| `exclude` | vendored code, fixtures, a copy of something that should not be imported |
+| `exclude` | directories kept here: never pushed, nor walked for entries. Vendored code, fixtures, what is not computed ( CAD, renders ). A directory can also say it of itself, below |
 | `open` | `errand run -O` for every command of the project ( [Every run, live in the browser](/guide/web) ) |
 | `zones` | the paths a run writes in the project's copy over ssh, each a kind: `{ "/results": "back" }` ( written there, brought back ), `{ "cache": "build" }` ( built there ), `{ "/data-cache": "cache" }` ( added to on both sides, never replaced nor deleted ). A push never sends into a `back` or `build` zone nor deletes in one; into a `cache` it sends only what the copy lacks. A leading `/` anchors a path at the root; without, a name matches anywhere. See [Ssh](/guide/layers/ssh) |
+
+## A directory says what it is: `.errand`
+
+A file `.errand` in a directory qualifies it, and all below it, without a word at the root ( [ADR 0047](/adr/0047-a-directory-says-what-it-is-in-a-dot-errand-file) ):
+
+```text
+# studio-rendu/.errand
+local          # 2 GB of renders: kept on this machine
+```
+
+| word | the directory is |
+|---|---|
+| `local` | kept here: never pushed, not walked for entries ( an `exclude` ) |
+| `cache`, `back`, `build` | a zone of that kind ( `zones` above ) |
+
+One word, alone on its line; `#` starts a comment. A word errand does not know stops the command, naming the file and the line.
+The file travels with its directory, makes no project root ( an `errand-*.py` does ), and is read at every command, in a
+project. One at the root of the project being read is ignored: it speaks for the project above.
 
 An unknown setting is a `TypeError` listing the ones that exist ( the `out` and `state` of an older
 errand among them: what they named is in `errand-outputs/` now ).
@@ -114,14 +132,15 @@ in place of a default one. See [Running a suite](/guide/runners/).
 
 ## What only this machine can supply
 
-A host name, a remote root, a partition you may submit to: none of it can be committed, and none of
-it can be invented. It goes in an untracked **`errand-vars.py`**, read before the other files:
+A host name, the disk errand keeps its store on over there, a partition you may submit to: none of
+it can be committed, and none of it can be invented. It goes in an untracked **`errand-vars.py`**,
+read before the other files:
 
 ```python
 # errand-vars.py -- not tracked
-ssh_host = "gpu-box"
-ssh_root = "/home/me/scratch/errand"
-slurm    = { "partition": "gpu", "time": "00:10:00" }
+ssh_host  = "gpu-box"
+ssh_store = "/data/errand"
+slurm     = { "partition": "gpu", "time": "00:10:00" }
 ```
 
 Every plain value a project file defines ( not its imports, functions or classes ) is readable by
@@ -137,7 +156,7 @@ asks with a default:
 import errand
 
 errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = errand.value( "ssh_host", "gpu-box" ),
-                                                     root = errand.value( "ssh_root", "/home/me/proj" ) ) ],
+                                                     store = errand.value( "ssh_store", None ) ) ],
                                        cuda = True )
 ```
 

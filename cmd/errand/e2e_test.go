@@ -295,9 +295,9 @@ echo plot > "$ERRAND_OUT_DIR/plot.txt"
 	if _, err := os.Stat(filepath.Join(o.leaf, "results.jsonl")); err == nil {
 		t.Error("the results' file is left behind")
 	}
-	// without -o, nobody is handed a directory they did not ask for; outside a run, saying does nothing and fails nothing
-	if o = p.errand("", "run", "-q", "sh", "-c", "echo ${ERRAND_OUT_DIR:-none}"); o.out != "none\n" {
-		t.Errorf("without -o: %q", o.out)
+	// without -o too, a run is told where it writes ( ADR 0048 ); outside a run, saying does nothing and fails nothing
+	if o = p.errand("", "run", "-q", "sh", "-c", "echo ${ERRAND_OUT_DIR:-none}"); o.out != o.leaf+"\n" {
+		t.Errorf("without -o: %q, not its directory %q", o.out, o.leaf)
 	}
 	if o = p.errand("", "say", "step", "by hand", "--done", "0.1"); o.code != 0 || o.out+o.err != "" {
 		t.Errorf("outside a run: exit %d, %q", o.code, o.out+o.err)
@@ -420,7 +420,7 @@ func TestAProjectsEnvironments(t *testing.T) {
 errand.envs[ "fast" ] = errand.Env( [ errand.Vars( { "MODE": "fast", "HERE": "{root}/data" } ) ], fp = "32|64", cuda = False )
 errand.envs[ "by-tags" ] = errand.Env( [ errand.Vars( lambda tags: { "FP": "f" + str( tags.get( "fp" ) ) } ) ], fp = "64" )
 errand.envs[ "tool" ] = errand.Env( [ errand.Venv( "tools/py" ), errand.Vars( { "MODE": "outer" } ), errand.Vars( { "MODE": "inner" } ) ] )
-errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "nowhere", root = "/p" ) ] )
+errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "nowhere" ) ] )
 errand.default_env = "fast"
 `)
 	p.write("tools/py", "#!/bin/sh\necho \"the tool's python: $@\"\n")
@@ -604,9 +604,9 @@ func TestAnotherMachine(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	p.write("errand-envs.py", `import errand
 errand.configure( zones = { "/results": "back" } )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ), errand.Vars( { "WHERE": "there" } ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Vars( { "WHERE": "there" } ) ] )
 `)
-	copyOf := filepath.Join(p.far, "home", "copy", "proj")
+	copyOf := ""
 	gate := filepath.Join(filepath.Dir(p.root), "gate")
 	p.write("job.sh", "#!/bin/sh\necho \"in $(pwd) $WHERE $@\"; mkdir -p results; echo r > results/r.txt; echo m > \"$ERRAND_OUT_DIR/made.txt\"; echo to-err >&2\n")
 	p.write("sub/data.txt", "one\n")
@@ -614,6 +614,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj
 
 	// the project pushed, the run made over there, followed from here, and what it wrote brought back
 	o := p.errand("", "run", "-q", "-o", "--env", "box", "job.sh", "a", "b")
+	copyOf = p.there() // the place it ran in ( ADR 0046 )
 	if o.code != 0 || o.out != "in "+copyOf+" there a b\n" || !strings.Contains(o.err, "to-err") {
 		t.Fatalf("a run elsewhere: exit %d, %q %q", o.code, o.out, o.err)
 	}
@@ -645,7 +646,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj
 	p.write("sub/data.txt", "two\n")
 	_ = os.Remove(filepath.Join(p.root, "job.sh"))
 	o = p.errand("fed\n", "run", "-q", "--env", "box", "sh", "-c", "cat; cat sub/data.txt; ls; exit 3")
-	if o.code != 3 || o.out != "fed\ntwo\nerrand-envs.py\nerrand-outputs\nresults\nsub\n" {
+	if o.code != 3 || o.out != "fed\ntwo\nerrand-cache\nerrand-envs.py\nerrand-outputs\nresults\nsub\n" { // ( errand-cache: the places' shared zone, ADR 0046 )
 		t.Errorf("a second run: exit %d, %q %q", o.code, o.out, o.err)
 	}
 	if strings.Contains(o.err, "sending itself") {
@@ -1062,7 +1063,7 @@ func TestBuiltWhereItRuns(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	p.uvTool()
 	p.write("errand-envs.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ), errand.Uv( requirements = "requirements.txt" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Uv( requirements = "requirements.txt" ) ] )
 `)
 	p.write("requirements.txt", "scipy\n")
 	p.write("job.py", "pass\n")
@@ -1097,7 +1098,7 @@ func TestACommandIsCarriedOutByTheAgent(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	p.write("errand-envs.py", `import errand
 errand.envs[ 'local' ] = errand.Env( [ ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	agents := func() []string {
 		out, _ := exec.Command("pgrep", "-f", "place --dir "+p.cache()).Output()
@@ -1147,7 +1148,7 @@ func TestWhatChangesIsSaid(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.write("errand-envs.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	gate := filepath.Join(filepath.Dir(p.root), "gate")
 	p.write("long.sh", "#!/bin/sh\necho started; while [ ! -e "+gate+" ]; do sleep 0.1; done; exit 5\n")
@@ -1237,7 +1238,7 @@ func TestInsideAContainer(t *testing.T) {
 	p.write("errand-envs.py", `import errand
 errand.envs[ "c" ] = errand.Env( [ errand.Apptainer( image = "images/a.sif", flags = [ "--nv" ] ), errand.Vars( { "INNER": "set" } ) ] )
 errand.envs[ "gone" ] = errand.Env( [ errand.Apptainer( image = "images/missing.sif" ) ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ), errand.Apptainer( image = "images/a.sif" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Apptainer( image = "images/a.sif" ) ] )
 `)
 	p.write("images/a.sif", "an image\n")
 	gate := filepath.Join(filepath.Dir(p.root), "gate")
@@ -1322,7 +1323,7 @@ func TestAFileByItsURL(t *testing.T) {
 	defer server.Close()
 	p.write("errand-envs.py", `import errand
 errand.envs[ 'local' ] = errand.Env( [ ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	downloads := filepath.Join(p.cache(), "held", "data") // ( ADR 0045: the copies of this file system, not the project's )
 	// a run asks for a file by its URL, and is given its path: fetched once, under the hash of what came
@@ -1368,7 +1369,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj
 	if kept, _ := filepath.Glob(filepath.Join(downloads, "*", "far.txt")); len(kept) != 1 || hits["/data/far.txt"] != 1 {
 		t.Errorf("the file, in the copies here: %v, fetched %d times", kept, hits["/data/far.txt"])
 	}
-	if kept, _ := filepath.Glob(filepath.Join(p.far, "home", "copy", "proj", "errand-cache", "downloads", "*", "far.txt")); len(kept) != 0 {
+	if kept, _ := filepath.Glob(filepath.Join(p.there(), "errand-cache", "downloads", "*", "far.txt")); len(kept) != 0 {
 		t.Errorf("the project's downloads, filled: %v", kept)
 	}
 	// nobody follows: the request waits, the run with it; somebody comes, and it is answered
@@ -1468,7 +1469,7 @@ func TestHandedToABatchSystem(t *testing.T) {
 	slurm := p.slurm()
 	p.write("errand-envs.py", `import errand
 errand.envs[ "hpc" ] = errand.Env( [ errand.Slurm( partition = "short", time = "00:10:00", keep_alive = 0 ), errand.Vars( { "IN": "the allocation" } ) ] )
-errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ), errand.Slurm() ] )
+errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Slurm() ] )
 `)
 	gate := filepath.Join(filepath.Dir(p.root), "gate")
 	p.write("long.sh", "#!/bin/sh\necho started on job $SLURM_JOB_ID; while [ ! -e "+gate+" ]; do sleep 0.1; done; echo finished; exit 5\n")
@@ -2014,7 +2015,7 @@ func TestARunElsewhereHasATerminalToo(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.write("errand-envs.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.theTerminalOf("--env", "box")
 }
@@ -2025,7 +2026,7 @@ func TestARunInAContainerHasATerminalToo(t *testing.T) {
 	p.apptainer()
 	p.write("errand-envs.py", `import errand
 errand.envs[ "c" ] = errand.Env( [ errand.Apptainer( image = "images/a.sif" ) ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ), errand.Apptainer( image = "images/a.sif" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Apptainer( image = "images/a.sif" ) ] )
 `)
 	p.write("images/a.sif", "an image\n")
 	p.theTerminalOf("--env", "c")
@@ -2128,7 +2129,7 @@ func TestAPushAndAPullAreWhereTheyBelong(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.write("errand-envs.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.write("data.txt", "one\n")
 	k := p.onTerminal(100, 30, nil, "run", "--env", "box", "true")
@@ -2434,7 +2435,7 @@ errand.envs[ "lost" ] = errand.Env( [ errand.`+class+`( image = "nowhere/x:1" ) 
 errand.envs[ "layered" ] = errand.Env( [ errand.`+class+`( image = "`+tag+`-pip", recipe = "Dockerfile", pip = [ "numpy" ] ) ] )
 errand.envs[ "plain" ] = errand.Env( [ errand.`+class+`( image = "`+tag+`", user = None ) ] )
 errand.envs[ "named" ] = errand.Env( [ errand.`+class+`( image = "`+tag+`", user = "7:8" ) ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ), errand.`+class+`( image = "`+tag+`-far", recipe = "Dockerfile" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.`+class+`( image = "`+tag+`-far", recipe = "Dockerfile" ) ] )
 `)
 			dockerfile := func(body string) { p.write("Dockerfile", body) }
 			dockerfile("FROM alpine\n")
@@ -2570,11 +2571,10 @@ func TestAnImageIsBuiltWhereItRuns(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	entered := p.apptainer()
 	p.write("errand-envs.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ), errand.Apptainer( image = "images/b.sif", recipe = "images/b.def" ), errand.Vars( { "INNER": "set" } ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Apptainer( image = "images/b.sif", recipe = "images/b.def" ), errand.Vars( { "INNER": "set" } ) ] )
 `)
 	p.write("images/b.def", "Bootstrap: docker\nFrom: alpine\n")
 	p.write("images/b.sif", "made here, and not to travel\n") // an image is built where it is used: this one is not sent
-	copyOf := filepath.Join(p.far, "home", "copy", "proj")
 	o := p.errand("", "envs", "box")
 	if !strings.Contains(o.out, "box") || !strings.Contains(o.out, "not built") {
 		t.Errorf("asked of the machine it lives on: %q", o.out)
@@ -2583,6 +2583,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj
 	if o.code != 0 || o.out != "there in b.sif set\n" || !strings.Contains(o.err, "bringing up to date apptainer:b.sif") {
 		t.Fatalf("built there, entered there: exit %d, %q %q", o.code, o.out, o.err)
 	}
+	copyOf := p.there() // the place it ran in ( ADR 0046 )
 	if got := read(t, filepath.Join(copyOf, "images", "b.sif")); !strings.Contains(got, "built from: Bootstrap: docker") {
 		t.Errorf("the image over there: %q", got)
 	}
@@ -2619,7 +2620,7 @@ func TestAnImageInErrandsCache(t *testing.T) {
 	p.apptainer()
 	declare := `import errand
 errand.envs[ "c" ] = errand.Env( [ errand.Apptainer( recipe = "images/a.def" ) ] )
-errand.envs[ "builder" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/builder" ) ] )
+errand.envs[ "builder" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 errand.envs[ "carried" ] = errand.Env( [ errand.Apptainer( recipe = "images/b.def", build_on = "builder" ) ] )
 `
 	p.write("errand-envs.py", declare)
@@ -2689,18 +2690,24 @@ func TestAnImageIsBuiltInAnotherEnvironment(t *testing.T) {
 	scratch := filepath.Join(filepath.Dir(p.root), "bscratch") // what the builder's own layers say, which a build must see
 	_ = os.MkdirAll(scratch, 0o755)
 	p.write("errand-envs.py", `import errand
-errand.envs[ "builder" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/builder" ), errand.Vars( { "APPTAINER_TMPDIR": "`+scratch+`" } ) ] )
+errand.envs[ "builder" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Vars( { "APPTAINER_TMPDIR": "`+scratch+`" } ) ] )
 errand.envs[ "here" ] = errand.Env( [ errand.Apptainer( image = "images/c.sif", recipe = "images/c.def", build_on = "builder", install = "echo {image} >> installed.log" ), errand.Vars( { "INNER": "set" } ) ] )
-errand.envs[ "there" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ), errand.Apptainer( image = "images/c.sif", recipe = "images/c.def", build_on = "builder" ) ] )
+errand.envs[ "there" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Apptainer( image = "images/c.sif", recipe = "images/c.def", build_on = "builder" ) ] )
 errand.envs[ "lost" ] = errand.Env( [ errand.Apptainer( image = "images/l.sif", recipe = "images/c.def", build_on = "nowhere" ) ] )
 errand.envs[ "odd" ] = errand.Env( [ errand.Apptainer( image = "images/o.sif", recipe = "images/c.def", build_on = 5 ) ] )
-errand.envs[ "inline" ] = errand.Env( [ errand.Apptainer( image = "images/i.sif", recipe = "images/i.def", build_on = [ errand.Ssh( host = "box", root = "copy/inline" ), errand.Vars( { "APPTAINER_TMPDIR": "`+scratch+`" } ) ] ) ] )
-errand.envs[ "single" ] = errand.Env( [ errand.Apptainer( image = "images/s.sif", recipe = "images/i.def", build_on = errand.Ssh( host = "box", root = "copy/single" ) ) ] )
+errand.envs[ "inline" ] = errand.Env( [ errand.Apptainer( image = "images/i.sif", recipe = "images/i.def", build_on = [ errand.Ssh( host = "box" ), errand.Vars( { "APPTAINER_TMPDIR": "`+scratch+`" } ) ] ) ] )
+errand.envs[ "single" ] = errand.Env( [ errand.Apptainer( image = "images/s.sif", recipe = "images/i.def", build_on = errand.Ssh( host = "box" ) ) ] )
 `)
 	p.write("images/i.def", "Bootstrap: docker\nFrom: debian\n")
 	p.write("images/c.def", "Bootstrap: docker\nFrom: alpine\n")
-	builderCopy := filepath.Join(p.far, "home", "copy", "builder")
-	placeCopy := filepath.Join(p.far, "home", "copy", "proj")
+	inAPlace := func(rel string) error { // the builder and the place it is used share the project's places ( ADR 0046 )
+		for _, place := range p.places() {
+			if _, err := os.Stat(filepath.Join(place, rel)); err == nil {
+				return nil
+			}
+		}
+		return fmt.Errorf("%s in none of %v", rel, p.places())
+	}
 	image := filepath.Join(p.root, "images", "c.sif")
 	records := filepath.Join(p.root, "errand-outputs", "builds", "records", "apptainer-c.sif-*.json")
 
@@ -2719,7 +2726,7 @@ errand.envs[ "single" ] = errand.Env( [ errand.Apptainer( image = "images/s.sif"
 	if got := read(t, image); !strings.Contains(got, "built from: Bootstrap: docker\nFrom: alpine") {
 		t.Errorf("the image here: %q", got)
 	}
-	if _, err := os.Stat(filepath.Join(builderCopy, "images", "c.sif")); err != nil || nLines(p.builds()) != 1 {
+	if err := inAPlace("images/c.sif"); err != nil || nLines(p.builds()) != 1 {
 		t.Errorf("built in the builder's copy: %v, built %d times", err, nLines(p.builds()))
 	}
 	if !strings.Contains(read(t, p.builds()), "tmp="+scratch) {
@@ -2751,8 +2758,8 @@ errand.envs[ "single" ] = errand.Env( [ errand.Apptainer( image = "images/s.sif"
 	if o.code != 0 || o.out != "there in c.sif\n" || nLines(p.builds()) != 2 {
 		t.Fatalf("carried to another machine: exit %d, %q %q, built %d times", o.code, o.out, o.err, nLines(p.builds()))
 	}
-	if got := read(t, filepath.Join(placeCopy, "images", "c.sif")); !strings.Contains(got, "alpine:3") || !strings.Contains(read(t, entered), filepath.Join(placeCopy, "images", "c.sif")) {
-		t.Errorf("the image over there: %q, entered %q", got, read(t, entered))
+	if placeCopy := p.there(); !strings.Contains(read(t, filepath.Join(placeCopy, "images", "c.sif")), "alpine:3") || !strings.Contains(read(t, entered), filepath.Join(placeCopy, "images", "c.sif")) {
+		t.Errorf("the image over there, entered %q", read(t, entered))
 	}
 	if o = p.errand("", "envs", "there"); !strings.Contains(o.out, " ok ") {
 		t.Errorf("once carried over there: %q", o.out)
@@ -2784,8 +2791,10 @@ errand.envs[ "single" ] = errand.Env( [ errand.Apptainer( image = "images/s.sif"
 	if !strings.Contains(read(t, image), "alpine:4") {
 		t.Errorf("the image it would have replaced: %q", read(t, image))
 	}
-	if left, _ := filepath.Glob(filepath.Join(builderCopy, "images", "c.sif.new*")); len(left) != 0 {
-		t.Errorf("what the builder left half made: %v", left)
+	for _, place := range p.places() {
+		if left, _ := filepath.Glob(filepath.Join(place, "images", "c.sif.new*")); len(left) != 0 {
+			t.Errorf("what the builder left half made: %v", left)
+		}
 	}
 	// ...and --no-setup uses what is there, as it is
 	if o = p.errand("", "run", "--no-setup", "-q", "--env", "here", "sh", "-c", "echo in $IN_CONTAINER"); o.out != "in c.sif\n" {

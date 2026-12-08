@@ -19,12 +19,12 @@ Vars( lambda t: { "MYPROJ_FTYPE": f"FP{ t.get( 'fp', '64' ) }" } )
 
 Values are turned into strings. See [Tags only select](../tags#tags-only-select).
 
-`{root}` in a value is the project's root **where the command runs**: its copy on a machine reached by
-`Ssh` or in a virtual machine, the project itself here. A path into the project stays right wherever
-errand puts the copy:
+`{root}` in a value is the project's root **where the command runs**: the run's place on a machine
+reached by `Ssh`, its copy in a virtual machine, the project itself here. A path into the project stays
+right wherever errand puts it:
 
 ```python
-errand.Env( [ errand.Ssh( host = "gpu-box", root = "/scratch/me/proj" ),
+errand.Env( [ errand.Ssh( host = "gpu-box" ),
               errand.Vars( { "PYTHONPATH": "{root}/src" } ) ] )
 ```
 

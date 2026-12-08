@@ -21,7 +21,7 @@ errand.envs[ "here" ] = errand.Env( [
 # The MPI of the image ( Open MPI, built with PMIx ) is told its rank and its peers by Slurm. `mpi` says so:
 # `srun` runs outside the image, where errand would only find the node's MPI to choose it by.
 errand.envs[ "cluster" ] = errand.Env( [
-    errand.Ssh( host = "login.hpc", root = "/scratch/me/mpi-demo" ),      # shared with the compute nodes
+    errand.Ssh( host = "login.hpc", store = "/scratch/me/errand" ),     # seen by the compute nodes
     errand.Slurm( nodes = 2, ntasks_per_node = 4, time = "0:30:00", mpi = "pmix" ),
     errand.Apptainer( image = "containers/mpi.sif", recipe = "containers/mpi.def" ),
 ] )

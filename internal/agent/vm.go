@@ -174,7 +174,7 @@ func (m *vmMachine) host() reach.HostSpec {
 	if m.want.Data != "" { // on the disk that is kept: what its agent holds outlives a boot, with the project
 		cache = "E:/errand-cache"
 	}
-	return reach.HostSpec{Host: vmUser + "@127.0.0.1", Windows: true, Cache: cache, Booted: true, Say: func(string) {},
+	return reach.HostSpec{Host: vmUser + "@127.0.0.1", Windows: true, Store: cache, Booted: true, Say: func(string) {},
 		Options: append([]string{"-p", fmt.Sprint(port), "-i", filepath.Join(m.base, "key")}, vmGuestOptions...)}
 }
 

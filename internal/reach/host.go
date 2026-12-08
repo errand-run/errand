@@ -12,7 +12,7 @@
 //
 // **Through an interactive shell**: what is started over there is started by `$SHELL -ic`, which reads the profile
 // that puts micromamba or a module system on the `PATH`, and says where errand keeps its files ( `ERRAND_CACHE_DIR` ) --
-// unless the place declares it: `Ssh( cache = "$SCRATCH/errand" )`.
+// unless the place declares it: `Ssh( store = "$SCRATCH/errand" )`.
 
 package reach
 
@@ -80,8 +80,8 @@ func (h HostSpec) Layer() project.Layer {
 		}
 		l["options"] = options
 	}
-	if h.Cache != "" {
-		l["cache"] = h.Cache
+	if h.Store != "" {
+		l["store"] = h.Store
 	}
 	if h.Shared != nil {
 		l["shared"] = *h.Shared
@@ -93,7 +93,7 @@ func (h HostSpec) Layer() project.Layer {
 }
 
 func HostOf(l project.Layer) HostSpec {
-	h := HostSpec{Host: l.String("host"), Options: l.Strings("options"), Cache: strings.TrimSpace(l.String("cache"))}
+	h := HostSpec{Host: l.String("host"), Options: l.Strings("options"), Store: strings.TrimSpace(l.String("store"))}
 	if shared, ok := l["shared"].(bool); ok {
 		h.Shared = &shared
 	}
@@ -103,7 +103,7 @@ func HostOf(l project.Layer) HostSpec {
 			h.VM = &VmWant{}
 			_ = DecodeInto(w["vm"], h.VM)
 			if via, ok := w["via"].(map[string]any); ok {
-				h.VM.Via = &HostSpec{Host: kit.Text(via["host"]), Options: kit.Strs(via["options"]), Cache: kit.Text(via["cache"])}
+				h.VM.Via = &HostSpec{Host: kit.Text(via["host"]), Options: kit.Strs(via["options"]), Store: kit.Text(via["store"])}
 			}
 		}
 	}
@@ -275,8 +275,8 @@ func (h HostSpec) probe() (*farInfo, error) {
 		return h.probeWindows()
 	}
 	ready := system.CacheShell(`"${ERRAND_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/errand}"`) // ( $c: this instance's directory there )
-	if h.Cache != "" {                                                                          // declared: made if it is not there, and as it is, links followed
-		at, err := declaredPath(h.Cache)
+	if h.Store != "" {                                                                          // declared: made if it is not there, and as it is, links followed
+		at, err := declaredPath(h.Store)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %v", h.Host, err)
 		}
@@ -301,7 +301,7 @@ func (h HostSpec) probe() (*farInfo, error) {
 	}
 	for _, line := range strings.Split(out.String(), "\n") {
 		if at, ok := strings.CutPrefix(strings.TrimSpace(line), noCacheMark); ok {
-			return nil, fmt.Errorf("%s: errand's directory there, %s ( `cache = %q` in its Ssh layer ), cannot be made or written: %s", h.Host, strings.TrimSuffix(at, "|"), h.Cache, kit.EndOf(said.String(), 200))
+			return nil, fmt.Errorf("%s: errand's store there, %s ( `store = %q` in its Ssh layer ), cannot be made or written: %s", h.Host, strings.TrimSuffix(at, "|"), h.Store, kit.EndOf(said.String(), 200))
 		}
 		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), probeMark); ok {
 			parts := strings.Split(rest, "|")
@@ -407,7 +407,7 @@ func (h HostSpec) instanceSaid(dir string) string {
 // cacheSaid: what tells the program started there where errand's directory is, when that was declared -- and, by it, its agent
 // and what the agent starts
 func (h HostSpec) cacheSaid(cache string) string {
-	if h.Cache == "" {
+	if h.Store == "" {
 		return ""
 	}
 	return "export ERRAND_CACHE_DIR=" + layer.Quote(cache) + "; "

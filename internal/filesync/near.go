@@ -142,7 +142,20 @@ var SaidOfCopy = func(root string) map[string]any { return nil }
 // is left there as it is and the push goes on around it, or `force` says to go on, and then what it would lose is moved
 // aside. `keep` wins over `force` for what it names.
 func Push(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache, where string, force bool, keep *Keep, say func(string)) (r *Report, err error) {
-	return push(l, localRoot, remoteRoot, sel, srcCache, where, force, keep, false, say)
+	return push(l, localRoot, nil, remoteRoot, sel, srcCache, where, force, keep, false, false, say)
+}
+
+// PushFrom: as Push, the files read from the snapshot `from` of the project, its cache zones from the project itself
+func PushFrom(l *reach.Link, from *Snapshot, remoteRoot string, sel *Selection, srcCache, where string, force bool, keep *Keep, say func(string)) (r *Report, err error) {
+	return push(l, from.Live, from, remoteRoot, sel, srcCache, where, force, keep, false, false, say)
+}
+
+// PushPlace: into a place ( ADR 0046 ), errand's all of it -- from the snapshot `from` when there is one
+func PushPlace(l *reach.Link, localRoot string, from *Snapshot, remoteRoot string, sel *Selection, srcCache, where string, say func(string)) (r *Report, err error) {
+	if from != nil {
+		localRoot = from.Live
+	}
+	return push(l, localRoot, from, remoteRoot, sel, srcCache, where, false, nil, false, true, say)
 }
 
 // Keep: what is in a push's way there, not errand's, and to be left as it is ( `--keep-remote[=PATH,…]` )
@@ -224,17 +237,19 @@ type ForeignFile struct {
 	When    string `json:"when"`
 }
 
-func SeePush(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache, where string) (*PushSeen, error) {
-	r, err := push(l, localRoot, remoteRoot, sel, srcCache, where, false, nil, true, func(string) {})
+func SeePush(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache, where string, place bool) (*PushSeen, error) {
+	r, err := push(l, localRoot, nil, remoteRoot, sel, srcCache, where, false, nil, true, place, func(string) {})
 	if err != nil {
 		return nil, err
 	}
 	return r.seen, nil
 }
 
-func push(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache, where string, force bool, keep *Keep, dry bool, say func(string)) (r *Report, err error) {
+// push: `localRoot` to `remoteRoot`; from a snapshot of it, `from`, when there is one: the cache zones alone are read
+// from `localRoot` then
+func push(l *reach.Link, localRoot string, from *Snapshot, remoteRoot string, sel *Selection, srcCache, where string, force bool, keep *Keep, dry, place bool, say func(string)) (r *Report, err error) {
 	r = &Report{}
-	req := map[string]any{"op": "sync", "root": remoteRoot, "sel": sel.wire(), "check": dry, "dry": dry}
+	req := map[string]any{"op": "sync", "root": remoteRoot, "sel": sel.wire(), "check": dry, "dry": dry, "place": place}
 	if srcCache != "" && !dry { // a project's: where it comes from, and the checkouts in it that a page's services run from
 		req["origin"] = SaidOfCopy(localRoot)
 	}
@@ -258,7 +273,29 @@ func push(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache,
 				cache = m.entries
 			}
 		}
-		src := scanOr(localRoot, sel, cache, true)
+		src, rootOf := scanOr(localRoot, sel, cache, true), func(string) string { return localRoot }
+		if from != nil {
+			src = from.manifest(cache)
+			only := *sel
+			only.onlyCache = true
+			live := scanOr(localRoot, &only, cache, true)
+			for k, e := range live.entries {
+				if _, in := sel.cached(k); in || e.kind == "d" {
+					if _, has := src.entries[k]; !has || e.kind != "d" {
+						src.entries[k] = e
+						if real, ok := live.real[k]; ok {
+							src.real[k] = real
+						}
+					}
+				}
+			}
+			rootOf = func(k string) string {
+				if _, in := sel.cached(k); in {
+					return localRoot
+				}
+				return from.holder(k)
+			}
+		}
 		if srcCache != "" {
 			_ = os.MkdirAll(filepath.Dir(srcCache), 0o755)
 			must(saveManifest(srcCache, src))
@@ -406,7 +443,7 @@ func push(l *reach.Link, localRoot, remoteRoot string, sel *Selection, srcCache,
 		}
 		for _, key := range p.send {
 			x.say(map[string]any{"file": key})
-			e, stable, err := readInto(localRoot, src, key,
+			e, stable, err := readInto(rootOf(key), src, key,
 				func(b []byte) { must(c.Send(kit.IN, append([]byte{'C'}, packChunk(b, accepted)...))) },
 				func() { x.say(map[string]any{"restart": true}) })
 			must(err)

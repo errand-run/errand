@@ -262,7 +262,7 @@ func checkMachine(t *reach.Term, m reach.Machine, docs map[string]*project.Docum
 	if m.Here() {
 		return nothing()
 	}
-	// ── the projects here whose environments lead there
+	// ── the projects here whose environments lead there: what the next push into their latest place would do
 	for _, doc := range projectsOf(t, seen, docs, add) {
 		done := map[string]bool{}
 		names := make([]string, 0, len(doc.Envs))
@@ -276,15 +276,25 @@ func checkMachine(t *reach.Term, m reach.Machine, docs map[string]*project.Docum
 				continue
 			}
 			h := reach.HostOf(stack[0])
-			root := stack[0].String("root")
+			if h.VM != nil || !leadsTo(m, h) {
+				continue
+			}
+			root, place := stack[0].String("root"), stack[0]["windows"] == nil
 			if root == "" {
 				root = doc.Root
 			}
-			if h.VM != nil || !leadsTo(m, h) || done[root] {
+			if place { // ( no push into a place loses anything: a place is errand's, all of it -- ADR 0046 )
+				got, err := l.Ask(map[string]any{"op": "place", "ask": placeAsk(doc, stack[0]), "latest": true})
+				if err != nil || got["none"] == true {
+					continue // nothing pushed there yet
+				}
+				root = kit.Text(got["root"])
+			}
+			if done[root] {
 				continue
 			}
 			done[root] = true
-			checkPush(t, m, h, l, doc, root, stack[0].Strings("also"), copies, add)
+			checkPush(t, m, h, l, doc, root, place, stack[0].Strings("also"), copies, add)
 		}
 	}
 	return nothing()
@@ -337,11 +347,11 @@ func projectsOf(t *reach.Term, seen agent.SeenHere, docs map[string]*project.Doc
 }
 
 // checkPush: what the next push of a project would do there, and the runs of it that are there only
-func checkPush(t *reach.Term, m reach.Machine, h reach.HostSpec, l *reach.Link, doc *project.Document, root string, also []string, copies map[string]agent.SeenCopy, add func(checked)) {
+func checkPush(t *reach.Term, m reach.Machine, h reach.HostSpec, l *reach.Link, doc *project.Document, root string, place bool, also []string, copies map[string]agent.SeenCopy, add func(checked)) {
 	sel, err := projectSelection(doc)
 	if err == nil {
 		var p *filesync.PushSeen
-		if p, err = filesync.SeePush(l, doc.Root, root, sel, filepath.Join(doc.OutputsDir(), "state", "sync", h.Key()+".json"), h.Host); err == nil {
+		if p, err = filesync.SeePush(l, doc.Root, root, sel, filepath.Join(doc.OutputsDir(), "state", "sync", h.Key()+".json"), h.Host, place); err == nil {
 			add(pushSaid(doc.Root, root, p))
 			if c, held := copies[p.Root]; held && !c.Gone {
 				checkRuns(m, h, doc, c, add)
@@ -354,7 +364,7 @@ func checkPush(t *reach.Term, m reach.Machine, h reach.HostSpec, l *reach.Link, 
 	for _, other := range also {
 		plain, _ := filesync.NewSelection(runinfo.NotCopied, false, []filesync.Zone{{Pattern: "errand-outputs", Kind: "errand"}})
 		to := path.Join(root, filepath.ToSlash(other))
-		if p, err := filesync.SeePush(l, filepath.Join(doc.Root, other), to, plain, "", h.Host); err == nil {
+		if p, err := filesync.SeePush(l, filepath.Join(doc.Root, other), to, plain, "", h.Host, place); err == nil {
 			add(pushSaid(filepath.Join(doc.Root, other), to, p))
 		}
 	}
@@ -473,7 +483,7 @@ func checkFar(m reach.Machine, l *reach.Link, past []runinfo.PastRun, add func(c
 	var lines []string
 	for _, r := range those {
 		if missing[r.FarLeaf] {
-			gone, lines = append(gone, r), append(lines, r.Rel)
+			gone, lines = append(gone, r), append(lines, shownRun(r))
 		}
 	}
 	if len(gone) == 0 {
@@ -489,6 +499,18 @@ func checkFar(m reach.Machine, l *reach.Link, past []runinfo.PastRun, add func(c
 			}
 			return "said to be here only", nil
 		}})
+}
+
+// shownRun: a run as a check names it -- its place in the tree of runs, or, for one set aside ( `state/aside`, in no
+// tree ), what ran and its directory's name
+func shownRun(r runinfo.PastRun) string {
+	if r.Rel != "" {
+		return r.Rel
+	}
+	if r.What != "" {
+		return r.What + "  ( " + filepath.Base(r.Leaf) + ", set aside )"
+	}
+	return filepath.Base(r.Leaf) + "  ( set aside )"
 }
 
 // checkViews: the copies of views noted here, when they are there no more

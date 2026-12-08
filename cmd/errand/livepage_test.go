@@ -21,7 +21,7 @@ func TestThePageOfARunThatGoesElsewhere(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.env = append(p.env, "ERRAND_NO_BROWSER=1")
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box', root = 'copy/proj' ) ] )\n")
+	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
 	p.write("see.sh", `#!/bin/sh
 cd "$ERRAND_OUT_DIR"; mkdir -p scene.sviz/frames deep/er; echo '{"a": 1}' > deep/er/x.json; echo "<p>scene</p>" > scene.sviz/index.html
 name() {
@@ -33,8 +33,7 @@ echo 2 > scene.sviz/frames/2; echo 1 2 > scene.sviz/index.json; name 5
 while [ ! -f "$ERRAND_ROOT/gate2" ]; do sleep 0.1; done
 echo said-at-last
 `)
-	far := filepath.Join(p.far, "home", "copy", "proj")
-	open := func(name string) { _ = os.WriteFile(filepath.Join(far, name), nil, 0o644) }
+	open := func(name string) { _ = os.WriteFile(filepath.Join(p.there(), name), nil, 0o644) } // ( in the run's place, ADR 0046 )
 	o := p.errand("", "web", "once")
 	defer p.errand("", "web", "stop")
 	link, _ := url.Parse(strings.TrimSpace(o.out))

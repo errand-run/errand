@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/errand-run/errand/internal/filesync"
@@ -24,6 +26,7 @@ import (
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
 	"github.com/errand-run/errand/internal/runinfo"
+	"github.com/errand-run/errand/internal/system"
 )
 
 const downloadsZone = "errand-cache" // `errand.download`'s cache zone, every project's ( ADR 0013 )
@@ -83,83 +86,204 @@ func zonesOf(doc *project.Document, kind string) []string {
 	return out
 }
 
-// pushTo: the machine an environment's first layer reaches, reached, and the project pushed to its copy there
-// -> the link, how the machine is reached, the copy's root there
-func pushTo(t *reach.Term, doc *project.Document, envName string, stack []project.Layer, loud, verbose, force bool, keep *filesync.Keep) (*reach.Link, reach.HostSpec, string, error) {
+// snapshotOf: the files a push of the project brings, as they are now ( ADR 0046 )
+func snapshotOf(doc *project.Document) (*filesync.Snapshot, error) {
+	sel, err := projectSelection(doc)
+	if err != nil {
+		return nil, err
+	}
+	return filesync.TakeSnapshot(doc.Root, filepath.Join(doc.OutputsDir(), "state", "snapshots"), sel)
+}
+
+// placeAsk: what a push asks of the machine it goes to: a place of the project's ( ADR 0046 )
+func placeAsk(doc *project.Document, ssh project.Layer) filesync.PlaceAsk {
+	layout := filesync.PlaceLayout(doc.Root, ssh.Strings("also"))
+	zones := append([]string{downloadsZone}, zonesOf(doc, "cache")...)
+	return filesync.PlaceAsk{Key: filesync.PlaceKey(system.MachineID(), doc.Root, layout), Layout: layout,
+		Outputs: ssh.String("errand_outputs_directory"), Zones: zones}
+}
+
+// pushTo: the machine an environment's first layer reaches, reached, and the project pushed into a place there, held by
+// this launch until its runs hold it ( ADR 0046 ) -> the link, how the machine is reached, the project's root in the
+// place, the launch's hold. `from`: the snapshot of the command, nil for the project as it is now.
+func pushTo(t *reach.Term, doc *project.Document, envName string, stack []project.Layer, loud, verbose, force bool, keep *filesync.Keep, from *filesync.Snapshot) (*reach.Link, reach.HostSpec, string, string, error) {
 	ssh, root := stack[0], doc.Root
 	h := reach.HostOf(ssh)
 	if h.Host == "" {
-		return nil, h, "", fmt.Errorf("the environment %s: its Ssh layer names no host", envName)
+		return nil, h, "", "", fmt.Errorf("the environment %s: its Ssh layer names no host", envName)
 	}
 	for _, l := range stack[1:] {
 		if l.Type() == "Ssh" {
-			return nil, h, "", fmt.Errorf("the environment %s: Ssh must be the first layer, and the only one", envName)
+			return nil, h, "", "", fmt.Errorf("the environment %s: Ssh must be the first layer, and the only one", envName)
 		}
-	}
-	remoteRoot := ssh.String("root")
-	if remoteRoot == "" {
-		remoteRoot = root // the same path as here
 	}
 	sel, err := projectSelection(doc)
 	if err != nil {
-		return nil, h, "", err
+		return nil, h, "", "", err
 	}
 	l, err := reach.LinkTo(t, &h)
 	if err != nil {
-		return nil, h, "", err
+		return nil, h, "", "", err
 	}
-	if _, err := l.Ask(map[string]any{"op": "prepare", "root": remoteRoot, "outputs": ssh.String("errand_outputs_directory")}); err != nil {
-		if ssh.String("root") == "" { // the same path as here, which that machine may not have
-			err = fmt.Errorf("%w\n  the project goes to the same path as here unless its Ssh layer says where: Ssh( host = %q, root = \"…\" ), from the home folder there", err, h.Host)
+	ask := placeAsk(doc, ssh)
+	ask.ID = kit.RandomID()
+	windows := ssh["windows"] != nil // ( a Windows keeps its copy, where its layer says: not in places yet )
+	var remoteRoot string
+	if windows {
+		if remoteRoot = ssh.String("root"); remoteRoot == "" {
+			remoteRoot = root
 		}
-		return nil, h, "", err
+		if _, err := l.Ask(map[string]any{"op": "prepare", "root": remoteRoot, "outputs": ssh.String("errand_outputs_directory")}); err != nil {
+			return nil, h, "", "", err
+		}
+		ask.ID = ""
+	} else {
+		got, err := l.Ask(map[string]any{"op": "place", "ask": ask})
+		if err != nil {
+			return nil, h, "", "", fmt.Errorf("no place for the project on %s: %w", h.Host, err)
+		}
+		remoteRoot = kit.Text(got["root"])
 	}
 	if got, err := l.Ask(map[string]any{"op": "hello"}); err == nil {
 		reach.UsedMachine(h, kit.Text(got["host"]), kit.Text(got["machine"]))
 	}
 	since := time.Now()
 	done := t.Working("work", "↑ push → "+h.Host) // under way: on the place line's right, and gone when it is over
-	sent, err := filesync.Push(l, root, remoteRoot, sel, filepath.Join(doc.OutputsDir(), "state", "sync", h.Key()+".json"), h.Host, force, keep, t.Say)
+	srcCache := filepath.Join(doc.OutputsDir(), "state", "sync", h.Key()+".json")
+	var sent *filesync.Report
+	switch {
+	case !windows:
+		sent, err = filesync.PushPlace(l, root, from, remoteRoot, sel, srcCache, h.Host, t.Say)
+	case from != nil:
+		sent, err = filesync.PushFrom(l, from, remoteRoot, sel, srcCache, h.Host, force, keep, t.Say)
+	default:
+		sent, err = filesync.Push(l, root, remoteRoot, sel, srcCache, h.Host, force, keep, t.Say)
+	}
 	done()
 	if err == nil {
 		t.PlaceNumbers = fmt.Sprintf("↑ %d file%s · %s · %s", len(sent.Sent), reach.Plural(len(sent.Sent)), runinfo.Sized(sent.Bytes), runinfo.Took(time.Since(since).Seconds()))
 	}
 	if err != nil {
-		return nil, h, "", fmt.Errorf("the project could not be pushed to %s:%s: %w", h.Host, remoteRoot, err)
-	}
-	for i, name := range sent.Deleted { // what errand had written there and the project has no more: nothing to look at
-		if !verbose {
-			break
-		}
-		if i == 20 {
-			t.Say(fmt.Sprintf("    ...and %d more", len(sent.Deleted)-20))
-			break
-		}
-		t.Say("    removed there, as here: " + name)
+		_, _ = l.Ask(map[string]any{"op": "place_release", "root": remoteRoot, "id": ask.ID})
+		return nil, h, "", "", fmt.Errorf("the project could not be pushed to %s:%s: %w", h.Host, remoteRoot, err)
 	}
 	if loud && (len(sent.Sent) > 0 || verbose) && !t.PlaceOpen { // ( on a place line, its numbers are said there )
-		t.Say(runinfo.Counted("  ↑ push → "+h.Host+":"+remoteRoot, sent, since))
+		t.Say(runinfo.Counted("  ↑ push → "+h.Host+":"+placeShown(remoteRoot), sent, since))
 	}
-	for _, other := range ssh.Strings("also") { // `../loom` lands at `<remote root>/../loom`: the same layout as here
+	for _, other := range ssh.Strings("also") { // `../loom` lands beside the project in the place: the same layout as here
 		plain, _ := filesync.NewSelection(runinfo.NotCopied, false, []filesync.Zone{{Pattern: "errand-outputs", Kind: "errand"}})
 		to := path.Join(remoteRoot, filepath.ToSlash(other))
 		done := t.Working("work", "↑ push "+other+" → "+h.Host)
-		_, err := filesync.Push(l, filepath.Join(root, other), to, plain, "", h.Host, force, keep, t.Say)
+		var err error
+		if windows {
+			_, err = filesync.Push(l, filepath.Join(root, other), to, plain, "", h.Host, force, keep, t.Say)
+		} else {
+			_, err = filesync.PushPlace(l, filepath.Join(root, other), nil, to, plain, "", h.Host, t.Say)
+		}
 		done()
 		if err != nil {
-			return nil, h, "", fmt.Errorf("%s could not be pushed to %s:%s: %w", other, h.Host, to, err)
+			_, _ = l.Ask(map[string]any{"op": "place_release", "root": remoteRoot, "id": ask.ID})
+			return nil, h, "", "", fmt.Errorf("%s could not be pushed to %s:%s: %w", other, h.Host, to, err)
 		}
 	}
-	return l, h, remoteRoot, nil
+	return l, h, remoteRoot, ask.ID, nil
 }
 
-// runThere: the run, on the machine its environment's first layer reaches
-// placed is where the runs of an environment go, once reached: the way to its machine's agent, and the project there.
-type placed struct {
-	l    *reach.Link
-	h    *reach.HostSpec // nil: this machine
-	root string
+// placeNumber: the number of the place a project's path over there is in, "" when it is in none
+func placeNumber(root string) string {
+	parts := strings.Split(filepath.ToSlash(root), "/")
+	for i := len(parts) - 3; i >= 0; i-- {
+		if parts[i] == filesync.PlacesName {
+			if i+2 < len(parts) {
+				return parts[i+2]
+			}
+			break
+		}
+	}
+	return ""
 }
+
+// placeShown: a project's path over there, as a line names it: its place's number, rather than errand's directory there
+func placeShown(root string) string {
+	if n := placeNumber(root); n != "" {
+		return "place " + n
+	}
+	return root
+}
+
+// latestPlace: the project's place on the machine an Ssh layer reaches that was pushed to last, without pushing -> the
+// link, and the project's root there
+func latestPlace(t *reach.Term, doc *project.Document, ssh project.Layer) (*reach.Link, string, error) {
+	h := reach.HostOf(ssh)
+	l, err := reach.LinkTo(t, &h)
+	if err != nil {
+		return nil, "", err
+	}
+	got, err := l.Ask(map[string]any{"op": "place", "ask": placeAsk(doc, ssh), "latest": true})
+	if err != nil {
+		return l, "", err
+	}
+	return l, kit.Text(got["root"]), nil
+}
+
+// placed is where the runs of an environment go, once reached: the way to its machine's agent, and the project there, in
+// a place held by this launch ( ADR 0046 ).
+type placed struct {
+	l        *reach.Link
+	h        *reach.HostSpec // nil: this machine
+	root     string
+	hold     string // the launch's hold of the place, until its runs hold it
+	launched int32  // runs launched into it
+}
+
+// placeShare: the places of a command, shared by its runs while they wait ( --batch, -j ): each run that goes takes one
+// of its own, over there, when others of the command still wait in it. The launch's holds are given back once its last
+// run is launched.
+type placeShare struct {
+	mu     sync.Mutex
+	left   int
+	places map[string]*placed
+}
+
+func newPlaceShare(runs int) *placeShare { return &placeShare{left: runs, places: map[string]*placed{}} }
+
+// releaseAll: the command is over: whatever it still holds, given back
+func (s *placeShare) releaseAll() {
+	s.mu.Lock()
+	done := s.places
+	s.places, s.left = map[string]*placed{}, 0
+	s.mu.Unlock()
+	for _, p := range done {
+		p.release()
+	}
+}
+
+// launched: one run of the command launched, or given up; after the last, the places are the runs'
+func (s *placeShare) launched() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.left--
+	var done []*placed
+	if s.left <= 0 {
+		for _, p := range s.places {
+			done = append(done, p)
+		}
+		s.places = map[string]*placed{}
+	}
+	s.mu.Unlock()
+	for _, p := range done {
+		p.release()
+	}
+}
+
+func (p *placed) release() {
+	if p != nil && p.l != nil && p.h != nil && p.hold != "" {
+		_, _ = p.l.Ask(map[string]any{"op": "place_release", "root": p.root, "id": p.hold})
+	}
+}
+
 
 // reach: the other machine of a stack, with the project's copy there as it is here -> it, or how the command ends
 func (r aRun) reach(stack []project.Layer, tags map[string]any) (*placed, int) {
@@ -175,7 +299,7 @@ func (r aRun) reach(stack []project.Layer, tags map[string]any) (*placed, int) {
 		t.PlaceOpen = true
 		t.Event(map[string]any{"place": where})
 	}
-	l, h, remoteRoot, err := pushTo(t, doc, r.envName, stack, loud, o.verbose, o.force, o.keep)
+	l, h, remoteRoot, hold, err := pushTo(t, doc, r.envName, stack, loud, o.verbose, o.force, o.keep, o.snap)
 	if t.PlaceOpen {
 		t.Event(map[string]any{"placed": t.PlaceNumbers})
 		t.PlaceOpen, t.PlaceNumbers = false, ""
@@ -195,7 +319,7 @@ func (r aRun) reach(stack []project.Layer, tags map[string]any) (*placed, int) {
 			return nil, 1
 		}
 	}
-	return &placed{l: l, h: &h, root: remoteRoot}, 0
+	return &placed{l: l, h: &h, root: remoteRoot, hold: hold}, 0
 }
 
 func (r aRun) runThere(spec runinfo.LaunchSpec) int {
@@ -225,16 +349,40 @@ func (r aRun) runThere(spec runinfo.LaunchSpec) int {
 	}
 	spec.Cwd = filepath.ToSlash(spec.Cwd)
 	loud := !o.quiet
-	at := r.placed // ( a command of several runs of entries got there once, for all of them )
+	// Its place: the one the command reached for it, while no run ran in it yet; one the command shares while its runs
+	// wait ( --batch, -j ); else pushed again, into the place a run before it left free ( ADR 0046 )
+	at, key := r.placed, ssh.String("host")+"\x00"+r.envName
+	if r.share != nil && (o.batch || o.jobs > 1) {
+		r.share.mu.Lock()
+		if at == nil {
+			at = r.share.places[key]
+		} else {
+			r.share.places[key] = at
+		}
+		r.share.mu.Unlock()
+	} else if at != nil && atomic.LoadInt32(&at.launched) > 0 {
+		at = nil
+	}
 	if at == nil {
 		var code int
 		if at, code = r.reach(spec.Stack, spec.Tags); at == nil {
+			r.share.launched()
 			return code
+		}
+		if r.share != nil && (o.batch || o.jobs > 1) {
+			r.share.mu.Lock()
+			r.share.places[key] = at
+			r.share.mu.Unlock()
 		}
 	}
 	l, h, remoteRoot := at.l, *at.h, at.root
 	spec.Root, spec.Outputs, spec.Stack, spec.Keep, spec.Python = remoteRoot, "", spec.Stack[1:], true, ssh.String("python")
 	got, err := askLaunch(t, l, map[string]any{"op": "launch", "spec": spec}, o.quiet)
+	atomic.AddInt32(&at.launched, 1)
+	if r.share == nil || !(o.batch || o.jobs > 1) {
+		at.release() // its run holds the place now
+	}
+	r.share.launched()
 	if errors.Is(err, reach.ErrStopped) {
 		return 130
 	}

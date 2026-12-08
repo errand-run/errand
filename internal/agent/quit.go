@@ -8,6 +8,7 @@ import (
 
 	"github.com/errand-run/errand/internal/caches"
 	"github.com/errand-run/errand/internal/data"
+	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/reach"
 	"github.com/errand-run/errand/internal/system"
@@ -96,7 +97,11 @@ func serveCaches(req map[string]any, f *reach.FarChan) {
 		}
 		dirs := cachesHeld(caches.Truthy(req["purge"]), caches.Truthy(req["dry_run"]), unused, kit.Num(req["days"], caches.UnusedDays), entries)
 		store := storeAnswer(caches.Truthy(req["purge"]), caches.Truthy(req["dry_run"]), unused)
-		f.Reply(map[string]any{"ok": true, "dirs": dirs, "store": store, "host": reach.HereName(), "transfers": data.Transfers()})
+		var gone []string // the free places not pushed to for that long ( ADR 0046 )
+		if unused != nil {
+			gone = filesync.TidyPlaces(*unused, caches.Truthy(req["dry_run"]))
+		}
+		f.Reply(map[string]any{"ok": true, "dirs": dirs, "store": store, "host": reach.HereName(), "transfers": data.Transfers(), "places": filesync.PlacesHere(), "places_gone": gone})
 		return
 	}
 	f.Reply(caches.CachesAnswer(req))

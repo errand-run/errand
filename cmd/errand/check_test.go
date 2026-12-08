@@ -14,12 +14,12 @@ func TestCheck(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.write("errand-envs.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
-errand.envs[ "same" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ), errand.Vars( { "A": "1" } ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
+errand.envs[ "same" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Vars( { "A": "1" } ) ] )
 `)
 	p.write("job.sh", "#!/bin/sh\necho ran\n")
 	p.write("a.txt", "a\n")
-	there := filepath.Join(p.far, "home", "copy", "proj")
+	there := ""
 	at := func(rel string) string { return filepath.Join(there, rel) }
 	far := p.farCache()
 	check := func(code int, words ...string) string {
@@ -45,6 +45,10 @@ errand.envs[ "same" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/pro
 		}
 		time.Sleep(1100 * time.Millisecond)
 	}
+	there = p.there() // the place both pushed into, one after the other ( ADR 0046 )
+	if len(p.places()) != 1 {
+		t.Errorf("places: %v", p.places())
+	}
 	// all is well: said, and nothing touched
 	before := read(t, at(".errand-copy"))
 	out := check(0)
@@ -60,14 +64,13 @@ errand.envs[ "same" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/pro
 	says(check(0, "box"), true, "sends 2 files")
 	_ = os.WriteFile(at("a.txt"), []byte("theirs\n"), 0o644)
 	_ = os.WriteFile(at("stray.txt"), []byte("x\n"), 0o644)
-	out = check(1, "box")
-	says(out, true, "the next push stops, 2 files there would be lost")
-	says(out, true, "a.txt: changed there since errand wrote it")
-	says(out, true, "stray.txt: not written by errand")
+	out = check(0, "box") // ( a place is errand's: what a run left there stops nothing, ADR 0046 )
+	says(out, false, "the next push stops")
+	says(out, true, "the next push sends 2 files")
 	if read(t, at(".errand-copy")) != before || read(t, at("a.txt")) != "theirs\n" {
 		t.Error("looking changed something")
 	}
-	says(check(1, "box", "--fix"), true, "stray.txt") // and fixing touches no file
+	check(0, "box", "--fix") // and fixing touches no file
 	if read(t, at("stray.txt")) != "x\n" || read(t, at("a.txt")) != "theirs\n" {
 		t.Error("--fix touched a file errand did not write")
 	}
@@ -120,6 +123,7 @@ errand.envs[ "same" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/pro
 	rel, _ := filepath.Rel(filepath.Join(p.root, "errand-outputs"), leaves[1])
 	_ = os.RemoveAll(at(filepath.Join("errand-outputs", rel)))
 	says(check(1, "box"), true, "1 run here said to be there as well")
+	says(check(1, "box"), true, filepath.Base(leaves[1])) // ( named, not a blank line )
 	says(check(0, "box", "--fix"), true, "said to be here only")
 	says(check(0, "box"), false, "said to be there as well")
 
@@ -147,5 +151,5 @@ errand.envs[ "same" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/pro
 	}
 	// from elsewhere than the project: the copy says where it comes from
 	p.root = t.TempDir()
-	says(p.errand("", "check", "box").out, true, "/proj → copy/proj")
+	says(p.errand("", "check", "box").out, true, "/proj → "+filepath.Dir(filepath.Dir(there)))
 }

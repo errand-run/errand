@@ -26,15 +26,16 @@ that stays correct when the cluster is rearranged.
 # errand-envs.py
 import errand
 
-errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "login.hpc", root = "/home/me/proj" ),   # NOT /tmp
+errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "login.hpc", store = "$WORK/errand" ),   # NOT /tmp
                                          errand.Slurm( time = "2:00:00" ) ] )                        # the default partition
 ```
 
-::: danger The root must be on a shared filesystem
-A batch job runs on a compute node, and `/tmp` there is not the `/tmp` you pushed to. The node's agent
-does not find the project, nor the run's directory, and what it says of that stays on the node: the
-run fails with nothing that points at the cause. errand does not check it before submitting. The same
-goes for errand's own directory ( `~/.cache/errand`, or the `cache` of the `Ssh` ): the nodes must see it.
+::: danger errand's store must be on a shared filesystem
+A batch job runs on a compute node, and `/tmp` there is not the `/tmp` you pushed to. The runs' places
+are in errand's store ( `~/.cache/errand`, or the `store` of the `Ssh` ), with errand's own program: on
+a disk the node does not see, its agent does not find the project, nor the run's directory, and what it
+says of that stays on the node: the run fails with nothing that points at the cause. errand does not
+check it before submitting.
 :::
 
 ## What the work asks for
@@ -94,7 +95,7 @@ agent ), and starts the ranks with an `srun --overlap` of its own, over the whol
 the variables of the step it runs in. The preparation stays one task.
 
 ```python
-errand.envs[ "two-nodes" ] = errand.Env( [ errand.Ssh( host = "login.hpc", root = "/scratch/me/proj" ),
+errand.envs[ "two-nodes" ] = errand.Env( [ errand.Ssh( host = "login.hpc" ),
                                            errand.Slurm( nodes = 2, ntasks_per_node = 4, time = "1:00:00" ),
                                            errand.Micromamba( "dist", packages = [ "mpi4py", "mpich" ] ) ] )
 ```
@@ -170,7 +171,7 @@ Once nothing has used it for `keep_alive`, the agent goes, the job ends, and the
 released; at the latest, its `time` releases it. On a cluster other people share, a short
 `keep_alive` is the polite one. Nothing has to be remembered, and nothing stays
 held by mistake. Its directory is in `~/.cache/errand/main/allocations/` on the cluster ( or under the
-`cache` of the `Ssh` ): what it was sized for, what it was handed, what its agent said of each run.
+`store` of the `Ssh` ): what it was sized for, what it was handed, what its agent said of each run.
 → [Agents and keeping warm](../agents)
 
 ## Preparing and running: two allocations

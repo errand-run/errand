@@ -15,7 +15,7 @@ func TestBuildDirectories(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	p.write("errand-envs.py", `import errand
 errand.envs[ "here" ] = errand.Env( [ ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 errand.default_env = "here"
 `)
 	p.write("b.py", "import errand, os, sys\nd = errand.build_dir( *sys.argv[ 1: ] )\n( d / 'made' ).write_text( 'x' )\nprint( d, os.environ[ 'ERRAND_BUILD_DIR' ], sep = '\\n' )\n")
@@ -42,8 +42,8 @@ errand.default_env = "here"
 		t.Errorf("from a shell: %s", got)
 	}
 	// elsewhere, its own
-	far := filepath.Join(p.far, "home", "copy", "proj", "errand-outputs", "caches", "build", "box")
-	if got := line(p.errand("", "run", "--env", "box", "b.py")); got != filepath.Join(far, "main") || line(p.errand("", "build-dir", "--env", "box")) != got {
+	got := line(p.errand("", "run", "--env", "box", "b.py")) // its place's own ( ADR 0046 )
+	if far, _ := filepath.EvalSymlinks(filepath.Join(p.there(), "errand-outputs")); got != filepath.Join(far, "caches", "build", "box@1", "main") || line(p.errand("", "build-dir", "--env", "box")) != got {
 		t.Errorf("elsewhere: %s", got)
 	}
 	// nothing of it crosses, and it is no obstacle to a push

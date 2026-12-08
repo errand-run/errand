@@ -195,3 +195,16 @@ func CacheShell(base string) string {
 	}
 	return `b=` + base + `; c="$b/main"; if [ ! -d "$c" ] && { [ -e "$b/dir.id" ] || [ -e "$b/place" ] || [ -e "$b/caches" ] || [ -e "$b/page" ] || [ -e "$b/copies" ] || [ -e "$b/machines" ]; }; then c="$b"; fi; `
 }
+
+// ToolCaches: where the tools errand runs keep their caches -- uv, pip, torch, Hugging Face… through XDG_CACHE_HOME,
+// apptainer through its own --, in errand's directory rather than the home's, shared by the projects of the machine
+// ( ADR 0046 ). A variable already set, by the person's own profile, is left as it is.
+func ToolCaches(set func(k, v string), isSet func(k string) bool) {
+	tools := filepath.Join(Base(), "caches", "tools")
+	for k, v := range map[string]string{"XDG_CACHE_HOME": tools, "APPTAINER_CACHEDIR": filepath.Join(tools, "apptainer"),
+		"SINGULARITY_CACHEDIR": filepath.Join(tools, "apptainer")} {
+		if !isSet(k) {
+			set(k, v)
+		}
+	}
+}

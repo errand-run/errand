@@ -12,7 +12,7 @@ errand.envs[ "local" ] = errand.Env( [ errand.Micromamba( "myenv", python = "3.1
 errand.envs[ "gpu" ] = errand.Env( [ errand.Apptainer( image = "containers/cuda.sif", recipe = "containers/cuda.def",
                                                        pip = [ "jax[cuda13]" ] ) ] )
 
-errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "login.hpc", root = "/scratch/me/proj" ),
+errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "login.hpc", store = "$WORK/errand" ),
                                          errand.Slurm( partition = "gpu", gpus = 1, time = "2:00:00" ),
                                          errand.Apptainer( image = "containers/cuda.sif", recipe = "containers/cuda.def",
                                                            pip = [ "jax[cuda13]" ] ) ] )
@@ -110,7 +110,7 @@ CUDA = [ errand.Apptainer( image = "containers/cuda.sif", recipe = "containers/c
                            flags = [ "--nvccli" ], pip = [ "jax[cuda13]" ] ) ]
 
 errand.envs[ "gpu" ]     = errand.Env( CUDA )
-errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "gpu-box", root = "/home/me/proj" ) ] + CUDA )
+errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "gpu-box" ) ] + CUDA )
 ```
 
 `cluster` is `gpu` with a machine in front of it. The file says so, and the two cannot drift apart.
@@ -140,7 +140,7 @@ copy what they share:
 
 ```python
 # errand-envs.py
-login = errand.Ssh( host = "login.hpc", root = "/scratch/me/proj" )
+login = errand.Ssh( host = "login.hpc", store = "$WORK/errand" )
 image = errand.Apptainer( image = "containers/cuda.sif" )   # both phases: same compiler, same libraries
 
 errand.envs[ "cluster" ] = errand.Env(

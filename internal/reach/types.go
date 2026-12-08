@@ -232,7 +232,7 @@ type HostSpec struct {
 	Windows bool     `json:"windows,omitempty"` // what answers is a Windows ( windows.go )
 	VM      *VmWant  `json:"vm,omitempty"`      // a machine errand boots: `Host` is how it is called ( vm.go )
 	Shared  *bool    `json:"shared,omitempty"`  // a machine errand leaves nothing on ( ADR 0028 ); nil: as it says
-	Cache   string   `json:"cache,omitempty"`   // errand's directory there, as declared; "": as the machine says
+	Store   string   `json:"store,omitempty"`   // errand's store there, as declared; "": as the machine says
 	Booted  bool     `json:"-"`                 // errand boots it: its name leads to another tomorrow
 	NoBoot  bool     `json:"-"`                 // a machine that is not up is left so
 	// while it is being reached: the surroundings of whoever typed the command ( its ssh, its keys ), and where to say
@@ -248,8 +248,8 @@ func (h HostSpec) Key() string {
 	if h.Windows {
 		what += "\x00windows"
 	}
-	if h.Cache != "" { // another directory of errand's is another place
-		what += "\x00cache\x00" + h.Cache
+	if h.Store != "" { // another store of errand's is another place
+		what += "\x00store\x00" + h.Store
 	}
 	if h.VM != nil {
 		what += "\x00" + h.VM.Root + "\x00" + h.VM.Image
@@ -285,7 +285,7 @@ type MachineNote struct {
 	Host     string   `json:"host"`
 	Options  []string `json:"options,omitempty"`
 	Windows  bool     `json:"windows,omitempty"`
-	Cache    string   `json:"cache,omitempty"`    // where errand keeps its files there, when that was declared
+	Store    string   `json:"store,omitempty"`    // errand's store there, when that was declared
 	Hostname string   `json:"hostname,omitempty"` // as it names itself
 	ID       string   `json:"id,omitempty"`       // what tells it from any other ( system.MachineID ); "": an errand that did not say it
 	Label    string   `json:"label,omitempty"`
@@ -296,7 +296,7 @@ type MachineNote struct {
 }
 
 func (n MachineNote) Spec() HostSpec {
-	return HostSpec{Host: n.Host, Options: n.Options, Windows: n.Windows, Cache: n.Cache}
+	return HostSpec{Host: n.Host, Options: n.Options, Windows: n.Windows, Store: n.Store}
 }
 
 func ledgerDir() string { return filepath.Join(kit.LocalCache(), "machines") }
@@ -424,7 +424,7 @@ func ledgerNotes() []MachineNote {
 // ( an errand that did not say it ) the same ssh name but for the user, the same label, or the same hostname answered.
 func sameMachine(o, n MachineNote) bool {
 	switch {
-	case o.Cache != n.Cache:
+	case o.Store != n.Store:
 		return false // ( its agents are others: a place of its own )
 	case o.ID != "" && n.ID != "":
 		return o.ID == n.ID
@@ -460,7 +460,7 @@ func Ledger(here string) []Machine {
 		g := &groups[i]
 		if taken[g.Name] {
 			n := g.Notes[0]
-			for _, aside := range []string{n.Cache, n.Host, strings.Join(n.Options, " "), n.Hostname} {
+			for _, aside := range []string{n.Store, n.Host, strings.Join(n.Options, " "), n.Hostname} {
 				if aside != "" && aside != g.Name && !taken[g.Name+" ( "+aside+" )"] {
 					g.Name += " ( " + aside + " )"
 					break
@@ -480,7 +480,7 @@ func UsedMachine(h HostSpec, hostname, id string) {
 	if h.VM != nil {
 		return // ( the machine that boots it says what it holds )
 	}
-	n := MachineNote{V: 1, Host: h.Host, Options: h.Options, Windows: h.Windows, Cache: h.Cache, First: kit.Seconds(time.Now())}
+	n := MachineNote{V: 1, Host: h.Host, Options: h.Options, Windows: h.Windows, Store: h.Store, First: kit.Seconds(time.Now())}
 	if data, err := os.ReadFile(n.Path()); err == nil {
 		_ = json.Unmarshal(data, &n)
 	}

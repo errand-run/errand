@@ -328,7 +328,7 @@ func TestAProjectsRunners(t *testing.T) {
 	p.write("errand-project.py", `import errand
 errand.default_run = [ "tests/sub/**::*", "checks/**::*" ]
 errand.runners.replace( errand.Pytest( args = [ "-x" ], patterns = [ "test_*.py", "api.py" ] ) )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	// a bare `errand run`: what the project says it runs, from its root, with the runner as the project made it
 	o := p.errand("", "run")
@@ -362,7 +362,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj
 	if o.code != 0 || len(got) != 1 || !strings.HasSuffix(got[0], " tests/sub/test_b.py") {
 		t.Fatalf("elsewhere: exit %d, asked %q\n%s%s", o.code, got, o.out, o.err)
 	}
-	if !o.hasResult || o.result.Env != "box" || o.result.Project != filepath.Join(p.far, "home", "copy", "proj") || len(o.result.Entries) != 2 {
+	if !o.hasResult || o.result.Env != "box" || o.result.Project != p.there() || len(o.result.Entries) != 2 {
 		t.Errorf("its record, brought back: %+v", o.result)
 	}
 	if o = p.errand("", "run", "--env", "box", "tests/test_zz.py::*"); o.code != 1 || !strings.Contains(o.err, "tests/test_zz.py: no such file or directory") {
@@ -679,7 +679,7 @@ func TestAskedOfABatchSystem(t *testing.T) {
 	asked := p.launchers()
 	p.write("errand-envs.py", `import errand
 errand.envs[ "hpc" ] = errand.Env( [ errand.Slurm( partition = "short", time = "00:10:00", keep_alive = 30 ), errand.Vars( { "IN": "alloc" } ) ] )
-errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
+errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	submitted := func() []string {
 		return strings.Split(strings.TrimSpace(read(t, filepath.Join(slurm, "submitted"))), "\n")
@@ -809,7 +809,7 @@ if p := errand.experiment( "diffusion", n = errand.Param( 1000 ) ):
 func TestAProjectReachedThroughALink(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box', root = 'copy/proj' ) ] )\n")
+	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
 	p.write("job.sh", "#!/bin/sh\necho ran\n")
 	link := filepath.Join(filepath.Dir(p.root), "link")
 	_ = os.Symlink(p.root, link)

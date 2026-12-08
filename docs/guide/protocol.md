@@ -21,7 +21,7 @@ Outside errand none of this exists, and nothing fails: a program runs the same b
 | `ERRAND` | errand itself, where the run is: a command to call |
 | `ERRAND_STEPS` | the run's journal: a file to append lines to |
 | `ERRAND_RESULTS` | a file to write the run's numbers to |
-| `ERRAND_OUT_DIR` | the run's own directory, when one was asked for ( `-o` ) |
+| `ERRAND_OUT_DIR` | the run's own directory, always: where it writes its files |
 | `ERRAND_TAGS` | the tags of its environment |
 | `ERRAND_CACHES` | where a library's cache goes, by its name — [Data and results](./caching) |
 | `ERRAND_BUILD_DIR` | where what is built in its environment goes — [Build directories](./caching#build-directories) |

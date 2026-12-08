@@ -93,8 +93,8 @@ func (h HostSpec) probeWindows() (*farInfo, error) {
 			return nil, fmt.Errorf("%s: its shell is not cmd.exe ( Windows' OpenSSH default ), or it is no Windows", h.Host)
 		}
 		i := &farInfo{V: 2, OS: "windows", Arch: strings.ToLower(parts[0]), Home: parts[1], Cache: WindowsCache}
-		if h.Cache != "" {
-			i.Cache = strings.TrimRight(strings.ReplaceAll(h.Cache, "\\", "/"), "/")
+		if h.Store != "" {
+			i.Cache = strings.TrimRight(strings.ReplaceAll(h.Store, "\\", "/"), "/")
 		}
 		i.Cache += "/" + system.Instance()
 		if !h.Booted { // ( a machine that is booted is asked each time: its name leads to another tomorrow )

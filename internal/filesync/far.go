@@ -242,10 +242,14 @@ type syncChan struct {
 	once  sync.Once
 }
 
-// SyncedCopies: the copies an agent synced in its life, and with which selection
+// SyncedCopies: the copies an agent synced in its life, and with which selection. Such a copy is not walked again at
+// the next push, what errand wrote there being known -- unless a run went in it since it was last walked: a run writes
+// where it wants, and what it left in the project's tree is not errand's ( lmo, 2026-12-03: 13 files at a copy's root,
+// that `errand check` saw and the push, trusting what it knew, went on without, `--force` moving none of them )
 type SyncedCopies struct {
-	mu sync.Mutex
-	Of map[string]*Selection
+	mu     sync.Mutex
+	Of     map[string]*Selection
+	walked map[string]time.Time // when each was last walked
 }
 
 func (h *SyncedCopies) has(root string) bool {
@@ -255,16 +259,44 @@ func (h *SyncedCopies) has(root string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	_, ok := h.Of[root]
-	return ok
+	return ok && !ranSince(root, h.walked[root])
 }
 
-func (h *SyncedCopies) set(root string, sel *Selection) {
+// set: synced; walked at `walked`, or, zero, not walked this time
+func (h *SyncedCopies) set(root string, sel *Selection, walked time.Time) {
 	if h == nil {
 		return
 	}
 	h.mu.Lock()
 	h.Of[root] = sel
+	if !walked.IsZero() {
+		if h.walked == nil {
+			h.walked = map[string]time.Time{}
+		}
+		h.walked[root] = walked
+	}
 	h.mu.Unlock()
+}
+
+// ranName: at a copy's root, dated when a run last started or ended in it -- whatever agent held the run ( a
+// container's, a batch system node's )
+const ranName = CopyState + ".ran"
+
+// RanIn: a run starts or ends in `root` -- said there, if it is a copy errand pushes to ( never in a project's own tree )
+func RanIn(root string) {
+	if root == "" || !kit.IsFile(filepath.Join(root, trustedName)) {
+		return
+	}
+	now := time.Now()
+	if os.WriteFile(filepath.Join(root, ranName), []byte(now.UTC().Format(time.RFC3339Nano)+"\n"), 0o644) == nil {
+		_ = os.Chtimes(filepath.Join(root, ranName), now, now)
+	}
+}
+
+// ranSince: whether a run started or ended in `root` since `t` ( give or take the clocks of a shared disk's machines )
+func ranSince(root string, t time.Time) bool {
+	st, err := os.Stat(filepath.Join(root, ranName))
+	return err == nil && st.ModTime().After(t.Add(-2*time.Second))
 }
 
 func NewSyncChan(req map[string]any, out func(byte, []byte), held *SyncedCopies, after func()) *syncChan {
@@ -378,17 +410,36 @@ func (s *syncChan) session() {
 	if !dry {
 		unlock := lockCopy(root)
 		defer unlock()
+		saveSelection(root, sel) // for the agent that looks, at a run's end, at what the run left there ( ADR 0048 )
 	}
 	trusted := filepath.Join(root, trustedName)
 	known := withWrites(root, loadManifest(trusted))
 	was := s.held.has(root)
 	check, _ := s.req["check"].(bool)
+	var walked time.Time // ( taken before: a run that ends while the copy is walked is seen at the next push )
+	if !was || check {
+		walked = time.Now()
+	}
 	dst, findings := seenCopy(root, sel, known, !was || check)
 	errands := known // what errand wrote there; a copy it never wrote, or one made by hand: nothing of it
 	if errands == nil {
 		errands = newManifest()
 	}
+	if place, _ := s.req["place"].(bool); place {
+		// a place is errand's, all of it: what a run left in it was its own, and is brought back from its record, not
+		// from here ( ADR 0046 )
+		all := newManifest()
+		for k, e := range dst.entries {
+			if t, has := errands.entries[k]; has && !errands.foreign[k] && t.sameContents(e) {
+				all.entries[k] = t
+			} else {
+				all.entries[k] = e
+			}
+		}
+		errands, findings = all, nil
+	}
 	w := newWriter(root, dst, errands, spareDir())
+	w.all, _ = s.req["place"].(bool)
 	written := newManifest()
 	for k, e := range dst.entries {
 		if t, has := errands.entries[k]; has && t.from != 0 && !errands.foreign[k] && t.sameContents(e) {
@@ -591,7 +642,7 @@ func (s *syncChan) session() {
 	saved = true
 	log.done()
 	pruneSpared(root)
-	s.held.set(root, sel)
+	s.held.set(root, sel, walked)
 	in := ""
 	if len(w.spared) > 0 {
 		in = w.spareIn

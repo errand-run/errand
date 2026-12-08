@@ -11,8 +11,9 @@ import (
 // ── the links of this command ────────────────────────────────────────────────
 
 var (
-	linksMu sync.Mutex
-	links   = map[string]*Link{}
+	linksMu    sync.Mutex
+	links      = map[string]*Link{}
+	connecting = map[string]*sync.Mutex{} // one connection made at a time to a machine; to the others meanwhile, as they come
 )
 
 // LinkTo: the link to a place's agent -- a machine reached by ssh, kept between commands, or this one ( nil )
@@ -34,14 +35,38 @@ func LinkTo(t *Term, h *HostSpec) (*Link, error) {
 	if h.VM != nil {
 		return t.MachineUp(h)
 	}
-	linksMu.Lock()
-	defer linksMu.Unlock()
-	if l := links[h.Key()]; l != nil {
-		select {
-		case <-l.Dead:
-		default:
-			return l, nil
+	key := h.Key()
+	alive := func() *Link { // ( under linksMu )
+		if l := links[key]; l != nil {
+			select {
+			case <-l.Dead:
+			default:
+				return l
+			}
 		}
+		return nil
+	}
+	linksMu.Lock()
+	if l := alive(); l != nil {
+		linksMu.Unlock()
+		return l, nil
+	}
+	one := connecting[key]
+	if one == nil {
+		one = &sync.Mutex{}
+		connecting[key] = one
+	}
+	linksMu.Unlock()
+	// A machine slow to answer, or not at all, holds back only what goes to it: every command an agent carries out
+	// comes through here, and one machine that does not answer held them all ( seen: node14 away, `errand status`,
+	// `stop`, `attach` and the launches to lmo stuck behind it )
+	one.Lock()
+	defer one.Unlock()
+	linksMu.Lock()
+	l := alive() // made meanwhile, by whoever was connecting
+	linksMu.Unlock()
+	if l != nil {
+		return l, nil
 	}
 	reached := *h // reached in the surroundings of whoever typed the command: its ssh, its keys
 	reached.Environ, reached.Say = t.Environ, t.Say
@@ -49,7 +74,9 @@ func LinkTo(t *Term, h *HostSpec) (*Link, error) {
 	if err != nil {
 		return nil, err
 	}
-	links[h.Key()] = l
+	linksMu.Lock()
+	links[key] = l
+	linksMu.Unlock()
 	return l, nil
 }
 

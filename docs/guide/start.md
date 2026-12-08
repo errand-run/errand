@@ -38,7 +38,7 @@ import errand
 
 errand.envs[ "local" ]   = errand.Env( [ errand.Micromamba( "myproject", python = "3.13",
                                                            requirements = "requirements.txt" ) ] )
-errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "gpu-box", root = "~/errand/myproject" ),
+errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "gpu-box" ),
                                          errand.Slurm( partition = "gpu", gpus = 1, time = "1:00:00" ),
                                          errand.Apptainer( image = "containers/main.sif", recipe = "containers/main.def" ) ] )
 ```
@@ -68,8 +68,8 @@ errand run --env cluster --pull out python train.py   # out/ comes back here aft
 errand run --env cluster -o ./simulate                 # a directory per run, brought back
 ```
 
-With `-o`, the command gets `$ERRAND_OUT_DIR`, a fresh directory for this run, made over there and
-fetched into `errand-outputs/runs/` here. → [Results and records](./output)
+The command gets `$ERRAND_OUT_DIR`, a fresh directory for this run, made over there and fetched into
+`errand-outputs/runs/` here; `-o` shows what it writes there as its results. → [Results and records](./output)
 
 ## 5. Let it run, and find it again
 

@@ -120,7 +120,15 @@ func mounts() []mount {
 		return mountsKept.list
 	}
 	var got []mount
-	if runtime.GOOS == "linux" {
+	if runtime.GOOS == "windows" { // its drive letters: a network share's is not said by its source
+		for _, d := range system.Drives() {
+			m := mount{point: d.Letter + `\`, source: d.Letter, fstype: "ntfs"}
+			if d.Remote {
+				m.fstype = "smbfs"
+			}
+			got = append(got, m)
+		}
+	} else if runtime.GOOS == "linux" {
 		if data, err := os.ReadFile("/proc/self/mountinfo"); err == nil {
 			got = parseMountinfo(string(data))
 		}

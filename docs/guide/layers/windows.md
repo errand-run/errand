@@ -43,7 +43,7 @@ What it costs, and when:
 - **The install** is a build like any other layer's: `errand setup` does it, a changed declaration redoes
   it, `--dry-run` says it would. The installed image is named by what it was installed from ( the ISO, the
   key, the index, the Build Tools, the Python, the provisioning ) and kept in errand's directory of the machine
-  that boots it, `~/.cache/errand/main/windows/` ( or under the `cache` of the `Ssh` ): every project that
+  that boots it, `~/.cache/errand/main/windows/` ( or under the `store` of the `Ssh` ): every project that
   installs the same boots the same image, installed once ( [ADR 0044](https://github.com/errand-run/errand/blob/main/docs/adr/0044-what-a-layer-builds-is-named-by-what-defines-it.md) ).
   The ISO is downloaded beside it and removed once the install is done. An image nothing boots any more is
   listed by `errand caches`, and removed by `errand caches --unused DAYS`. What is the project's — its data disk, `E:` — stays in
@@ -66,7 +66,7 @@ or `/dev/kvm` is there but not yours (the usual case over ssh), errand says whic
 Apple Silicon cannot boot it, but can reach a machine that does — an `Ssh` in front:
 
 ```python
-errand.envs[ "win" ] = errand.Env( [ errand.Ssh( host = "x86-box", root = "/home/me/proj" ),
+errand.envs[ "win" ] = errand.Env( [ errand.Ssh( host = "x86-box" ),
                                      errand.Windows( fetch = [ "build" ] ) ] )
 ```
 

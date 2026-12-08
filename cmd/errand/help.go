@@ -58,7 +58,9 @@ var verbs = []struct{ name, what, usage, options string }{
 	{"init", "write a starting errand-envs.py, and suggest runners for what is here", "errand init [--force]", ""},
 	{"tui", "the screen: what runs where, since when, and what waits", "errand tui", ""},
 	{"web", "the same, as a page in the browser, served by this machine's agent", "errand web [token|keep|unkeep|stop]", ""},
-	{"open", "a directory opened as it is ( its index.html ), served beside errand web", "errand open DIR", ""},
+	{"open", "a directory opened as it is ( its index.html ), served beside errand web", "errand open [--app NAME] DIR", `
+  --app NAME                   open it in that application ( macOS )`},
+	{"posted", "wait for what a page opened by errand open sends, and print it ( ADR 0049 )", "errand posted DIR [TARGET...]", ""},
 	{"queue", "what this machine has, and what is holding it", "errand queue", ""},
 	{"wait", "wait until nothing holds the machine", "errand wait", ""},
 	{"status", "what runs on every machine work was sent to, then the --batch work", "errand status [--mine]", `

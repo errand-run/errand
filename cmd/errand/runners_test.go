@@ -54,7 +54,7 @@ func TestErrandsOwnEntries(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	p.write("errand-project.py", `import errand
 errand.envs[ 'local' ] = errand.Env( [ ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.write("lib.py", "def double( x ): return 2 * x\n")
 	p.write("bench/w.py", `from errand import test, bench, Param, skip, step
@@ -139,8 +139,8 @@ func TestACatch2Suite(t *testing.T) {
 	p.write("errand-project.py", `import errand
 errand.envs[ 'local' ] = errand.Env( [ ] )
 errand.runners.replace( errand.Catch2( dir = "cpp", build = [ "sh cpp/make.sh {build_dir}" ], binary = "{build_dir}/{stem}", args = [ "--durations=no" ] ) )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
-errand.envs[ "carried" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ], prepare = [ ] or [ errand.Vars( { "WHERE": "here" } ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
+errand.envs[ "carried" ] = errand.Env( [ errand.Ssh( host = "box" ) ], prepare = [ ] or [ errand.Vars( { "WHERE": "here" } ) ] )
 `)
 	p.write("cpp/test_geo.cpp", "#include <catch2/catch_test_macros.hpp>\nTEST_CASE( \"area, of [things]\" ) {}\n")
 	p.write("cpp/lib.cpp", "int x;\n")
@@ -188,15 +188,18 @@ chmod +x "$1/test_geo"
 	if o = p.errand("", "run", "--env", "box", "cpp/test_geo.cpp::volume"); len(o.result.Entries) != 2 || o.result.Env != "box" {
 		t.Fatalf("elsewhere: exit %d %+v\n%s%s", o.code, o.result, o.out, o.err)
 	}
-	if _, err := os.Stat(filepath.Join(p.far, "home", "copy", "proj", "errand-outputs", "caches", "build", "box", "main", "test_geo")); err != nil {
+	if _, err := os.Stat(filepath.Join(p.there(), "errand-outputs", "caches", "build", "box@1", "main", "test_geo")); err != nil {
 		t.Errorf("built where it runs: %v", err)
+	}
+	for _, left := range []string{"times", "where"} { // what make.sh left in the copy's tree: not errand's, it would stop the next push
+		_ = os.Remove(filepath.Join(p.there(), left))
 	}
 	// prepared here, run there: what was built is carried
 	if o = p.errand("", "run", "--env", "carried", "cpp/test_geo.cpp::volume"); len(o.result.Entries) != 2 {
 		t.Fatalf("prepared in another place: exit %d %+v\n%s%s", o.code, o.result, o.out, o.err)
 	}
 	if _, err := os.Stat(filepath.Join(p.buildAt("carried", "main"), "test_geo")); err != nil {
-		t.Errorf("built where it is prepared: %v", err)
+		t.Errorf("built where it is prepared: %v\n%s%s", err, o.out, o.err)
 	}
 	// a build that fails fails the command, before anything runs
 	p.write("cpp/fail", "")

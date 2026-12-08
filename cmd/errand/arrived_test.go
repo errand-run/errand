@@ -15,11 +15,11 @@ func TestAPushedFileIsDatedWhenItArrives(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.write("errand-envs.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ) ] )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.write("a.h", "int a;\n")
 	p.write("b.h", "int b;\n")
-	there := filepath.Join(p.far, "home", "copy", "proj")
+	there := ""
 	date := func(rel string) time.Time {
 		st, err := os.Stat(filepath.Join(there, rel))
 		if err != nil {
@@ -30,6 +30,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj
 	if o := p.errand("", "run", "-q", "--env", "box", "true"); o.code != 0 {
 		t.Fatalf("first push: %d %q", o.code, o.err)
 	}
+	there = p.there()
 	bWas := date("b.h")
 	// edited here at 10:00; built over there at 10:05; pushed at 10:10
 	edited := time.Now().Add(-10 * time.Minute)

@@ -435,7 +435,7 @@ func (r *renderer) Frame(kind byte, payload []byte) (int, bool) {
 			}
 			// how it ended, behind the bar like what it wrote ( no corner: it does not always draw well )
 			mark := e.End.Status
-			if code := map[string]string{"PASS": green, "FAIL": red, "SKIP": yellow}[e.End.Status]; code != "" {
+			if code := map[string]string{"PASS": green, "WARN": yellow, "FAIL": red, "SKIP": yellow}[e.End.Status]; code != "" {
 				mark = r.paint(bold+code, e.End.Status)
 			}
 			bar := string(r.g.bar(kit.OUT))

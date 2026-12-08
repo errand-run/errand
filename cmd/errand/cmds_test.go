@@ -17,7 +17,7 @@ func TestTheCommandsThatLook(t *testing.T) {
 	p.pytest()
 	p.suite()
 	p.write("errand-project.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "me@box", root = "copy/proj" ) ], far = True )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "me@box" ) ], far = True )
 errand.envs[ "small" ] = errand.Env( [ errand.Vars( { "A": "1" } ) ], needs = { "cpus": 1, "ram": "16M" } )
 errand.default_env = "small"
 errand.default_run = [ "tests/sub/**::*" ]

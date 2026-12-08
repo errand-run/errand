@@ -38,7 +38,7 @@ func TestTheLedgerTellsMachinesApart(t *testing.T) {
 			[]string{"gpu", "gpu ( jz )"}},
 		{"two places of errand's on one machine", []MachineNote{
 			{Host: "lmo", Hostname: "tower", ID: "a"},
-			{Host: "lmo", Hostname: "tower", ID: "a", Cache: "/scratch/errand"}},
+			{Host: "lmo", Hostname: "tower", ID: "a", Store: "/scratch/errand"}},
 			[]string{"lmo", "lmo ( /scratch/errand )"}},
 		{"not this machine's name", []MachineNote{
 			{Host: "here-too", Hostname: "x", ID: "a", Label: "mac"}},

@@ -44,7 +44,7 @@ it. Nothing has to be run to pick up a change: the declaration's hash says when.
 packages need of the machine ( `__glibc >=2.28`, `__cuda >=12`… ). Two Linux machines with different drivers share a
 resolution as long as its packages allow both; otherwise each adds its own to the lock.
 
-**It is kept in errand's store**, on that machine: `~/.cache/errand/main/envs/mamba/<id>/` ( or under the `cache` of an
+**It is kept in errand's store**, on that machine: `~/.cache/errand/main/envs/mamba/<id>/` ( or under the `store` of an
 [`Ssh`](./ssh) ), shared by every project that comes to the same packages, with micromamba's packages beside it, hard-linked.
 errand uses its own micromamba, pinned, fetched the first time: nothing to declare on a compute node, and nothing of yours
 is read ( no `.condarc`, no `MAMBA_ROOT_PREFIX` ).

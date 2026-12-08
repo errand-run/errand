@@ -64,7 +64,7 @@ if __name__ == "__main__":
         line = f"{comm.Get_size()} ranks on {MPI.Get_processor_name()}, n = {n}, {steps} steps: " \
                f"{seconds:.3f} s, energy {energy:.6f}, error {error:.1e}"
         print( line, flush = True )
-        out = os.environ.get( "ERRAND_OUT_DIR" )          # set by `errand run -o`
+        out = os.environ.get( "ERRAND_OUT_DIR" )          # set by `errand run`
         if out:
             with open( os.path.join( out, "heat.txt" ), "w" ) as f:
                 f.write( line + "\n" )

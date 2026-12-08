@@ -10,7 +10,7 @@ import (
 func TestWhereAViewOpens(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box', root = 'copy/proj' ) ] )\n")
+	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
 	p.write("job.py", "import errand\nfor i in range( 2 ): errand.view( 'report.html', title = 'Report', content = '<p>' )\nprint( 'done' )\n")
 	p.write("job.sh", "#!/bin/sh\neval \"$ERRAND_STEPS_SH\"\necho x > \"$ERRAND_OUT_DIR/shell.html\"; view shell.html; echo done\n")
 	check := func(what string, o outcome, name string) {

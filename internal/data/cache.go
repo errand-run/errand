@@ -287,6 +287,7 @@ func layOut(m *Manifest) (string, error) {
 	}
 	defer os.RemoveAll(tmp)
 	top := filepath.Join(tmp, m.Name)
+	var modes []func(at string) // ( once laid out, at its final place: see below )
 	place := func(f FileEntry, to string) error {
 		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 			return err
@@ -303,6 +304,8 @@ func layOut(m *Manifest) (string, error) {
 		}
 		_ = os.Chmod(to, mode)
 		_ = os.Chtimes(to, time.Now(), time.Unix(0, f.Mtime))
+		rel, _ := filepath.Rel(tmp, to)
+		modes = append(modes, func(at string) { _ = os.Chmod(filepath.Join(at, rel), mode) })
 		return nil
 	}
 	if m.Kind == "file" {
@@ -330,6 +333,9 @@ func layOut(m *Manifest) (string, error) {
 	}
 	for _, f := range m.Files { // ( what was only kept until then )
 		_ = os.Remove(whole(f.SHA256))
+	}
+	for _, set := range modes { // read-only again: on Windows, removing a file one links to makes them both writable
+		set(final)
 	}
 	noteMade(m.SHA256, m.Name, m.Size)
 	return filepath.Join(final, m.Name), nil

@@ -172,11 +172,11 @@ func TestAMachineBootedElsewhere(t *testing.T) {
 	_ = os.WriteFile(qemu, []byte("#!/bin/sh\necho \"$*\" >> "+base+"/qemu.log\nexec sleep 600\n"), 0o755)
 	p.env = append(p.env, "ERRAND_QEMU="+qemu)
 	p.write("errand-envs.py", `import errand
-errand.envs[ "win" ] = errand.Env( [ errand.Ssh( host = "box", root = "copy/proj" ), errand.Windows( msvc = False, cpus = 1, ram = "64M", keep = "3s", data = None ) ] )
+errand.envs[ "win" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Windows( msvc = False, cpus = 1, ram = "64M", keep = "3s", data = None ) ] )
 `)
 	p.write("job.sh", "#!/bin/sh\necho in $(pwd)\n")
 	name := imageOf(t, p)
-	image := filepath.Join(p.far, "home", "copy", "proj", "errand-outputs", "builds", "windows", name)
+	image := filepath.Join(p.root, "errand-outputs", "builds", "windows", name) // ( no root of the Ssh: the same path as here, until Windows has places, ADR 0046 )
 	_ = os.MkdirAll(image, 0o755)
 	_ = os.WriteFile(filepath.Join(image, "ready"), []byte("today\n"), 0o644)
 	// ( the ssh of there is this one too )
