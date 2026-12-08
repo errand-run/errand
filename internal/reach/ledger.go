@@ -160,10 +160,23 @@ var gatherPatience = 20 * time.Second
 // Once: what the machines said, a run or an allocation said by the machine it runs on only ( Elsewhere )
 func Once(said []machineSaid) []machineSaid {
 	docs := make([]*OverviewDoc, len(said))
+	// Two ways to one place ( a store spelled `/workdir2/$USER/errand` and `/workdir2/hugo.leclerc/errand` ) reach
+	// one agent, which says its runs to both: the first says them, the others nothing
+	places := map[string]bool{}
 	for i := range said {
-		if !said[i].None && said[i].Err == nil {
-			docs[i] = &said[i].Doc
+		if said[i].None || said[i].Err != nil {
+			continue
 		}
+		d := &said[i].Doc
+		if d.Cache != "" {
+			place := d.Host + "\x00" + d.Cache
+			if places[place] {
+				*d = OverviewDoc{V: d.V, Host: d.Host, User: d.User, System: d.System, Now: d.Now, Cache: d.Cache, Shared: d.Shared}
+				continue
+			}
+			places[place] = true
+		}
+		docs[i] = d
 	}
 	for i, skip := range Elsewhere(docs) {
 		if len(skip) == 0 {

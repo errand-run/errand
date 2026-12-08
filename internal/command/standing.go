@@ -235,7 +235,7 @@ func stopMain(t *reach.Term, args []string) int {
 		r reach.TableRow
 	}
 	var all []found
-	for _, s := range reach.Gather(t, false) {
+	for _, s := range reach.Once(reach.Gather(t, false)) {
 		for _, r := range s.Doc.Rows {
 			if r.State != "ended" && !r.Aside {
 				all = append(all, found{s.M, r})

@@ -76,6 +76,26 @@ func TestTheIdIsKept(t *testing.T) {
 	}
 }
 
+// One store reached by two spellings ( `$USER` and the user's name ) is one agent: its runs are said once, and a
+// short id stays one run's.
+func TestOnePlaceTwoWays(t *testing.T) {
+	doc := func() OverviewDoc {
+		return OverviewDoc{Host: "node14", Cache: "/workdir2/hugo/errand", Rows: []TableRow{{ID: "2bfcb05d1", State: "running"}},
+			Agents: []AgentRow{{Pid: 7}}}
+	}
+	other := OverviewDoc{Host: "node14", Cache: "/home/hugo/.cache/errand", Rows: []TableRow{{ID: "aa", State: "running"}}}
+	said := Once([]machineSaid{{Doc: doc()}, {Doc: doc()}, {Doc: other}})
+	if len(said[0].Doc.Rows) != 1 || len(said[0].Doc.Agents) != 1 {
+		t.Errorf("the first way says it: %+v", said[0].Doc)
+	}
+	if len(said[1].Doc.Rows) != 0 || len(said[1].Doc.Agents) != 0 || said[1].Doc.Host != "node14" {
+		t.Errorf("the second way says nothing more: %+v", said[1].Doc)
+	}
+	if len(said[2].Doc.Rows) != 1 {
+		t.Errorf("another store of the same host is another place: %+v", said[2].Doc)
+	}
+}
+
 // A job handed to Slurm from cinaps, running on node14: node14 says it when it is asked, cinaps otherwise.
 func TestAJobIsSaidWhereItRuns(t *testing.T) {
 	login := func() *OverviewDoc {
