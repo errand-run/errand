@@ -13,6 +13,9 @@ import (
 
 // Settled: a run ended here, or came back here -- said beside it ( the summary of its siblings ), and in the history
 func Settled(leaf string, far *reach.HostSpec, farLeaf string) {
+	if project.IsAside(leaf) { // a listing made elsewhere, brought back: errand's own, no run of the project
+		return
+	}
 	Summarize(filepath.Dir(leaf))
 	r, ok := ReadRecord(filepath.Join(leaf, ResultName))
 	if !ok {

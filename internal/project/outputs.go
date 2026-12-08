@@ -53,6 +53,15 @@ func MarkOutputs(outputs, root string) {
 
 var inStore = regexp.MustCompile(`/projects/[^/]+/runs/`)
 
+// AsideLeaf: where a run errand makes for itself ( a listing ) is filed, in what errand writes for its project
+func AsideLeaf(outputs, name string) string { return filepath.Join(outputs, "state", "aside", name) }
+
+// IsAside: a run errand made for itself -- read by whoever asked for it, and gone: no part of the project's runs, nor
+// of the history ( one made elsewhere comes back here like any run )
+func IsAside(leaf string) bool {
+	return strings.Contains(filepath.ToSlash(leaf), "/state/aside/")
+}
+
 // RunsSplit: a run's directory cut where its tree of runs starts -- what is before ( the project's outputs ) and the run
 // from there. In a store ( `…/projects/<key>/runs/…` ) or, for runs of before ADR 0050, in `errand-outputs/runs/`.
 func RunsSplit(leaf string) (outputs, rel string, ok bool) {

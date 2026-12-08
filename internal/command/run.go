@@ -991,6 +991,9 @@ func follow(t *reach.Term, note runinfo.RunNote, o view, banner, cwd string, min
 			t.Sayf("errand: the run ended ( exit %d ), and its files could not be brought back: %v\n  `errand attach %s` tries again", code, err, note.ID[:8])
 			return 1
 		}
+		if project.IsAside(note.Leaf) { // read, and gone, as its agent does of one made here
+			defer os.RemoveAll(note.Leaf)
+		}
 	} else {
 		_, _ = l.Ask(map[string]any{"op": "forget", "id": note.ID}) // looked at: its agent keeps nothing of it
 	}

@@ -12,6 +12,7 @@ import (
 	"sort"
 
 	"github.com/errand-run/errand/internal/kit"
+	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
 	"github.com/errand-run/errand/internal/system"
 )
@@ -94,7 +95,7 @@ func PastRuns() []PastRun {
 		in.Buffer(make([]byte, 1<<20), 16<<20)
 		for in.Scan() {
 			var r PastRun
-			if json.Unmarshal(in.Bytes(), &r) == nil && r.Leaf != "" {
+			if json.Unmarshal(in.Bytes(), &r) == nil && r.Leaf != "" && !project.IsAside(r.Leaf) { // ( said before 2026-12-08 )
 				by[r.Leaf] = r
 			}
 		}

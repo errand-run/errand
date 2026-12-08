@@ -1220,7 +1220,7 @@ func (a *Place) launch(s runinfo.LaunchSpec) (runinfo.Launched, error) {
 			leaf = runinfo.OutLeaf(s.Out, root, path, when, s.Env, place, params)
 		}
 		if s.Aside != "" {
-			leaf = filepath.Join(outputs, "state", "aside", filepath.Base(leaf))
+			leaf = project.AsideLeaf(outputs, filepath.Base(leaf))
 		}
 		if err := os.MkdirAll(filepath.Dir(leaf), 0o755); err != nil {
 			return runinfo.Launched{}, err
