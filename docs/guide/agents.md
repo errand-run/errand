@@ -154,12 +154,12 @@ Under `~/.cache/errand/main/` ( or `$ERRAND_CACHE_DIR` ), errand keeps little be
 each agent's socket, lock and log, the record of each job it holds ( `place/<host>/<version>/jobs/<id>/`:
 its process, how it ended ), the programs that run, and the environments no declaration puts
 elsewhere. Each agent removes, at its start and every hour, what nothing used for a week. What piles
-up belongs to the project, in its `errand-outputs/`:
+up belongs to the project, in its directory of errand's store ( `projects/<project>/` ):
 
 | what | where | until |
 |---|---|---|
-| each run's record and output, written as it runs ( what `errand attach` shows ) | `errand-outputs/runs/` | you remove them |
-| virtual machine images | `errand-outputs/builds/windows/` | a newer one is ready |
+| each run's record and output, written as it runs ( what `errand attach` shows ) | `runs/` | you remove them |
+| virtual machine images | `builds/windows/` | a newer one is ready |
 
 → [Where errand writes](./storage)
 

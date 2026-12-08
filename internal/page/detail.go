@@ -862,8 +862,8 @@ func EntryFile(row *UiRow) string {
 	case *runinfo.PastRun:
 		project, file = w.Project, w.File
 		if w.Far != nil { // it was brought back: the project is here
-			if i := strings.Index(filepath.ToSlash(w.Leaf), "/errand-outputs/"); i >= 0 {
-				project = w.Leaf[:i]
+			if root, ok := projectOfRun(w.Leaf); ok {
+				project = root
 			}
 		}
 	}

@@ -105,9 +105,9 @@ func (d *Document) folded(stack []Layer) []Layer {
 		mark = "C:/errand/ready/go-" + hex.EncodeToString(sum[:])[:24]
 		out["windows"] = map[string]any{"box": true, "setup": setup, "mark": mark}
 	} else {
-		builds := "errand-outputs/builds"
-		if d.Settings.OutputsDir != "" {
-			builds = path.Join(filepath.ToSlash(d.Settings.OutputsDir), "builds")
+		builds := "errand-outputs/builds" // ( from the root of the copy over there )
+		if via == nil {                   // here: in the store, never in the sources ( ADR 0050 )
+			builds = filepath.ToSlash(filepath.Join(d.OutputsDir(), "builds"))
 		}
 		if b := d.Settings.BuildsDir; b != nil && *b != "" {
 			builds = filepath.ToSlash(*b)

@@ -1004,4 +1004,3 @@ func placePrefixes(a, b string) (string, string) {
 	}
 	return strings.Join(pa, string(filepath.Separator)), strings.Join(pb, string(filepath.Separator))
 }
-

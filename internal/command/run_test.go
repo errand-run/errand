@@ -19,7 +19,7 @@ func TestRecordedFollowsTheRecords(t *testing.T) {
 		}
 		return &dir
 	}
-	empty := ""
+	empty, why := "", "the project could not be pushed"
 	cases := []struct {
 		name string
 		code int
@@ -32,6 +32,7 @@ func TestRecordedFollowsTheRecords(t *testing.T) {
 		{"skipped stays 77", 77, []aRun{{leaf: leaf("SKIP")}}, 77},
 		{"a code of its own is kept", 3, []aRun{{leaf: leaf("FAIL")}}, 3},
 		{"not started, no record", 0, []aRun{{leaf: &empty}, {}}, 0},
+		{"refused before it started", 0, []aRun{{leaf: leaf("PASS")}, {leaf: &empty, refused: &why}}, 1},
 	}
 	for _, c := range cases {
 		if got := recorded(c.code, c.runs); got != c.want {

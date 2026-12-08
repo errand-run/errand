@@ -321,7 +321,7 @@ type aRun struct {
 	report         *project.Report
 	what           string
 	placed         *placed
-	share          *placeShare // the places the command's runs share while they wait ( ADR 0046 )
+	share          *placeShare    // the places the command's runs share while they wait ( ADR 0046 )
 	redo           *runinfo.Redo  // what makes it again with some of its entries, when it asks for what it does not have ( agent/rerun.go )
 	params         map[string]any // what tells it from its siblings, by name
 	requires       *project.Requires
@@ -540,13 +540,17 @@ func runMain(t *reach.Term, args []string) int {
 	return recorded(0, runs)
 }
 
-// recorded: the command's code, as its runs' records say it -- a run whose result says FAIL fails the command, whatever
-// code came back through the way it was followed ( a grid that ended FAIL everywhere must never exit 0 )
+// recorded: the command's code, as its runs' records say it -- a run whose result says FAIL, or that was refused before
+// it started, fails the command, whatever code came back through the way it was followed ( a grid that ended FAIL
+// everywhere, a push that stopped on files errand did not write, must never exit 0 )
 func recorded(code int, runs []aRun) int {
 	if code != 0 && code != 77 {
 		return code
 	}
 	for _, r := range runs {
+		if r.refused != nil && *r.refused != "" { // never started: its push refused, its environment Missing, ...
+			return 1
+		}
 		if r.leaf == nil || *r.leaf == "" {
 			continue
 		}
@@ -687,6 +691,7 @@ func (r aRun) run() int {
 	for k, v := range r.params {
 		params[k] = v
 	}
+	project.MarkOutputs(doc.OutputsDir(), doc.Root) // ( a run found in the store leads back to its project )
 	spec := runinfo.LaunchSpec{V: 1, Root: root, Outputs: doc.OutputsDir(), Cwd: cwd, Words: r.words, Env: r.envName,
 		Stack: r.env.Stack, Tags: r.tags, Params: params, When: kit.Seconds(r.when), Label: label, Own: o.own, Needs: o.needs,
 		Exclusive: o.exclusive, NoQueue: o.noQueue, Keep: o.batch, Batch: o.batch, NoSetup: o.noSetup, Verbose: o.verbose, Time: o.time, Ranks: o.ranks}

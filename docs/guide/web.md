@@ -38,7 +38,7 @@ first few, then the main page:
 ```text
   ▸ train.py
     ↗ http://127.0.0.1:20501/r/3f2a9c1e5d7b0a42
-    ↗ file:///home/me/proj/errand-outputs/runs/train.py/2026-11-18_10h02m11-lmo@lmo/
+    ↗ file:///home/me/.cache/errand/main/projects/proj/runs/train.py/2026-11-18_10h02m11-lmo@lmo/
 ```
 
 What it shows, as it happens:

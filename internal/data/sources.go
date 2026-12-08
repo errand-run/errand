@@ -94,7 +94,7 @@ func servedPath(req map[string]any) string {
 	if of, _ := req["of_copy"].(bool); of {
 		return reach.CopyRoot(kit.Text(req["path"]))
 	}
-	return kit.Text(req["path"])
+	return localPath(kit.Text(req["path"]))
 }
 
 // readFile: a file of what `root` holds, from `offset` -> whether it was as `fe` says before and after

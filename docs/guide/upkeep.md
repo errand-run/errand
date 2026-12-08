@@ -39,7 +39,7 @@ never damaged by a declaration read for the first time: one errand does not buil
 
 ## What errand remembers
 
-A record lives on the machine that holds what was built, in its `errand-outputs/builds/records/`:
+A record lives on the machine that holds what was built, in the project's `builds/records/` ( in errand's store here, in the copy's `errand-outputs/` over there ):
 one `.json` per artefact, with the output of the last attempt beside it ( `.log` ). Both are
 rewritten each time; there is no history. The record holds the fingerprint of the declaration and a
 stamp of the result: an image's date and size, a Docker image's id. A stamp that no longer matches
@@ -92,7 +92,7 @@ errand -v run --env lmo ./solve
 ```
 
 A build says each command it runs ( `$ …` ) as it goes. One that fails names the file that holds
-its whole output, in its record ( `errand-outputs/builds/records/<artefact>.log`, on the machine that
+its whole output, in its record ( `builds/records/<artefact>.log`, on the machine that
 built it ), with its last lines. `errand setup --dry-run` says what a build would run, without
 running it.
 

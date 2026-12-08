@@ -12,7 +12,7 @@ errand.envs[ "local" ] = errand.Env( [ errand.Micromamba( "myenv", python = "3.1
 errand.envs[ "gpu" ] = errand.Env( [ errand.Apptainer( image = "containers/cuda.sif", recipe = "containers/cuda.def",
                                                        pip = [ "jax[cuda13]" ] ) ] )
 
-errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "login.hpc", store = "$WORK/errand" ),
+errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "login.hpc" ), errand.Store( "$WORK/errand" ),
                                          errand.Slurm( partition = "gpu", gpus = 1, time = "2:00:00" ),
                                          errand.Apptainer( image = "containers/cuda.sif", recipe = "containers/cuda.def",
                                                            pip = [ "jax[cuda13]" ] ) ] )
@@ -140,12 +140,12 @@ copy what they share:
 
 ```python
 # errand-envs.py
-login = errand.Ssh( host = "login.hpc", store = "$WORK/errand" )
+login = [ errand.Ssh( host = "login.hpc" ), errand.Store( "$WORK/errand" ) ]
 image = errand.Apptainer( image = "containers/cuda.sif" )   # both phases: same compiler, same libraries
 
 errand.envs[ "cluster" ] = errand.Env(
-    [ login, errand.Slurm( partition = "gpu", gpus = 1, time = "2:00:00" ), image ],
-    prepare = [ login, errand.Slurm( cpus = 16, time = "0:30:00" ), image ],
+    [ *login, errand.Slurm( partition = "gpu", gpus = 1, time = "2:00:00" ), image ],
+    prepare = [ *login, errand.Slurm( cpus = 16, time = "0:30:00" ), image ],
 )
 ```
 

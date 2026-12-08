@@ -2,6 +2,7 @@ package runinfo
 
 import (
 	"encoding/json"
+	"github.com/errand-run/errand/internal/project"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,8 +21,8 @@ func Settled(leaf string, far *reach.HostSpec, farLeaf string) {
 	p := PastRun{Leaf: leaf, File: r.File, What: r.Name, Project: r.Project, Env: r.Env, Host: r.Host, Status: r.Status, Started: r.Started,
 		Duration: r.Duration, Params: r.Params, Far: far, FarLeaf: farLeaf}
 	if far != nil { // it came back: its project is the one here
-		if i := strings.Index(filepath.ToSlash(leaf), "/errand-outputs/"); i >= 0 {
-			p.Project = leaf[:i]
+		if root, ok := project.ProjectOfRun(leaf); ok {
+			p.Project = root
 		}
 	}
 	if l, err := readLabel(leaf); err == nil && l != "" {

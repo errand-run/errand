@@ -86,7 +86,7 @@ A program that calls `view` prints nothing of it: where to look depends on who l
 
   ```text
       │ PASS solve.py  12 s
-      ↗ convergence.html  file:///Users/me/proj/errand-outputs/runs/solve.py/2026-11-18_10h02m11-lin@lmo/convergence.html
+      ↗ convergence.html  file:///Users/me/.cache/errand/main/projects/proj/runs/solve.py/2026-11-18_10h02m11-lin@lmo/convergence.html
   ```
 
 - **Outside errand**, for a script run by hand, `view` says it itself, once per view, on the error output:

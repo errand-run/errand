@@ -150,8 +150,7 @@ func under(root string, paths []string, sel *Selection) (*manifest, []string, []
 			continue
 		}
 		if st.Mode()&os.ModeSymlink != 0 {
-			target, _ := os.Readlink(here)
-			add(path, entry{kind: "l", target: target})
+			add(path, entry{kind: "l", target: linkTarget(here)})
 			continue
 		}
 		if !st.IsDir() {

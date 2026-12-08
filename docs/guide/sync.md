@@ -32,7 +32,7 @@ went in the copy ( a run writes where it wants ), and trusts the manifest in bet
 **What a command pushes is what you had when you typed it.** The runs of a command push one after
 the other, each when its turn comes, maybe hours later: they all send the files as they were when
 the command was given, not what you changed since. errand keeps them as tags in
-`errand-outputs/state/snapshots/`: a tag holds a copy of what changed since the one before, and says
+the project's `state/snapshots/`, in errand's store here: a tag holds a copy of what changed since the one before, and says
 which tag holds each of the others. A command whose files did not change takes the latest tag. A tag
 goes once no command uses it, and nothing newer holds files through it. Cache zones are not in it:
 they are live, pushed as they are. On `~/Projects` ( 11,100 files ): 2.7 s for the first tag, 0.15 s

@@ -63,7 +63,7 @@ the terminal and was lost. Under errand it lands in `result.json`, per machine a
 
 ```bash
 errand run 'cpp/test_geometry.cpp::area is cheap'
-cat errand-outputs/runs/cpp/test_geometry.cpp/area_is_cheap/latest/result.json   # area_ns: …
+cat $( errand runs path cpp/test_geometry.cpp/area_is_cheap/latest )/result.json   # area_ns: …
 ```
 
 ## Letting errand write the lines

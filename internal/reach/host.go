@@ -29,6 +29,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/errand-run/errand/internal/kit"
@@ -435,12 +436,20 @@ func (h HostSpec) start(program string) (*Link, int, string) {
 	if err := cmd.Start(); err != nil {
 		return nil, 255, err.Error()
 	}
+	// its greeting, within a bound: a profile stuck on a file system, an agent alive but stuck, never hold the command
+	// -- nor, through the connect lock, every other command to that machine -- for good
+	var late atomic.Bool
+	limit := time.AfterFunc(greetingLimit, func() { late.Store(true); _ = cmd.Process.Kill() })
+	defer limit.Stop()
 	hello := []byte(linkHello)
 	seen, one := 0, make([]byte, 1)
 	for read := 0; seen < len(hello) && read < 1<<20; read++ {
 		if _, err := io.ReadFull(out, one); err != nil {
 			_ = in.Close()
 			_ = cmd.Wait()
+			if late.Load() {
+				return nil, 255, fmt.Sprintf("errand there did not answer within %d s ( timed out ): its shell's profile, or its agent, is stuck", int(greetingLimit/time.Second))
+			}
 			return nil, cmd.ProcessState.ExitCode(), said.String()
 		}
 		if one[0] == hello[seen] {
@@ -472,7 +481,9 @@ func (h HostSpec) refused(said string) error {
 // ( a jump host that answers late, a network that drops ) is tried again, waiting longer each time: about two minutes
 // before it is said not to answer. A refusal ( keys, a name nobody knows ) is said at once.
 func (h HostSpec) Connect() (*Link, error) {
-	waits := []int{connectTimeout, 30, 60}
+	// ( a cut that comes at once -- a jump host's ssh that dies, "Broken pipe" -- is not helped by a longer timeout: the
+	// pauses between tries are what lets a way that comes back in a minute or two be found again, as on Jean Zay on 12-07 )
+	waits, pauses := []int{connectTimeout, 30, 60, 60}, connectPauses
 	for i := 0; ; i++ {
 		h.Patient = waits[i]
 		l, err := h.connectOnce()
@@ -485,10 +496,16 @@ func (h HostSpec) Connect() (*Link, error) {
 		select {
 		case <-h.Stop:
 			return nil, err
-		case <-time.After(time.Duration(2*(i+1)) * time.Second):
+		case <-time.After(pauses[i]):
 		}
 	}
 }
+
+// greetingLimit: errand started over there, until it says it is there ( a variable: for the tests )
+var greetingLimit = 120 * time.Second
+
+// connectPauses: between two tries of Connect ( a variable: the tests do not wait a minute )
+var connectPauses = []time.Duration{5 * time.Second, 15 * time.Second, 40 * time.Second}
 
 // passing: a failure to reach a machine that may not be one the next time ( a timeout, a connection cut )
 func passing(err error) bool {

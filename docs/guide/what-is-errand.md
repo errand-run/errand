@@ -31,7 +31,7 @@ hides nothing:
   venv by its interpreter, is used as it is and never touched. What errand builds from a declaration
   is its own, kept apart and named by that declaration; `errand setup --dry-run` shows what it would run.
 - **It is all plain files.** The places are Python, in `errand-envs.py`. The records are JSON and
-  logs, in `errand-outputs/`. No database, no daemon to install, no account.
+  logs, in errand's store, out of your sources. No database, no daemon to install, no account.
 - **Nothing to install over there.** errand brings itself to the other machines: one program,
   which needs nothing there.
 - **Stop means stop.** Ctrl-C reaches the work wherever it runs. What errand keeps warm stops on its
@@ -60,7 +60,6 @@ things run, files at the project root say it. errand reads every `errand-*.py`:
 errand-envs.py         the places: versioned when it names no machine   ← errand init
 errand-project.py      settings, what a bare `errand run` runs          ← errand init
 errand-vars.py         what only this machine knows (hosts, paths): never versioned
-errand-outputs/        the runs: one directory each, with what it wrote and made
 ```
 
 → [Configuration](./configuration)

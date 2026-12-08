@@ -65,6 +65,18 @@ func (r aRun) buildDir() string {
 	return r.doc.BuildHere(r.envName)
 }
 
+// buildingDir: the same, as it is seen where it is built -- where the environment is prepared, when it declares that;
+// what is built there is then carried to where it runs ( `carry` )
+func (r aRun) buildingDir() string {
+	if len(r.env.Prepare) == 0 {
+		return r.buildDir()
+	}
+	if isElsewhere(r.env.Preparing()) {
+		return r.doc.BuildDir(r.envName)
+	}
+	return r.doc.BuildHere(r.envName)
+}
+
 // about: what a file's own words are filled with ( `{build_dir}`, `{binary}`, `{near}`… )
 func (r aRun) about(runner project.Runner, file string, info runinfo.FileInfo) map[string]string {
 	stem := strings.TrimSuffix(path.Base(file), path.Ext(file))
@@ -430,6 +442,7 @@ func (r aRun) entries(held, rest []string) ([]aRun, int) {
 	for _, f := range order {
 		runner := runners[files[f].runner]
 		one := r.about(runner, f, files[f].info)
+		one["build_dir"] = r.buildingDir() // ( built where it is prepared )
 		for _, l := range runner.Build {
 			// ( a line is the user's: only what is errand's in it is filled, where it stands )
 			if l = agent.Fill([]string{l}, r.env.Tools, nil, one)[0]; !built[l] {

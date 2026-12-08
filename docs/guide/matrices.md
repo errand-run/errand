@@ -63,7 +63,7 @@ it turns into:
 
 ```text
 $ errand run --grid=, --env local,gpu --fp 32,64 bench.py
-errand-outputs/runs/bench.py/
+<store>/main/projects/<project>/runs/bench.py/
   2026-09-24_18h04m11-local@laptop-fp=32/
   2026-09-24_18h04m11-local@laptop-fp=64/
   2026-09-24_18h04m11-gpu@laptop-fp=32/

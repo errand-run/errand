@@ -107,7 +107,9 @@ func listMain(t *reach.Term, args []string) int {
 		built := map[string]bool{}
 		for _, f := range order {
 			for _, l := range runners[files[f].runner].Build {
-				if l = agent.Fill([]string{l}, at.env.Tools, nil, at.about(runners[files[f].runner], f, files[f].info))[0]; !built[l] {
+				words := at.about(runners[files[f].runner], f, files[f].info)
+				words["build_dir"] = at.buildingDir() // ( built where it is prepared )
+				if l = agent.Fill([]string{l}, at.env.Tools, nil, words)[0]; !built[l] {
 					built[l] = true
 					lines = append(lines, l)
 				}
@@ -298,7 +300,7 @@ func initMain(t *reach.Term, args []string) int {
 		_ = os.WriteFile(envs, []byte(envsStart), 0o644)
 		t.Println("  wrote errand-envs.py    ( where YOU run it; not versioned )")
 	}
-	for _, pattern := range []string{"errand-outputs/", "errand-envs.py", "errand-vars.py"} {
+	for _, pattern := range []string{"errand-envs.py", "errand-vars.py"} {
 		if _, err := os.Stat(filepath.Join(root, ".git")); err != nil {
 			break
 		}

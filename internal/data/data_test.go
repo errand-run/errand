@@ -214,25 +214,34 @@ func TestASharedFileSystemIsNotCopied(t *testing.T) {
 	if SeenFromHere(&other) {
 		t.Error("a network file system, other files: taken for the same")
 	}
-	for _, address := range []string{"errand://here" + src, "file://" + src} {
+	at := asAddressed(src)
+	for _, address := range []string{"errand://here" + at, "file://" + at} {
 		s, err := Ensure(Request{Address: address}, Hooks{})
 		if err != nil || s.Path != src || s.Kind != "source" || s.SHA256 != "" {
 			t.Errorf("%s: %+v %v", address, s, err)
 		}
 	}
-	if s, err := Ensure(Request{Address: "errand://here" + src, SHA256: shaOf([]byte("shared"))}, Hooks{}); err != nil || s.SHA256 != shaOf([]byte("shared")) {
+	if s, err := Ensure(Request{Address: "errand://here" + at, SHA256: shaOf([]byte("shared"))}, Hooks{}); err != nil || s.SHA256 != shaOf([]byte("shared")) {
 		t.Errorf("checked: %+v %v", s, err)
 	}
-	if _, err := Ensure(Request{Address: "errand://here" + src, SHA256: strings.Repeat("0", 64)}, Hooks{}); err == nil || !strings.Contains(err.Error(), "as asked") {
+	if _, err := Ensure(Request{Address: "errand://here" + at, SHA256: strings.Repeat("0", 64)}, Hooks{}); err == nil || !strings.Contains(err.Error(), "as asked") {
 		t.Errorf("another hash: %v", err)
 	}
 	if kit.IsDir(filepath.Join(Dir(), shaOf([]byte("shared")))) {
 		t.Error("copied")
 	}
 	// a machine nobody knows from here, and no copy: said, not waited for
-	if _, err := Ensure(Request{Address: "errand://nowhere-known" + src}, Hooks{}); err == nil || !strings.Contains(err.Error(), "no way from") {
+	if _, err := Ensure(Request{Address: "errand://nowhere-known" + at}, Hooks{}); err == nil || !strings.Contains(err.Error(), "no way from") {
 		t.Errorf("unknown machine: %v", err)
 	}
+}
+
+// asAddressed: a path of this machine as an address writes it ( /C:/x for C:\x )
+func asAddressed(p string) string {
+	if p = filepath.ToSlash(p); !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return p
 }
 
 // Over the agents' frames: the source's agent looks and reads; the copy is made here. Its source gone, the last copy

@@ -245,7 +245,9 @@ type placeShare struct {
 	places map[string]*placed
 }
 
-func newPlaceShare(runs int) *placeShare { return &placeShare{left: runs, places: map[string]*placed{}} }
+func newPlaceShare(runs int) *placeShare {
+	return &placeShare{left: runs, places: map[string]*placed{}}
+}
 
 // releaseAll: the command is over: whatever it still holds, given back
 func (s *placeShare) releaseAll() {
@@ -284,7 +286,6 @@ func (p *placed) release() {
 	}
 }
 
-
 // reach: the other machine of a stack, with the project's copy there as it is here -> it, or how the command ends
 func (r aRun) reach(stack []project.Layer, tags map[string]any) (*placed, int) {
 	t, o, doc := r.t, r.o, r.doc
@@ -305,8 +306,7 @@ func (r aRun) reach(stack []project.Layer, tags map[string]any) (*placed, int) {
 		t.PlaceOpen, t.PlaceNumbers = false, ""
 	}
 	if err != nil {
-		t.Sayln("errand:", err)
-		return nil, 1
+		return nil, r.notStarted(err.Error())
 	}
 	if !o.noSetup { // an image that is built in another environment is made there, and brought here, first
 		var err error
@@ -315,8 +315,7 @@ func (r aRun) reach(stack []project.Layer, tags map[string]any) (*placed, int) {
 			return nil, 130
 		}
 		if err != nil {
-			t.Sayln("errand:", err)
-			return nil, 1
+			return nil, r.notStarted(err.Error())
 		}
 	}
 	return &placed{l: l, h: &h, root: remoteRoot, hold: hold}, 0
@@ -325,10 +324,7 @@ func (r aRun) reach(stack []project.Layer, tags map[string]any) (*placed, int) {
 func (r aRun) runThere(spec runinfo.LaunchSpec) int {
 	t, o, doc, root := r.t, r.o, r.doc, r.doc.Root
 	ssh := spec.Stack[0]
-	stop := func(err error) int {
-		t.Sayln("errand:", err)
-		return 1
-	}
+	stop := func(err error) int { return r.notStarted(err.Error()) }
 	if ssh["windows"] != nil && reach.HostOf(ssh).VM != nil && o.batch {
 		return stop(errors.New("--batch: a machine errand boots goes when nobody uses it; a run cannot be left in it"))
 	}

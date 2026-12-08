@@ -120,7 +120,7 @@ errand.envs[ "same" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Vars( {
 	p.errand("", "attach", strings.Fields(o.out)[0])
 
 	// a run's directory removed there by hand
-	rel, _ := filepath.Rel(filepath.Join(p.root, "errand-outputs"), leaves[1])
+	rel, _ := filepath.Rel(p.outputs(), leaves[1])
 	_ = os.RemoveAll(at(filepath.Join("errand-outputs", rel)))
 	says(check(1, "box"), true, "1 run here said to be there as well")
 	says(check(1, "box"), true, filepath.Base(leaves[1])) // ( named, not a blank line )

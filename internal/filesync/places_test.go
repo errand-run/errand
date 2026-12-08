@@ -63,7 +63,7 @@ func TestPlaces(t *testing.T) {
 	if PlaceNumber(two) != "2" || read(t, filepath.Join(two, "src/a.py")) != "a 1\n" {
 		t.Fatalf("the second place: %s", two)
 	}
-	if target, _ := os.Readlink(filepath.Join(two, "link.py")); target != "src/a.py" {
+	if target, _ := os.Readlink(filepath.Join(two, "link.py")); target != filepath.FromSlash("src/a.py") {
 		t.Errorf("a link not copied as a link: %q", target)
 	}
 	if read(t, filepath.Join(two, "data-cache/big.bin")) != "cached\n" {

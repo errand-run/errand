@@ -71,7 +71,7 @@ func Ensure(req Request, h Hooks) (Served, error) {
 	}
 	switch a.Scheme {
 	case "file":
-		return seenAsItIs(a, a.Path, sha)
+		return seenAsItIs(a, a.Local(), sha)
 	case "http", "https":
 		return ensureURL(a, req, sha, h)
 	}
@@ -113,7 +113,7 @@ func lastKnown(a Address, sha, why string) (Served, bool) {
 func ensureErrand(a Address, req Request, sha string, h Hooks) (Served, error) {
 	route, here := a.Route()
 	if here {
-		return seenAsItIs(a, a.Path, sha)
+		return seenAsItIs(a, a.Local(), sha)
 	}
 	if route == nil {
 		route = req.Via

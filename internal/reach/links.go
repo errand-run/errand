@@ -3,6 +3,7 @@ package reach
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/errand-run/errand/internal/kit"
@@ -70,8 +71,30 @@ func LinkTo(t *Term, h *HostSpec) (*Link, error) {
 	}
 	reached := *h // reached in the surroundings of whoever typed the command: its ssh, its keys
 	reached.Environ, reached.Say = t.Environ, t.Say
+	stop, done := make(chan struct{}), make(chan struct{})
+	var stopped atomic.Bool
+	go func() { // Ctrl-C, or whoever typed it gone: the tries again are left
+		select {
+		case s := <-t.Sigs:
+			stopped.Store(true)
+			close(stop)
+			select { // ( given back to whoever waits for it next )
+			case t.Sigs <- s:
+			default:
+			}
+		case <-t.Gone:
+			stopped.Store(true)
+			close(stop)
+		case <-done:
+		}
+	}()
+	reached.Stop = stop
 	l, err := reached.Connect()
+	close(done)
 	if err != nil {
+		if stopped.Load() {
+			return nil, ErrStopped
+		}
 		return nil, err
 	}
 	linksMu.Lock()

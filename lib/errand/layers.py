@@ -226,10 +226,7 @@ class Ssh( Layer ):
     # Where errand writes for the project over there ( runs, builds, state ): a scratch disk, say. The project's copy then
     # holds a link to it, by its usual name.
     errand_outputs_directory: str | None = None
-    # errand's store on that machine: everything errand keeps there ( its program and agents, environments and images, the
-    # places the runs run in and their builds, copies of data, the tools' caches ), in place of `~/.cache/errand`. A disk
-    # of that machine with room, `/data/errand` say. `~` and `$NAME` are that machine's. One per machine: every project
-    # that goes there names the same, or none.
+    # what the `Store` layer after it says ( ADR 0050 ): errand's store on that machine. Written by errand, never by hand
     store  : str | None = None
     user   : str | None = None
     jump   : str | list | None = None
@@ -241,19 +238,58 @@ class Ssh( Layer ):
     cache  : str | None = None
 
     def __post_init__( self ):
-        if self.cache is not None:
-            raise ValueError( f"Ssh( cache = {self.cache!r} ) is now `store = {self.cache!r}`: errand's store on that machine, "
-                              f"where it keeps everything of its own ( ADR 0046 )" )
+        for gone in ( "cache", "store" ):
+            if getattr( self, gone ) is not None:
+                raise ValueError( f"Ssh( {gone} = {getattr( self, gone )!r} ) is now a layer after it: "
+                                  f"`errand.Ssh( host = {self.host!r} ), errand.Store( {getattr( self, gone )!r} )`, errand's store "
+                                  f"on that machine ( ADR 0050 )" )
         if self.root is not None:
             raise ValueError( f"Ssh( root = {self.root!r} ) is gone: each run runs in a place of its own, in errand's store "
-                              f"on that machine ( ADR 0046 ). Remove it; to put the store on a disk with room, "
-                              f"`store = \"/data/errand\"` say" )
+                              f"on that machine ( ADR 0046 ). Remove it; to put the store on a disk with room, a layer "
+                              f"`errand.Store( \"/data/errand\" )` after the Ssh, say ( ADR 0050 )" )
         if self.user and "@" not in self.host:
             self.host = f"{self.user}@{self.host}"
         if self.jump:
             hops = [ self.jump ] if isinstance( self.jump, str ) else list( self.jump )
             self.options = [ "-J", ",".join( hops ), *self.options ]
         self.user = self.jump = None
+
+
+@dataclass
+class StoreDir:
+    """A directory of a `Store`, with its qualities ( ADR 0050 ): `fast`, read quickly; `purged`, the system may remove from
+    it; `max`, what errand allows itself there ( `"15G"` ). `~` and `$NAME` are read on the machine."""
+    path  : str
+    fast  : bool = False
+    purged: bool = False
+    max   : str | None = None
+
+
+@dataclass( init = False )
+class Store( Layer ):
+    """errand's store on the machine the layers before it reach ( ADR 0050 ): environments and images, the places the runs
+    run in and their builds, copies of data, the tools' caches. `Store( "/data/errand" )` after an `Ssh`; a machine reached
+    with none keeps it in `~/.cache/errand`. Here, it is `errand.local_store`.
+
+    Each argument is a `StoreDir`; a string alone is one with no quality, and the qualities given here are those of the
+    first. `~` and `$NAME` are read on that machine: `Store( "/workdir2/$USER/errand" )` holds for whoever runs it."""
+    dirs: list
+
+    def __init__( self, first, *more, fast = False, purged = False, max = None ):
+        dirs = [ d if isinstance( d, StoreDir ) else StoreDir( d ) for d in ( first, *more ) ]
+        if not all( isinstance( d.path, str ) and d.path.strip() for d in dirs ):
+            raise ValueError( f"Store( {first!r}, … ): each directory is a path, or a StoreDir" )
+        if fast or purged or max is not None:
+            d = dirs[ 0 ]
+            dirs[ 0 ] = StoreDir( d.path, fast = fast or d.fast, purged = purged or d.purged, max = max if max is not None else d.max )
+        if len( dirs ) > 1:
+            raise ValueError( f"Store( {dirs[ 0 ].path!r}, {dirs[ 1 ].path!r}, … ): a store of several directories comes later "
+                              f"( ADR 0050, step 4 ); one for now" )
+        self.dirs = [ { k: v for k, v in vars( d ).items() if v not in ( None, False ) } for d in dirs ]
+
+    @property
+    def path( self ) -> str:
+        return self.dirs[ 0 ][ "path" ]
 
 
 @dataclass

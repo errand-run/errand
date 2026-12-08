@@ -19,7 +19,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 errand.default_env = "here"
 `)
 	p.write("b.py", "import errand, os, sys\nd = errand.build_dir( *sys.argv[ 1: ] )\n( d / 'made' ).write_text( 'x' )\nprint( d, os.environ[ 'ERRAND_BUILD_DIR' ], sep = '\\n' )\n")
-	builds := filepath.Join(p.root, "errand-outputs", "caches", "build")
+	builds := filepath.Join(p.outputs(), "caches", "build")
 	line := func(o outcome) string {
 		t.Helper()
 		if o.code != 0 {

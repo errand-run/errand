@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/errand-run/errand/internal/project"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -53,6 +54,11 @@ type scene struct {
 	env  []string
 	// the errand typed, when it is not the one just built ( another version of it )
 	program string
+}
+
+// outputs: where errand writes for the project here -- in the store here, by project ( ADR 0050 )
+func (p *scene) outputs() string {
+	return project.OutputsOf(filepath.Join(filepath.Dir(p.root), "cache", "main"), p.root)
 }
 
 func newPlace(t *testing.T) *scene {
@@ -153,7 +159,7 @@ func (p *scene) errand(stdin string, args ...string) outcome {
 func (p *scene) latest() (string, runinfo.Record, bool) {
 	var newest string
 	var at float64
-	_ = filepath.Walk(filepath.Join(p.root, "errand-outputs", "runs"), func(path string, info os.FileInfo, err error) error {
+	_ = filepath.Walk(filepath.Join(p.outputs(), "runs"), func(path string, info os.FileInfo, err error) error {
 		if err == nil && info.Name() == runinfo.LaunchName {
 			if r, ok := runinfo.ReadRecord(path); ok && r.Started >= at {
 				newest, at = filepath.Dir(path), r.Started
@@ -186,7 +192,7 @@ func TestACommandIsRunAndRecorded(t *testing.T) {
 		t.Fatalf("its record: %+v", r)
 	}
 	// one directory per run, under what was typed to run it; the streams as they were written, and both as they came
-	if rel, _ := filepath.Rel(p.root, o.leaf); !strings.HasPrefix(rel, "errand-outputs/runs/sh/") {
+	if rel, _ := filepath.Rel(p.outputs(), o.leaf); !strings.HasPrefix(rel, "runs/sh/") { // ( in the store here, ADR 0050 )
 		t.Errorf("filed under %s", rel)
 	}
 	if got := read(t, filepath.Join(o.leaf, "stdout.txt")); got != "to-out\nmore\n" {
@@ -218,7 +224,7 @@ func TestACommandIsRunAndRecorded(t *testing.T) {
 func TestExitCodes(t *testing.T) {
 	p := newPlace(t)
 	o := p.errand("", "run", "sh", "-c", "echo before the end >&2; exit 3")
-	if o.code != 3 || o.result.Status != "FAIL" || *o.result.Error != "exit 3\nbefore the end" || !strings.Contains(o.err, "↳ errand-outputs/runs/sh/") {
+	if o.code != 3 || o.result.Status != "FAIL" || *o.result.Error != "exit 3\nbefore the end" || !strings.Contains(o.err, "↳ "+p.outputs()+"/runs/sh/") {
 		t.Errorf("a failure: exit %d, %+v, said %q", o.code, o.result.Error, o.err)
 	}
 	if o = p.errand("", "run", "sh", "-c", "exit 77"); o.code != 0 || o.result.Status != "SKIP" || !strings.Contains(o.err, "│ SKIP") {
@@ -497,7 +503,7 @@ errand.default_env = "a"
 		t.Errorf("a grid of a tag, with another separator: %q %q", lines(o), o.err)
 	}
 	// each run has its record: the same stamp, a name of its own
-	runs, _ := filepath.Glob(filepath.Join(p.root, "errand-outputs", "runs", "one.sh", "*args=x,y*"))
+	runs, _ := filepath.Glob(filepath.Join(p.outputs(), "runs", "one.sh", "*args=x,y*"))
 	if len(runs) < 2 || filepath.Base(runs[0])[:19] != filepath.Base(runs[len(runs)-1])[:19] {
 		t.Errorf("the runs of the grid: %v", runs)
 	}
@@ -2226,7 +2232,7 @@ errand.envs[ "b" ] = errand.Env( [ errand.Apptainer( image = "images/b.sif", rec
 	recipe := func(body string) { p.write("images/a.def", body) }
 	recipe("Bootstrap: docker\nFrom: alpine\n")
 	image := filepath.Join(p.root, "images", "a.sif")
-	records := filepath.Join(p.root, "errand-outputs", "builds", "records")
+	records := filepath.Join(p.outputs(), "builds", "records")
 	builds := func() int { return nLines(p.builds()) }
 	state := func(env string) string {
 		o := p.errand("", "envs", env)
@@ -2545,7 +2551,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.`+class+
 				t.Errorf("pip: exit %d, %q, built %d times", o.code, o.err, builds()-before)
 			}
 			// an image errand builds is never adopted ( ADR 0044 ): without its record, it is built again
-			_ = os.RemoveAll(filepath.Join(p.root, "errand-outputs", "builds", "records"))
+			_ = os.RemoveAll(filepath.Join(p.outputs(), "builds", "records"))
 			before = builds()
 			if out := envs("d"); !strings.Contains(out, "stale") {
 				t.Errorf("without its record: %q", out)
@@ -2709,7 +2715,7 @@ errand.envs[ "single" ] = errand.Env( [ errand.Apptainer( image = "images/s.sif"
 		return fmt.Errorf("%s in none of %v", rel, p.places())
 	}
 	image := filepath.Join(p.root, "images", "c.sif")
-	records := filepath.Join(p.root, "errand-outputs", "builds", "records", "apptainer-c.sif-*.json")
+	records := filepath.Join(p.outputs(), "builds", "records", "apptainer-c.sif-*.json")
 
 	// not made yet, and said so; a dry run says where it would be made
 	if o := p.errand("", "envs", "here"); !strings.Contains(o.out, "not built") {

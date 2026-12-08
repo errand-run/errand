@@ -104,7 +104,13 @@ class Env:
 
 
 def check_stack( stack, where = "" ):
-    """What a stack must look like: said where it is written, not on the day somebody first runs in it."""
+    """What a stack must look like: said where it is written, not on the day somebody first runs in it. A `Store` is said
+    to the machine the `Ssh` before it reaches, and takes no place of its own ( ADR 0050 )."""
+    for i, layer in enumerate( stack ):
+        if isinstance( layer, L.Store ) and not any( isinstance( l, L.Ssh ) for l in stack[ :i ] ):
+            raise ValueError( f"a Store with no Ssh before it{where}: here, the store is "
+                              f"`errand.local_store = errand.Store( {layer.path!r} )` ( ADR 0050 )" )
+    stack = [ l for l in stack if not isinstance( l, L.Store ) ]
     for i, layer in enumerate( stack ):
         kind = type( layer ).__name__
         if isinstance( layer, L.Ssh ) and i:
@@ -146,9 +152,6 @@ class Settings:
     # Where what is built goes, one directory per environment under it: two never share a binary. None: in errand's caches for
     # the project ( `errand.build_dir`, ADR 0039 ), which keeps them tidy; a path from the root: the project's to tidy
     build  : str | None = None
-    # Everything errand writes for this project ( `runs/`, `builds/`, `state/` ), from its root, or absolute.
-    # `$ERRAND_OUTPUTS_DIR` wins; over there, `Ssh( errand_outputs_directory = ... )`.
-    outputs_directory: str = "errand-outputs"
     # What errand builds ( `builds/` above ) somewhere else: another disk, or one directory several projects share
     builds_directory : str | None = None
     # Where a run writes in the project's copy over there ( ADR 0006 ). `{ "results": "back" }`: path patterns ( `results`, a
@@ -164,6 +167,9 @@ class Settings:
 def configure( **kw ):
     """Project-wide settings: the fields of `Settings`."""
     for k, v in kw.items():
+        if k == "outputs_directory":
+            raise TypeError( f"configure( outputs_directory = {v!r} ) is gone: what errand writes for a project ( runs, "
+                             f"snapshots ) is in the store here, `errand.local_store` ( ADR 0050 ); `errand runs path` says where" )
         if not hasattr( settings, k ):
             raise TypeError( f"configure(): unknown setting {k!r}; expected one of {', '.join( vars( settings ) )}" )
         if k == "zones":
@@ -191,7 +197,7 @@ def reset( ):
     for f in dataclasses.fields( Settings ):
         setattr( settings, f.name, getattr( Settings(), f.name ) )
     errand = sys.modules[ "errand" ]
-    errand.default_env = errand.default_run = None
+    errand.default_env = errand.default_run = errand.local_store = None
     envs.clear()
     provided.clear()
     read_too.clear()

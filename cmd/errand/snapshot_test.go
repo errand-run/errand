@@ -39,7 +39,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 	if o.code != 0 || read(t, filepath.Join(p.there(), "a.txt")) != "two, later\n" || !strings.Contains(o.out, "saw two, later") {
 		t.Errorf("the next command: exit %d %q %q", o.code, o.out, o.err)
 	}
-	store := filepath.Join(p.root, "errand-outputs", "state", "snapshots")
+	store := filepath.Join(p.outputs(), "state", "snapshots")
 	tags, _ := filepath.Glob(filepath.Join(store, "20*"))
 	var dirs []string
 	for _, tag := range tags {

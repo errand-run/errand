@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/errand-run/errand/internal/download"
@@ -18,7 +20,18 @@ type Address struct {
 	Raw     string
 	Scheme  string // errand, http, https, file
 	Machine string // errand://: the machine, as `errand machines` names it ( `here`: this one )
-	Path    string // errand://, file://: absolute, on that machine
+	Path    string // errand://, file://: absolute, on that machine, with / ( /C:/x for C:\x )
+}
+
+// Local: the path as the machine that holds it reads it
+func (a Address) Local() string { return localPath(a.Path) }
+
+// localPath: an address's path -> the path of this machine ( on Windows, /C:/x is C:\x )
+func localPath(p string) string {
+	if runtime.GOOS == "windows" && len(p) >= 3 && p[0] == '/' && p[2] == ':' {
+		p = p[1:]
+	}
+	return filepath.FromSlash(p)
 }
 
 // Parse: an address -> what it says. Later protocols ( s3://, ssh://, git+https:// ) are said to be later.

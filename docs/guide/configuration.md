@@ -52,7 +52,7 @@ errand init
 It reads the directory and writes an `errand-project.py` holding, in comments, the runner lines
 that fit the suites it found and a `default_run` to start from, and an `errand-envs.py` holding a
 commented stack of layers to adapt. Nothing is active until you uncomment it. In a git checkout it
-adds `errand-outputs/`, `errand-envs.py` and `errand-vars.py` to `.gitignore`.
+adds `errand-envs.py` and `errand-vars.py` to `.gitignore`: what errand writes for the project is in its store, not in the tree.
 
 It does nothing where an `errand-*.py` already exists; `errand init --force` rewrites
 `errand-project.py` ( an existing `errand-envs.py` is kept either way ).
@@ -61,7 +61,6 @@ It does nothing where an `errand-*.py` already exists; `errand init --force` rew
 
 ```python
 errand.configure(
-    outputs_directory = "errand-outputs",  # everything errand writes for the project
     builds_directory  = None,              # what errand builds, elsewhere: another disk, a shared directory
     build             = None,              # where what is built goes; None: in errand's caches for the project
     src               = [ ],               # paths prepended to every child's PYTHONPATH
@@ -73,8 +72,7 @@ errand.configure(
 
 | | |
 |---|---|
-| `outputs_directory` | where errand writes: `runs/` ( the record of every run ), `builds/`, `caches/`, `state/`. See [Results and records](/guide/output). Relative to the project root, or absolute. `ERRAND_OUTPUTS_DIR` overrides it on one machine; over ssh, [`errand_outputs_directory`](/guide/layers/ssh) does |
-| `builds_directory` | where the disk of a [`Windows`](/guide/layers/windows) virtual machine is kept, elsewhere than `errand-outputs/builds/`: another disk, a shared directory. Relative to the root, or absolute: then the same path on every machine |
+| `builds_directory` | where the disk of a [`Windows`](/guide/layers/windows) virtual machine is kept, elsewhere than the project's `builds/` in the store: another disk, a shared directory. Relative to the root, or absolute: then the same path on every machine |
 | `build` | where what is built goes, `<build>/<env>/`, from the root: the project's to tidy then. None: [a build directory](/guide/caching#build-directories) errand keeps, the `{build_dir}` of [Catch2](/guide/runners/catch2) |
 | `src` | your package layout, so a child process imports your code without an install |
 | `exclude` | directories kept here: never pushed, nor walked for entries. Vendored code, fixtures, what is not computed ( CAD, renders ). A directory can also say it of itself, below |
@@ -100,7 +98,7 @@ The file travels with its directory, makes no project root ( an `errand-*.py` do
 project. One at the root of the project being read is ignored: it speaks for the project above.
 
 An unknown setting is a `TypeError` listing the ones that exist ( the `out` and `state` of an older
-errand among them: what they named is in `errand-outputs/` now ).
+errand among them: what they named is in errand's store now, by project ).
 [Where errand writes](/guide/storage) gathers every place errand writes to.
 
 ## default_run
@@ -111,6 +109,17 @@ errand.default_run = [ "tests/**::*", "bench/solvers.py::*", "make" ]
 
 What a bare `errand run` runs: targets written from the project root, as on the command line, and
 everything they name. With none, `errand run` alone says there is nothing to run.
+
+## local_store
+
+```python
+errand.local_store = errand.Store( "/Volumes/Data/errand" )   # or the path alone
+```
+
+errand's store here: where it keeps the project's runs, its snapshots and what it builds for it, by project
+( `projects/<project>/` ), never in the tree of the sources. `~` and `$NAME` are read here. Unsaid, `~/.cache/errand`.
+Another machine's store is a [`Store`](/guide/layers/ssh#the-store-layer) layer after its `Ssh`. See
+[Where errand writes](/guide/storage#the-project-in-the-store).
 
 ## envs, default_env and runners
 
@@ -155,8 +164,9 @@ asks with a default:
 # errand-envs.py
 import errand
 
-errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = errand.value( "ssh_host", "gpu-box" ),
-                                                     store = errand.value( "ssh_store", None ) ) ],
+store = errand.value( "ssh_store", None )
+errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = errand.value( "ssh_host", "gpu-box" ) ),
+                                         *( [ errand.Store( store ) ] if store else [ ] ) ],
                                        cuda = True )
 ```
 

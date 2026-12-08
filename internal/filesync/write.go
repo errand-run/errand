@@ -455,8 +455,7 @@ func scanOne(path string) entry {
 	must(err)
 	switch {
 	case st.Mode()&os.ModeSymlink != 0:
-		target, _ := os.Readlink(path)
-		return entry{kind: "l", target: target}
+		return entry{kind: "l", target: linkTarget(path)}
 	case st.IsDir():
 		return entry{kind: "d"}
 	}
@@ -620,7 +619,13 @@ func (w *writer) mkdir(key string) { must(os.MkdirAll(w.path(key), 0o777)) }
 func (w *writer) link(key, target string) {
 	p := w.path(key)
 	must(os.MkdirAll(filepath.Dir(p), 0o777))
-	must(os.Symlink(target, p))
+	must(os.Symlink(filepath.FromSlash(target), p))
+}
+
+// linkTarget: where a link points, with / whatever the machine: an entry goes from one machine to another
+func linkTarget(path string) string {
+	target, _ := os.Readlink(path)
+	return filepath.ToSlash(target)
 }
 
 func (w *writer) begin(key string) *handle {
@@ -888,16 +893,25 @@ func zonesSaid(sel *Selection) string {
 	return "; declared: " + strings.Join(zs, ", ")
 }
 
+// sayConflicts: the files of a cache zone that are not the same on both sides -- one line per zone, with one of them
+// as an example: a zone of memos differs by dozens of files at every push, and each side keeps its own anyway
 func sayConflicts(conflicts [][2]string, where string, say func(string)) {
-	for i, c := range conflicts {
-		if i == 20 {
-			break
+	var zones []string
+	by := map[string][]string{}
+	for _, c := range conflicts {
+		if _, ok := by[c[1]]; !ok {
+			zones = append(zones, c[1])
 		}
-		say(fmt.Sprintf("  %s: not the same here and on %s, in %s -- each side keeps its own. A cache "+
-			"never replaces a file: give it a name that changes with its contents, or remove the wrong one", c[0], where, c[1]))
+		by[c[1]] = append(by[c[1]], c[0])
 	}
-	if len(conflicts) > 20 {
-		say(fmt.Sprintf("  ...and %d more", len(conflicts)-20))
+	for _, z := range zones {
+		files := by[z]
+		what := files[0]
+		if len(files) > 1 {
+			what = fmt.Sprintf("%d files ( %s, … )", len(files), files[0])
+		}
+		say(fmt.Sprintf("  %s: %s not the same here and on %s -- each side keeps its own. A cache never replaces a file: "+
+			"give it a name that changes with its contents, or remove the wrong one", z, what, where))
 	}
 }
 

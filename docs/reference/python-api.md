@@ -13,7 +13,7 @@ A project file needs `import errand`, then:
 
 | | |
 |---|---|
-| declaring | `configure`, `envs`, `Env`, `default_env`, `default_run`, `runners`, `providers`, `value` |
+| declaring | `configure`, `envs`, `Env`, `default_env`, `default_run`, `local_store`, `runners`, `providers`, `value` |
 | layers | `Vars` `Venv` `Micromamba` `Conda` `Uv` `Nix` `Guix` `Module` `Apptainer` `Docker` `Podman` `Ssh` `Slurm` `Mpi` `Preload` `Windows` `WindowsBox` `Missing` |
 | runners | `Runner` `Errand` `Pytest` `Catch2` `Cargo` `Python` `Executable` |
 | servers | `serve`, `http`, `Server`, `ServeError` |
@@ -370,13 +370,12 @@ In the project's `errand-*.py` files; see [Configuration](/guide/configuration).
 ### configure
 
 ```python
-errand.configure( outputs_directory = "errand-outputs", builds_directory = None, build = None,
+errand.configure( builds_directory = None, build = None,
                   src = [ ], exclude = [ ], zones = { }, output = "bar", open = False )
 ```
 
 | | |
 |---|---|
-| `outputs_directory` | where errand writes for the project: `runs/`, `builds/`, `state/`. Relative to the root, or absolute; `ERRAND_OUTPUTS_DIR` overrides it on one machine |
 | `builds_directory` | what errand builds for the project that is not the project's own, elsewhere than `errand-outputs/builds/`; today only a `Windows` layer's disk image. Relative to the root, or absolute |
 | `build` | where what the project builds goes, one directory per environment: `<build>/<env>/`, from the root, the project's to tidy. `None`: errand's caches for the project, `errand-outputs/caches/build/<env>/main`, which errand tidies ( [`build_dir`](#build-dir) ) |
 | `src` | paths prepended to every child's `PYTHONPATH` |
@@ -386,6 +385,16 @@ errand.configure( outputs_directory = "errand-outputs", builds_directory = None,
 | `open` | `True`: each run's page opened in the browser as it starts, as `errand run -O`; `ERRAND_OPEN=0` overrides it |
 
 An unknown setting is a `TypeError` listing the ones that exist.
+
+### local_store
+
+```python
+errand.local_store = errand.Store( "/Volumes/Data/errand" )   # or the path alone; None: ~/.cache/errand
+```
+
+errand's store here ( ADR 0050 ): where it keeps the project's runs, its snapshots and what it builds for it, under
+`projects/<project>/`, never in the tree of the sources. `errand runs path` says where the runs are.
+`configure( outputs_directory = … )` is gone.
 
 ### envs, Env, default_env
 
@@ -452,7 +461,8 @@ Every argument is a keyword with a default unless shown otherwise.
 | `Apptainer` | `Apptainer( image = "", recipe = None, flags = [ ], mounts = { }, pip = [ ], fakeroot = False, scratch = None, build_flags = [ ], build_on = None, install = None, run_from = None, exe = "apptainer" )` | [Containers](/guide/layers/containers) |
 | `Docker` | `Docker( image = "", recipe = None, flags = [ ], mounts = { }, pip = [ ], engine = "docker", user = "caller" )` | [Containers](/guide/layers/containers) |
 | `Podman` | `Docker` with `engine = "podman"`, `user = None` | [Containers](/guide/layers/containers) |
-| `Ssh` | `Ssh( host, python = "python3", options = [ ], also = [ ], errand_outputs_directory = None, store = None, user = None, jump = None, shared = None )`; `store`: errand's store on that machine, everything it keeps there, in place of `~/.cache/errand` ( one per machine ); `shared`: a machine shared with others, where what errand keeps goes sooner ( `None`: as the machine says, shared under Slurm ) | [Ssh](/guide/layers/ssh) |
+| `Ssh` | `Ssh( host, python = "python3", options = [ ], also = [ ], errand_outputs_directory = None, user = None, jump = None, shared = None )`; `shared`: a machine shared with others, where what errand keeps goes sooner ( `None`: as the machine says, shared under Slurm ) | [Ssh](/guide/layers/ssh) |
+| `Store` | `Store( first, *more, fast = False, purged = False, max = None )`, after an `Ssh`: errand's store on the machine the layers before it reach, in place of `~/.cache/errand`; `~` and `$NAME` read there; each argument a `StoreDir( path, fast, purged, max )` or a path; one directory for now ( ADR 0050 ) | [Ssh](/guide/layers/ssh#the-store-layer) |
 | `Slurm` | `Slurm( partition = None, nodes = None, cpus = None, gpus = None, time = None, account = None, nodelist = None, qos = None, watch = None, ntasks_per_node = None, mpi = None, extra = [ ], keep_alive = None, allocation = None )` | [Slurm](/guide/layers/slurm) |
 | `Mpi` | `Mpi( launcher = "mpiexec", np = "-n", flags = [ ] )` | [MPI](/guide/layers/mpi) |
 | `Preload` | `Preload( *modules, learn = True )` | [Preload](/guide/layers/preload) |

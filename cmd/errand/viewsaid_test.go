@@ -15,7 +15,7 @@ func TestWhereAViewOpens(t *testing.T) {
 	p.write("job.sh", "#!/bin/sh\neval \"$ERRAND_STEPS_SH\"\necho x > \"$ERRAND_OUT_DIR/shell.html\"; view shell.html; echo done\n")
 	check := func(what string, o outcome, name string) {
 		t.Helper()
-		at := strings.Index(o.err, "↗ "+name+"  file://"+strings.ReplaceAll(p.root, " ", "%20")+"/errand-outputs/")
+		at := strings.Index(o.err, "↗ "+name+"  file://"+strings.ReplaceAll(p.outputs(), " ", "%20")+"/")
 		if o.code != 0 || at < 0 || strings.Contains(o.out+o.err, "OUTPUT:") || strings.Contains(o.err, p.far) {
 			t.Errorf("%s: exit %d\n%s\n%s", what, o.code, o.out, o.err)
 		}
@@ -31,7 +31,7 @@ func TestWhereAViewOpens(t *testing.T) {
 	if o = p.errand("", "run", "-q", "-o", "job.py"); strings.Contains(o.err, "Report") {
 		t.Errorf("-q: %q", o.err)
 	}
-	logs, _ := filepath.Glob(filepath.Join(p.root, "errand-outputs", "runs", "*", "*", "output.txt"))
+	logs, _ := filepath.Glob(filepath.Join(p.outputs(), "runs", "*", "*", "output.txt"))
 	if len(logs) == 0 {
 		t.Error("no output kept")
 	}

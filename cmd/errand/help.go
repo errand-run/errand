@@ -113,6 +113,7 @@ var verbs = []struct{ name, what, usage, options string }{
   --dry-run                    say what would go, and remove nothing`},
 	{"build-dir", "where what a project builds goes, made: cmake -B \"$( errand build-dir )\"", "errand build-dir [--env ENV] [NAME]", `
   --env ENV                    the environment it is built in, each its own; its machine's path, when it is elsewhere`},
+	{"runs", "where the project's runs are, in errand's store here: errand runs path [bench.py/latest | ID]", "errand runs path [WHAT]", ""},
 	{"python", "the interpreter an environment runs, on its machine: for an editor, or $( errand python ) x.py", "errand python [--env ENV]", ""},
 	{"check", "what errand believes, against what is there: the copies, what the next push would do, the runs in one place only", "errand check [MACHINE...] [--fix] [--bring] [--all] [--json]", `
   --fix                        put right what loses nothing: records of what is gone, locks nobody holds

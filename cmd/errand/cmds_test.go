@@ -114,9 +114,9 @@ errand.default_run = [ "tests/sub/**::*" ]
 		t.Errorf("machines forget: %q", o.err)
 	}
 	// caches
-	cache := filepath.Join(p.root, "errand-outputs", "caches", "lib")
+	cache := filepath.Join(p.outputs(), "caches", "lib")
 	_ = os.MkdirAll(filepath.Join(cache, "journals"), 0o755)
-	if o = p.errand("", "caches"); o.code != 0 || !strings.Contains(o.out, "errand-outputs/caches") {
+	if o = p.errand("", "caches"); o.code != 0 || !strings.Contains(o.out, filepath.Join(p.outputs(), "caches")) {
 		t.Errorf("caches: %d %q %q", o.code, o.out, o.err)
 	}
 	// init
@@ -132,8 +132,8 @@ errand.default_run = [ "tests/sub/**::*" ]
 	if text := read(t, filepath.Join(other, "errand-project.py")); !strings.Contains(text, "# errand.runners.replace( errand.Pytest( dirs = [ 'tests' ] ) )") || !strings.Contains(text, "# errand.default_run = [ 'tests/**::*' ]") {
 		t.Errorf("init wrote: %s", text)
 	}
-	if !strings.Contains(read(t, filepath.Join(other, ".gitignore")), "errand-outputs/") {
-		t.Errorf("init said nothing to git")
+	if ignored := read(t, filepath.Join(other, ".gitignore")); !strings.Contains(ignored, "errand-envs.py") || strings.Contains(ignored, "errand-outputs") {
+		t.Errorf("init said to git: %s ( nothing of errand's in the tree: ADR 0050 )", ignored)
 	}
 }
 
@@ -161,7 +161,7 @@ func TestAShell(t *testing.T) {
 	if code, _ := s.finish(); code != 0 {
 		t.Errorf("a shell that was left: exit %d\n%s", code, s.said())
 	}
-	if runs, _ := filepath.Glob(filepath.Join(p.root, "errand-outputs", "runs", "*")); len(runs) != 0 {
+	if runs, _ := filepath.Glob(filepath.Join(p.outputs(), "runs", "*")); len(runs) != 0 {
 		t.Errorf("a shell is not recorded: %q", runs)
 	}
 }

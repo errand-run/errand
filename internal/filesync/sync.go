@@ -461,8 +461,7 @@ func scanTree(root string, sel *Selection, cache map[string]entry, hashing bool)
 			}
 			switch {
 			case mode&os.ModeSymlink != 0:
-				target, _ := os.Readlink(path)
-				out.entries[key] = entry{kind: "l", target: target}
+				out.entries[key] = entry{kind: "l", target: linkTarget(path)}
 			case mode.IsDir():
 				out.entries[key] = entry{kind: "d"}
 				if err := walk(path, key+"/", real+"/"); err != nil {

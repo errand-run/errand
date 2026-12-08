@@ -377,7 +377,9 @@ func (a *Place) hand(s runinfo.LaunchSpec, at int, id, leaf, root string) (alloc
 			environ = os.Environ()
 		}
 		flags := layer.SlurmFlags(sized, want.CPUs, want.RAM, want.GPUs, want.Exclusive, s.Time, want.Tasks)
-		line := "exec " + layer.Quote(kit.SelfPath()) + " place --alloc " + layer.Quote(dir)
+		// ( USR1, the word that a run was handed over, is ignored until the agent listens for it: sent between the
+		// start of the job and that moment, it ended the allocation at once -- slurm job 1467477 on Jean Zay, 0:10 )
+		line := "trap '' USR1; exec " + layer.Quote(kit.SelfPath()) + " place --alloc " + layer.Quote(dir)
 		argv := append(append([]string{"sbatch", "--parsable"}, flags...),
 			"--job-name", "errand-"+filepath.Base(dir), "--output", dir+".out", "--chdir", root, "--wrap", line)
 		cmd, err := layer.Wrap(s.Stack[:at], layer.Command{Argv: argv}, layer.Context{Root: root, Tags: s.Tags, Environ: environ})
@@ -415,7 +417,9 @@ func (a *Place) hand(s runinfo.LaunchSpec, at int, id, leaf, root string) (alloc
 	if err := kit.AppendLine(handedFile(dir), handed{Run: id, Spec: &step}); err != nil { // ( one writer at a time: the lock above )
 		return al, dir, there, err
 	}
-	poke(al.Slurm)
+	if state == "RUNNING" { // its agent is there: told now; one that has not started reads what it was handed as it starts
+		poke(al.Slurm)
+	}
 	slurmKept.Lock()
 	slurmKept.at = time.Time{} // ( what was known of the jobs is of before this one was handed over )
 	slurmKept.Unlock()

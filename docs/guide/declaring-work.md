@@ -170,7 +170,7 @@ a file that declares nothing.
 ## What a run leaves
 
 ```text
-errand-outputs/runs/test_primes.py/sieve/
+<store>/main/projects/<project>/runs/test_primes.py/sieve/
   2026-09-24_18h04m11-local@thishost-n=100000/
     result.json          status, duration, RAM, params, results, tags
     output.txt           what it printed

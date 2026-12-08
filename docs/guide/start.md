@@ -12,8 +12,8 @@ errand run train.py --lr 1e-3      # a .py: run by the python of the place
 ```
 
 The first word after errand's options is a `.py`, a file to execute, or a command; everything after
-it belongs to that command. Each run is recorded in `errand-outputs/runs/`: what ran, how it ended,
-what it printed.
+it belongs to that command. Each run is recorded in errand's store, never among your sources: what ran, how it ended, what it
+printed. `errand web` shows them; `errand runs path` says where they are.
 
 ```bash
 errand run -O train.py --lr 1e-3   # -O, --open: its page in the browser, live
@@ -69,7 +69,7 @@ errand run --env cluster -o ./simulate                 # a directory per run, br
 ```
 
 The command gets `$ERRAND_OUT_DIR`, a fresh directory for this run, made over there and fetched into
-`errand-outputs/runs/` here; `-o` shows what it writes there as its results. → [Results and records](./output)
+the run's record here; `-o` shows what it writes there as its results. → [Results and records](./output)
 
 ## 5. Let it run, and find it again
 

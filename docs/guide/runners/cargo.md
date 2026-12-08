@@ -41,12 +41,12 @@ counts: `results: { passed: 3, failed: 0, skipped: 1 }`, an ignored test being a
 unit tests in `src/lib.rs` and an integration test in `tests/coverage.rs`, two test targets:
 
 ```text
-  build: env 'CARGO_TARGET_DIR=errand-outputs/caches/build/local/main/target' 'cargo' test --no-run --manifest-path 'Cargo.toml'
+  build: env 'CARGO_TARGET_DIR=/home/me/.cache/errand/main/projects/05-cargo/caches/build/local/main/target' 'cargo' test --no-run --manifest-path 'Cargo.toml'
   2 runs
 ▸ laptop
   ▸ src/lib.rs::*
-    ↗ file:///home/me/05-cargo/errand-outputs/runs/src/lib.rs/2026-12-01_10h56m39-local@laptop/
-    │      Running unittests src/lib.rs (errand-outputs/caches/build/local/main/target/debug/deps/intervals-61757a7b3ff09660)
+    ↗ file:///home/me/.cache/errand/main/projects/05-cargo/runs/src/lib.rs/2026-12-01_10h56m39-local@laptop/
+    │      Running unittests src/lib.rs (/home/me/.cache/errand/main/projects/05-cargo/caches/build/local/main/target/debug/deps/intervals-61757a7b3ff09660)
     │ running 4 tests
     │ …
     │ test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s

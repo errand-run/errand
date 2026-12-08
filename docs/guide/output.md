@@ -1,17 +1,18 @@
 # Results and records
 
 ```bash
-errand run --env cluster train.py                  # its record comes back, in errand-outputs/runs/
+errand run --env cluster train.py                  # its record comes back, into errand's store here
 errand run --env cluster -o train.py               # train.py writes into $ERRAND_OUT_DIR, its run's directory
-ls errand-outputs/runs/train.py/                   # one directory per run, and latest
+ls $( errand runs path train.py )                  # one directory per run, and latest
 errand run --out "results/{env}/{when}" train.py   # the same, in your own layout
 ```
 
-Every run leaves a **record** in the project: what ran, where, when, how it ended, and what it
+Every run leaves a **record**: what ran, where, when, how it ended, and what it
 printed, in a directory of its own named by when, where and with what. With `-o`, that directory is
 also the run's, for the files it writes: brought back from wherever it ran, shown on the terminal and
-in [`errand web`](./web), and never shared with another run. Everything is plain files under
-`errand-outputs/`: no database, nothing to query but the tree.
+in [`errand web`](./web), and never shared with another run. Everything is plain files in errand's
+store here, by project ( `~/.cache/errand/main/projects/<project>/`, never in the tree of the sources ): no database,
+nothing to query but the tree. `errand web` browses it; `errand runs path` says where it is.
 
 ## On the terminal
 
@@ -19,7 +20,7 @@ in [`errand web`](./web), and never shared with another run. Everything is plain
 ▸ lmo → micromamba:torch                                             ↑ 3 files · 12 kB · 410 ms
   ▸ solve.py
     ↗ http://127.0.0.1:8765/r/c7de7f9b8923a006
-    ↗ file:///home/me/proj/errand-outputs/runs/solve.py/2026-11-18_14h04m33-torch@lmo/
+    ↗ file:///home/me/.cache/errand/main/projects/proj/runs/solve.py/2026-11-18_14h04m33-torch@lmo/
     │ it 2 residual 1.0e-02
     │ warning: slow convergence
     │ PASS solve.py  903 ms · residual 0.001
@@ -29,13 +30,13 @@ in [`errand web`](./web), and never shared with another run. Everything is plain
 ▸ laptop
   ▸ broken.py
     ↗ http://127.0.0.1:8765/r/ce5909f01a866c5a
-    ↗ file:///home/me/proj/errand-outputs/runs/broken.py/2026-11-18_14h06m02-local@laptop/
+    ↗ file:///home/me/.cache/errand/main/projects/proj/runs/broken.py/2026-11-18_14h06m02-local@laptop/
     │ Traceback (most recent call last):
     │   File "/home/me/proj/broken.py", line 4, in <module>
     │     raise ValueError( "the matrix is singular" )
     │ ValueError: the matrix is singular
     │ FAIL broken.py  32 ms
-    │ ↳ errand-outputs/runs/broken.py/2026-11-18_14h06m02-local@laptop/output.txt
+    │ ↳ /home/me/.cache/errand/main/projects/proj/runs/broken.py/2026-11-18_14h06m02-local@laptop/output.txt
 ```
 
 A run starts with where it runs: the machine and its layers, with what was pushed there on the
@@ -151,7 +152,7 @@ runs, stay where they are ( [Results are pulled, not pushed](./sync#results-are-
 ## The runs tree
 
 ```text
-errand-outputs/runs/
+<store>/main/projects/<project>/runs/
   train.py/
     2026-09-25_18h04m11-gpu@gpu-box/
     2026-09-25_18h11m02-local@laptop/
@@ -275,10 +276,12 @@ delete it, or half the runs, and the next run writes it again. Numbers are summa
 
 ## What else is on disk
 
-Everything errand writes for a project is in one directory at its root:
+Everything errand writes for a project is in one directory of errand's store here, never in the tree of its sources
+( ADR 0050 ):
 
 ```text
-errand-outputs/
+<store>/main/projects/<project>/     <project>: its root from the home, directories joined by --
+  root      the project's root
   runs/     the record of every run, as above
   caches/   the libraries' caches ( $ERRAND_CACHES ), and the build directories errand gives
             ( build/<env>/ )
@@ -288,16 +291,16 @@ errand-outputs/
             errand makes for itself ( a listing, a shell )
 ```
 
-`runs/` is for you to read; `state/` is not. `errand init` adds `errand-outputs/` to `.gitignore`.
-Delete `errand-outputs/runs/` and you have deleted the records, nothing else.
+`runs/` is for you to read; `state/` is not. Delete `runs/` and you have deleted the records, nothing
+else.
 
 The queue of the machine is elsewhere, outside any project: see [Sharing a machine](./machine).
 
 ## Where the tree goes
 
-`errand.configure( outputs_directory = "errand-outputs" )` moves it, relative to the project root or
-absolute; `ERRAND_OUTPUTS_DIR` overrides it on one machine, for a scratch disk. `builds_directory`
-moves the virtual machines' images alone. Over ssh, [`Ssh( errand_outputs_directory = … )`](./layers/ssh) puts the
+It follows errand's store here: `errand.local_store = errand.Store( "/Volumes/Data/errand" )` puts it on that disk.
+`builds_directory` moves the virtual machines' images alone. A file you want in the tree comes there on purpose:
+`--pull DIR`, or a `back` zone. Over ssh, [`Ssh( errand_outputs_directory = … )`](./layers/ssh) puts the
 other machine's tree on its scratch. See [Configuration](./configuration) and
 [Where errand writes](./storage).
 

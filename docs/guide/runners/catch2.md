@@ -53,16 +53,16 @@ errand.runners.replace( errand.Catch2(
 `errand run` compiles first, then runs:
 
 ```text
-  build: cmake -S . -B errand-outputs/caches/build/local/main -DCMAKE_BUILD_TYPE=Release
-  build: cmake --build errand-outputs/caches/build/local/main --parallel
+  build: cmake -S . -B /home/me/.cache/errand/main/projects/04-catch2/caches/build/local/main -DCMAKE_BUILD_TYPE=Release
+  build: cmake --build /home/me/.cache/errand/main/projects/04-catch2/caches/build/local/main --parallel
   2 runs
 ▸ laptop
   ▸ tests/test_edges.cpp::*
-    ↗ file:///home/me/04-catch2/errand-outputs/runs/tests/test_edges.cpp/2026-12-01_11h02m07-local@laptop/
+    ↗ file:///home/me/.cache/errand/main/projects/04-catch2/runs/tests/test_edges.cpp/2026-12-01_11h02m07-local@laptop/
     │ PASS tests/test_edges.cpp::*  9 ms · 3 passed · assertions 3
 ▸ laptop
   ▸ tests/test_stats.cpp::*
-    ↗ file:///home/me/04-catch2/errand-outputs/runs/tests/test_stats.cpp/2026-12-01_11h02m07-local@laptop/
+    ↗ file:///home/me/.cache/errand/main/projects/04-catch2/runs/tests/test_stats.cpp/2026-12-01_11h02m07-local@laptop/
     │ PASS tests/test_stats.cpp::*  1.9 s · 5 passed · mean_10k_ns 9079.9 · median_10k_ns 9371.57 · assertions 6
 ==============================================
   all good

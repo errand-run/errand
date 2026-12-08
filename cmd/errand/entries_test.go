@@ -153,7 +153,7 @@ func TestWhatAFileHolds(t *testing.T) {
 	if !strings.Contains(o.err, "3 passed · 1 failed") || !strings.Contains(o.err, "1 passed · 1 skipped") {
 		t.Errorf("what each tool reported is not said with its run:\n%s", o.err)
 	}
-	leaf := filepath.Join(p.root, "errand-outputs", "runs", "tests", "test_a.py", "latest")
+	leaf := filepath.Join(p.outputs(), "runs", "tests", "test_a.py", "latest")
 	res, ok := runinfo.ReadRecord(filepath.Join(leaf, runinfo.ResultName))
 	if !ok || res.Status != "FAIL" || res.Error == nil || !strings.Contains(*res.Error, "1 failed: test_bad -- AssertionError: one is not two") {
 		t.Fatalf("the record of the file that fails: %+v", res)
@@ -168,7 +168,7 @@ func TestWhatAFileHolds(t *testing.T) {
 	if res.File != "tests/test_a.py" || res.Name != "tests/test_a.py" || kit.Num(res.Results["passed"], -1) != 3 {
 		t.Errorf("filed under its file, with its counts: %+v", res)
 	}
-	other, _ := runinfo.ReadRecord(filepath.Join(p.root, "errand-outputs", "runs", "tests", "sub", "test_b.py", "latest", runinfo.ResultName))
+	other, _ := runinfo.ReadRecord(filepath.Join(p.outputs(), "runs", "tests", "sub", "test_b.py", "latest", runinfo.ResultName))
 	if other.Status != "PASS" || len(other.Entries) != 2 || other.Entries[1].Status != "SKIP" || other.Entries[1].Message != "not here" {
 		t.Errorf("a skipped entry is said skipped, with its word: %+v", other)
 	}
@@ -207,10 +207,10 @@ func TestWhatAFileHolds(t *testing.T) {
 		!strings.HasSuffix(got[1], " tests/test_a.py::test_ok tests/test_a.py::test_other tests/test_a.py::TestK::test_m") {
 		t.Fatalf("listed once, then one run of those that match, a class's by their own name too: exit %d, asked %q\n%s", o.code, got, o.err)
 	}
-	if left, _ := filepath.Glob(filepath.Join(p.root, "errand-outputs", "state", "aside", "*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(p.outputs(), "state", "aside", "*")); len(left) != 0 {
 		t.Errorf("a listing is errand's own: nothing of it is kept, %q", left)
 	}
-	if _, err := os.Stat(filepath.Join(p.root, "errand-outputs", "runs", "list")); err == nil {
+	if _, err := os.Stat(filepath.Join(p.outputs(), "runs", "list")); err == nil {
 		t.Errorf("a listing was filed among the runs")
 	}
 
@@ -300,7 +300,7 @@ func TestSeveralRunsAtOnce(t *testing.T) {
 	if o.code != 1 || !strings.Contains(o.err, "tests/test_a.py::*  1/3") || !strings.Contains(o.err, "tests/test_a.py::*  3/3") {
 		t.Errorf("each of the three is named: exit %d\n%s", o.code, o.err)
 	}
-	records, _ := filepath.Glob(filepath.Join(p.root, "errand-outputs", "runs", "tests", "test_a.py", "*of3*", runinfo.ResultName))
+	records, _ := filepath.Glob(filepath.Join(p.outputs(), "runs", "tests", "test_a.py", "*of3*", runinfo.ResultName))
 	if len(records) != 3 {
 		t.Errorf("a directory each, of the same file: %q", records)
 	}
@@ -400,7 +400,7 @@ type ran struct {
 
 func (p *scene) ran(name string) []ran {
 	var out []ran
-	_ = filepath.Walk(filepath.Join(p.root, "errand-outputs", "runs", filepath.FromSlash(name)), func(path string, info os.FileInfo, err error) error {
+	_ = filepath.Walk(filepath.Join(p.outputs(), "runs", filepath.FromSlash(name)), func(path string, info os.FileInfo, err error) error {
 		if err == nil && info.Name() == runinfo.ResultName {
 			if r, ok := runinfo.ReadRecord(path); ok {
 				out = append(out, ran{filepath.Dir(path), r})

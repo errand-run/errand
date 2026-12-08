@@ -2,7 +2,7 @@
 
 ```python
 Ssh( host, python = "python3", options = [ ], also = [ ],
-     errand_outputs_directory = None, store = None, user = None, jump = None, shared = None )
+     errand_outputs_directory = None, user = None, jump = None, shared = None )
 ```
 
 Everything after it runs on `host`. The project is pushed there before the command, into a
@@ -46,7 +46,6 @@ It **must be the first layer**: `errand.Env()` refuses a stack where it is not.
 | `user` | the login over there, when `host` does not say it ( `User` in `~/.ssh/config` ) |
 | `jump` | a gateway to go through, or a list of them in order ( `ProxyJump` in `~/.ssh/config` ): `"me@gate.example.org"`. See [below](#a-gateway-on-the-way) |
 | `also` | sibling checkouts the work needs ( `[ "../loom" ]` ), pushed beside the project over there, as here |
-| `store` | errand's store on that machine, where it keeps everything of its own there ( its program and agents, environments and images, the places the runs run in, the tools' caches ), in place of `~/.cache/errand`: `"$WORK/errand"`, `"/data/errand"`. See [below](#where-errand-keeps-everything) |
 | `shared` | a machine shared with others: what errand leaves there goes sooner, and no port is kept. `None`: as the machine says ( Slurm there: shared ). See [On a shared machine](../agents#on-a-shared-machine) |
 | `errand_outputs_directory` | where errand writes for the project over there: runs, builds, state. Say `/scratch/me/proj-out`; each place then holds a symlink `errand-outputs` to it. See [Where errand writes](../storage) |
 
@@ -103,22 +102,39 @@ The path of the sources over there is the place's, and may change from one run t
 
 ## Where errand keeps everything
 
-errand keeps everything of its own on a machine in one directory, its **store**: its program and its agents, the
-environments and images it builds, the places the runs run in and their builds, the copies of data `errand.local_path`
-made, the caches of the tools it runs. By default it is `~/.cache/errand`. A home may be slow ( NFS ), small, or shared with
-machines that do not see the fast disk; `store` puts it on a disk with room:
+errand keeps everything of its own on a machine in one directory, its **store**: the environments and images it builds,
+the places the runs run in and their builds, the copies of data `errand.local_path` made, the caches of the tools it runs.
+By default it is `~/.cache/errand`. A home may be slow ( NFS ), small, or shared with machines that do not see the fast
+disk; a [`Store`](#the-store-layer) layer after the `Ssh` puts it on a disk with room:
 
 ```python
-errand.Ssh( host = "cluster", store = "$WORK/errand" )   # a cluster's work disk
-errand.Ssh( host = "gpu-box", store = "/data/errand" )   # a workstation's data disk
+[ errand.Ssh( host = "cluster" ), errand.Store( "$WORK/errand" ) ]        # a cluster's work disk
+[ errand.Ssh( host = "gpu-box" ), errand.Store( "/data/errand" ) ]        # a workstation's data disk
+[ errand.Ssh( host = "hpc" ), errand.Store( "/workdir/$USER/errand" ) ]   # whoever runs it
 ```
 
-`~` and `$NAME` are that machine's, read by your interactive shell there; a variable it does not have is an error, and a
-relative path is from the home. The directory is made if it is not there. It wins over `ERRAND_CACHE_DIR`, which a shell
-profile over there may set ( [Where errand writes](../storage#the-per-user-directory-cache-errand) ). Under `Slurm`, it must
-be a directory the compute nodes see too.
+`~` and `$NAME` are that machine's, read by your interactive shell there, for your account: a project shared by several
+people writes `$USER` rather than a login. A variable the machine does not have is an error, and a relative path is from the
+home. The directory is made if it is not there. It wins over `ERRAND_CACHE_DIR`, which a shell profile over there may set
+( [Where errand writes](../storage#the-per-user-directory-cache-errand) ). Under `Slurm`, it must be a directory the compute
+nodes see too.
 
-There is one store per machine: every project that goes there names the same one, or none.
+Write it once, in a list the environments of that machine share ( `LMO = [ errand.Ssh( … ), errand.Store( … ) ]`, then
+`errand.Env( [ *LMO, … ] )` ): two environments, or two projects, that give one machine two stores build everything twice.
+
+### The Store layer
+
+```python
+Store( first, *more, fast = False, purged = False, max = None )
+StoreDir( path, fast = False, purged = False, max = None )
+```
+
+It applies to the machine the layers before it reach: after an `Ssh`, that machine, and the nodes a `Slurm` placed after
+it submits to. Each argument is a `StoreDir`, and a plain path is one with no quality. Here, the store is
+`errand.local_store` ( [Where errand writes](../storage) ), not a layer. A store of several directories, by their
+qualities ( `fast`, `purged`, `max` ), comes later ( ADR 0050 ): one for now.
+
+`Ssh( store = … )` is gone: errand refuses it and says the layer to write.
 
 The tools errand runs keep their caches in it too, in `caches/tools/`: errand sets `XDG_CACHE_HOME` ( uv, pip, torch,
 Hugging Face… ), `APPTAINER_CACHEDIR` and `SINGULARITY_CACHEDIR` for them, unless your profile over there sets them.
@@ -211,15 +227,16 @@ ask for it with `errand.value`, which takes a default:
 ```python
 # errand-vars.py -- not tracked
 ssh_host  = "gpu-box"
-ssh_store = "/data/errand"
+ssh_store = "/data/errand"   # or None
 ```
 
 ```python
 # errand-envs.py
 import errand
 
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = errand.value( "ssh_host", "gpu-box" ),
-                                                 store = errand.value( "ssh_store", None ) ) ] )
+store = errand.value( "ssh_store", None )
+errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = errand.value( "ssh_host", "gpu-box" ) ),
+                                     *( [ errand.Store( store ) ] if store else [ ] ) ] )
 ```
 
 See [What only this machine can supply](../configuration#what-only-this-machine-can-supply).

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/errand-run/errand/internal/project"
 	"os"
 	"path"
 	"path/filepath"
@@ -433,10 +434,10 @@ func rowKey(kind, machine, what string) string {
 
 // relOf: a run's directory, from the tree of runs it is in: the same here and where it ran
 func relOf(leaf string) string {
-	leaf = filepath.ToSlash(leaf)
-	if i := strings.LastIndex(leaf, "/errand-outputs/runs/"); i >= 0 {
-		return leaf[i+len("/errand-outputs/runs/"):]
+	if _, rel, ok := project.RunsSplit(leaf); ok {
+		return rel
 	}
+	leaf = filepath.ToSlash(leaf)
 	if i := strings.Index(leaf, "/runs/"); i >= 0 {
 		return leaf[i+6:]
 	}
@@ -914,3 +915,6 @@ func (u *Ui) find(key string) (*UiRow, error) {
 	}
 	return nil, errors.New("not there any more")
 }
+
+// projectOfRun: the project of a run here, from its directory ( where a variable is named project )
+var projectOfRun = project.ProjectOfRun

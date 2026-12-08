@@ -210,9 +210,20 @@ def build_dir( name: str = "main" ) -> Path:
         if builds:
             out = main if name == "main" and main else os.path.join( builds, called )
         else:                                  # by hand, with no errand at all: where `errand build-dir` would put it with no environment
-            out = os.path.join( os.environ.get( "ERRAND_OUTPUTS_DIR" ) or root_or_here() / "errand-outputs", "caches", "build", "local", called )
+            out = os.path.join( os.environ.get( "ERRAND_OUTPUTS_DIR" ) or _outputs_here( root_or_here() ), "caches", "build", "local", called )
     Path( out ).mkdir( parents = True, exist_ok = True )
     return Path( out )
+
+
+def _outputs_here( root ) -> str:
+    """where errand writes for the project at `root` in the store here, unsaid ( ADR 0050, `project.OutputsOf` ):
+    `~/.cache/errand/main/projects/<key>`, the key being the root from the home, its directories joined by `--`"""
+    root, home = os.path.normpath( str( root ) ), os.path.expanduser( "~" )
+    rel = os.path.relpath( root, home ) if root == home or root.startswith( home + os.sep ) else "-" + root.lstrip( "/" )
+    key = rel.replace( os.sep, "--" ).replace( ":", "_" )
+    key = "-home" if key in ( "", "." ) else key
+    base = os.environ.get( "ERRAND_CACHE_DIR" ) or os.path.join( home, ".cache", "errand" )
+    return os.path.join( base, os.environ.get( "ERRAND_INSTANCE" ) or "main", "projects", key )
 
 
 def library_cache( name: str ) -> Path:

@@ -60,6 +60,7 @@ target's: `errand --env gpu run t.py` and `errand run --env gpu t.py` are the sa
 |---|---|
 | `local-path ADDRESS [--sha256 H] [--name NAME]` | the path of the data at an address on this machine, as [`errand.local_path`](/reference/python-api#local-path) gives it: its source where this machine sees it, else its copy, made by this machine's agent when missing. `errand://MACHINE/abs/path`, `http(s)://…`, `file:///abs/path` — [Data at an address](/guide/caching#data-at-an-address) |
 | `download ADDRESS [--sha256 H] [--name NAME]` | `local-path`, by its name of before |
+| `runs path [WHAT]` | where the project's runs are, in errand's store here ( ADR 0050 ): its tree, a path in it ( `bench.py/latest` ), or a run errand knows by its id — [Results and records](/guide/output) |
 | `build-dir [--env ENV] [NAME]` | where what the project builds in an environment goes, made and printed — [Build directories](/guide/caching#build-directories) |
 | `check [MACHINE...] [--fix] [--bring] [--all] [--json]` | what errand believes of the machines, against what is there: the copies, what the next push would do, the runs in one place only; `--fix` puts right what loses nothing, `--bring` brings back the runs that are there only — [Checking](/guide/sync#checking-errand-check) |
 | `python [--env ENV]` | the interpreter an environment runs, on its machine: the overlay's when it has packages one works on, for an editor or `$( errand python ) x.py` |
@@ -220,7 +221,7 @@ Read by errand, from the shell a command is typed in or from the machine's surro
 |---|---|
 | `ERRAND_KEEP_ALIVE` | seconds an agent stays with nothing to do. Default 900 |
 | `ERRAND_DECLARE_PYTHON` | the Python that reads the project's files — [Installing](/guide/installing) |
-| `ERRAND_CACHE_DIR` | where errand's store is on this machine, instead of `~/.cache/errand` ( its instances are in it ). Over ssh, `Ssh( store = … )` says it, or your shell profile there — [where errand writes](/guide/storage#the-per-user-directory-cache-errand) |
+| `ERRAND_CACHE_DIR` | where errand's store is on this machine, instead of `~/.cache/errand` ( its instances are in it ). In a project, `errand.local_store` says it here and a `Store` layer after an `Ssh` over there; or your shell profile there — [where errand writes](/guide/storage#the-per-user-directory-cache-errand) |
 | `ERRAND_INSTANCE` | another errand beside the one in use ( `main` ): everything of errand's has its name, here and on the machines it reaches; `errand instances` lists them — [another errand](/guide/storage#another-errand-beside-the-one-in-use-errand-instance) |
 | `ERRAND_OUTPUTS_DIR` | the project's `errand-outputs/` elsewhere, on this machine — [where errand writes](/guide/storage#the-project-errand-outputs) |
 | `ERRAND_WARM` | `0`: every session a Python started anew, even with a [`Preload`](/guide/layers/preload) |

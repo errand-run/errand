@@ -95,7 +95,7 @@ errand.envs[ "win" ] = errand.Env( [ errand.Windows( msvc = False, cpus = 1, ram
 	if o := p.errand("", "envs"); !strings.Contains(o.out, "not built") {
 		t.Errorf("envs: %q %q", o.out, o.err)
 	}
-	dirs := kit.ReadJSON(filepath.Join(p.root, "errand-outputs", "state", "declared.json"))
+	dirs := kit.ReadJSON(filepath.Join(p.outputs(), "state", "declared.json"))
 	if dirs == nil {
 		t.Fatal("the declarations were not kept")
 	}
@@ -103,7 +103,7 @@ errand.envs[ "win" ] = errand.Env( [ errand.Windows( msvc = False, cpus = 1, ram
 	o := p.errand("", "run", "--env", "win", "--dry-run", "job.sh")
 	_ = o
 	name := imageOf(t, p)
-	image := filepath.Join(p.root, "errand-outputs", "builds", "windows", name)
+	image := filepath.Join(p.outputs(), "builds", "windows", name)
 	_ = os.MkdirAll(image, 0o755)
 	_ = os.WriteFile(filepath.Join(image, "ready"), []byte("today\n"), 0o644)
 
@@ -223,7 +223,7 @@ func TestAWindowsIsNotInstalledAgainForWhatIsInside(t *testing.T) {
 	p.write("errand-envs.py", `import errand
 errand.envs[ "in" ] = errand.Env( [ errand.Windows( msvc = False, cpus = 1, ram = "64M", keep = "1s" ), errand.Uv( name = "in" ) ] )
 `)
-	image := filepath.Join(p.root, "errand-outputs", "builds", "windows", imageOf(t, p))
+	image := filepath.Join(p.outputs(), "builds", "windows", imageOf(t, p))
 	_ = os.MkdirAll(image, 0o755)
 	_ = os.WriteFile(filepath.Join(image, "ready"), []byte("today\n"), 0o644)
 	if o := p.errand("", "envs"); !strings.Contains(o.out, "unknown ( the machine is not up )") {
@@ -254,7 +254,7 @@ errand.envs[ "win" ] = errand.Env( [ errand.Windows( iso = "win.iso", key = "AAA
     provision = [ "Write-Output 'a'", "more.ps1" ] ) ] )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "winbox" ), errand.WindowsBox( provision = [ "Write-Output 'b'", "more.ps1" ] ) ] )
 `)
-	image := filepath.Join(p.root, "errand-outputs", "builds", "windows", imageOf(t, p))
+	image := filepath.Join(p.outputs(), "builds", "windows", imageOf(t, p))
 	old := filepath.Join(filepath.Dir(image), "go-old")
 	_ = os.MkdirAll(old, 0o755)
 	_ = os.WriteFile(filepath.Join(guest, "wrong"), nil, 0o644)

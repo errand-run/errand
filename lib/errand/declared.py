@@ -40,6 +40,8 @@ class Writer:
             return v.name
         if isinstance( v, dict ) and all( isinstance( k, str ) for k in v ):
             return { k: self.value( x, f"{where}.{k}", tags ) for k, x in v.items() }
+        if isinstance( v, ( list, tuple ) ) and v and all( isinstance( x, L.Layer ) for x in v ):   # layers ( `build_on` )
+            return [ { "layer": l } for l in self.stack( list( v ), where, tags )[ 0 ] ]
         if isinstance( v, ( list, tuple ) ):
             return [ self.value( x, f"{where}[{i}]", tags ) for i, x in enumerate( v ) ]
         if isinstance( v, dict ):
@@ -84,13 +86,44 @@ class Writer:
                 return self.refuse( where, f"a function of the tags that fails for {given}: {type( err ).__name__}: {err}" )
         return { "by_tags": sorted( tags ), "of": table }
 
+    def stack( self, layers: list, where: str, tags, same: dict | None = None ) -> tuple[ list, dict ]:
+        """A list of layers written down, a `Store` folded into the `Ssh` before it ( ADR 0050 ): said to the machine the
+        layers before it reach, which is how errand's program reads it. None before it: the machine one launches from, whose
+        store is `errand.local_store`. `same`: the layers of the environment's own stack, a prepare list says by their index
+        there. -> the list, and where each layer is in it."""
+        out, at = [ ], { }
+        for i, l in enumerate( layers ):
+            if same is not None and id( l ) in same:
+                if same[ id( l ) ] is not None:         # ( the environment's own Store is in the Ssh it shares with it )
+                    at[ id( l ) ] = len( out )
+                    out.append( { "same": same[ id( l ) ] } )
+                continue
+            d = self.layer( l, f"{where}[{i}]", tags )
+            if not isinstance( l, L.Store ):
+                at[ id( l ) ] = len( out )
+                out.append( d )
+                continue
+            ssh = next( ( p for p in reversed( out ) if p.get( "type" ) == "Ssh" or "same" in p ), None )
+            if ssh is None:
+                out.append( self.refuse( f"{where}[{i}]", "a Store with no Ssh before it: here, the store is "
+                                                          "`errand.local_store = errand.Store( … )` ( ADR 0050 )" ) )
+            elif "same" in ssh:
+                out.append( self.refuse( f"{where}[{i}]", "a Store of its own after the environment's Ssh: give the prepare "
+                                                          "list the environment's Store, or an Ssh of its own" ) )
+            elif ssh.get( "store" ):
+                out.append( self.refuse( f"{where}[{i}]", "a second Store for the same machine" ) )
+            else:
+                at[ id( l ) ] = None
+                dirs = d.get( "dirs" ) or [ ]
+                ssh[ "store" ] = dirs[ 0 ][ "path" ] if dirs else ""
+                ssh[ "store_dirs" ] = dirs
+        return out, at
+
     def env( self, name: str, env ) -> dict:
-        stack = [ self.layer( l, f"envs.{name}.stack[{i}]", env.tags ) for i, l in enumerate( env.stack ) ]
+        stack, at = self.stack( env.stack, f"envs.{name}.stack", env.tags )
         prepare = None
         if env.prepare is not None:
-            at = { id( l ): i for i, l in enumerate( env.stack ) }
-            prepare = [ { "same": at[ id( l ) ] } if id( l ) in at else self.layer( l, f"envs.{name}.prepare[{i}]", env.tags )
-                        for i, l in enumerate( env.prepare ) ]
+            prepare, _ = self.stack( env.prepare, f"envs.{name}.prepare", env.tags, same = at )
         return { "stack": stack, "prepare": prepare, "provided": id( env ) in config.provided,
                  **{ k: self.value( getattr( env, k ), f"envs.{name}.{k}" ) for k in ( "tags", "tools", "needs" ) } }
 
@@ -117,6 +150,18 @@ class Writer:
         return out
 
 
+def local_store( w: Writer, said ) -> str | None:
+    """`errand.local_store` as a path ( ADR 0050 ): a `Store` or a string; `~` and `$NAME` are expanded by errand"""
+    if said is None:
+        return None
+    if isinstance( said, str ):
+        said = L.Store( said )
+    if not isinstance( said, L.Store ):
+        w.refuse( "local_store", f"a {type( said ).__name__}: a path, or `errand.Store( … )`" )
+        return None
+    return said.path
+
+
 def document( root: Path ) -> dict:
     import errand
     files = [ ]
@@ -134,6 +179,7 @@ def document( root: Path ) -> dict:
     return { "v": V, "rev": REV, "errand": errand.__version__, "root": str( root ),
              "files": files, "settings": w.value( dataclasses.asdict( config.settings ), "settings" ),
              "default_env": errand.default_env, "default_run": w.value( errand.default_run, "default_run" ),
+             "local_store": local_store( w, errand.local_store ),
              "first_env": next( ( n for n, e in envs.items() if not e[ "provided" ] ), None ),      # the default, when none is named
              "envs": envs, "runners": { name: w.runner( name, r ) for name, r in runner.runners.items() }, "not_data": w.not_data }
 

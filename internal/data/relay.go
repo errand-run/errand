@@ -48,7 +48,7 @@ func relayData(t *reach.Term, l *reach.Link, where string, w download.Want) {
 			return src, nil
 		}
 		if here {
-			src = LocalSource{Path: a.Path}
+			src = LocalSource{Path: a.Local()}
 			return src, nil
 		}
 		ln, err := reach.LinkTo(t, route)

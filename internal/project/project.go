@@ -56,14 +56,13 @@ type File struct {
 }
 
 type Settings struct {
-	Src        []string          `json:"src"`
-	Exclude    []string          `json:"exclude"`
-	Build      string            `json:"build"`
-	OutputsDir string            `json:"outputs_directory"`
-	BuildsDir  *string           `json:"builds_directory"`
-	Zones      map[string]string `json:"zones"`
-	Output     string            `json:"output"`
-	Open       bool              `json:"open"`
+	Src       []string          `json:"src"`
+	Exclude   []string          `json:"exclude"`
+	Build     string            `json:"build"`
+	BuildsDir *string           `json:"builds_directory"`
+	Zones     map[string]string `json:"zones"`
+	Output    string            `json:"output"`
+	Open      bool              `json:"open"`
 }
 
 type NotData struct {
@@ -82,6 +81,7 @@ type Document struct {
 	DefaultEnv string            `json:"default_env"`
 	FirstEnv   string            `json:"first_env"` // the default, when none is named
 	DefaultRun any               `json:"default_run"`
+	LocalStore string            `json:"local_store"` // `errand.local_store`, as said ( ADR 0050 ); "": ~/.cache/errand
 	Envs       map[string]Env    `json:"envs"`
 	Runners    map[string]Runner `json:"runners"`
 	NotData    []NotData         `json:"not_data"`
@@ -126,19 +126,22 @@ func FindRoot(start string) (string, bool) {
 	}
 }
 
-// OutputsDir: where everything errand writes for the project goes ( `errand-outputs/` unless moved )
+// OutputsDir: where everything errand writes for the project goes -- in the store here, by project ( ADR 0050 ):
+// <store>/<instance>/projects/<key>/{runs,state,caches,builds}. `$ERRAND_OUTPUTS_DIR` wins ( a run's own ).
 func (d *Document) OutputsDir() string {
 	if o := lookup(d.environ, "ERRAND_OUTPUTS_DIR"); o != "" {
 		return o
 	}
-	out := d.Settings.OutputsDir
-	if out == "" {
-		out = "errand-outputs"
+	return OutputsOf(d.StoreHere(), d.Root)
+}
+
+// StoreHere: the store of this machine for this project ( `errand.local_store`, `~` and `$NAME` expanded ), with this
+// instance's directory in it
+func (d *Document) StoreHere() string {
+	if d.LocalStore == "" {
+		return system.Cache()
 	}
-	if filepath.IsAbs(out) {
-		return out
-	}
-	return filepath.Join(d.Root, out)
+	return filepath.Join(expandPath(d.LocalStore), system.Instance())
 }
 
 // AllZones: the project's zones and its runners', which the project's own have the last word on ( ADR 0011 ). A runner's
@@ -251,10 +254,13 @@ func (d *Document) Env(name string) (string, Env, error) {
 }
 
 func empty(root string) *Document {
-	return &Document{V: 1, Rev: 6, Root: root, Envs: map[string]Env{}, Runners: Builtin(), Settings: Settings{OutputsDir: "errand-outputs"}}
+	return &Document{V: 1, Rev: 6, Root: root, Envs: map[string]Env{}, Runners: Builtin()}
 }
 
-func kept(d *Document) string { return filepath.Join(d.OutputsDir(), "state", "declared.json") }
+// kept: the document as last read, in errand's directory here ( not the store: the store is said in it )
+func kept(d *Document) string {
+	return filepath.Join(OutputsOf(system.Cache(), d.Root), "state", "declared.json")
+}
 
 func hashOf(path string) string {
 	f, err := os.Open(path)

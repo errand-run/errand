@@ -319,7 +319,7 @@ echo out-said; [ "$1" = wait ] && while [ ! -f gate ]; do sleep 0.1; done; exit 
 	left := 1
 	for i := 0; i < 60 && left > 0; i++ {
 		time.Sleep(100 * time.Millisecond)
-		a, _ := filepath.Glob(filepath.Join(p.root, "errand-outputs", "runs", "sh", "*", "launch.json"))
+		a, _ := filepath.Glob(filepath.Join(p.outputs(), "runs", "sh", "*", "launch.json"))
 		f, _ := filepath.Glob(filepath.Join(p.there(), "errand-outputs", "runs", "sh", "*", "launch.json"))
 		left = len(a) + len(f)
 	}
@@ -327,7 +327,7 @@ echo out-said; [ "$1" = wait ] && while [ ! -f gate ]; do sleep 0.1; done; exit 
 		t.Errorf("removed, %d directories are left", left)
 	}
 	res.Body.Close()
-	if o = p.errand("", "open", filepath.Join(p.root, "errand-outputs")); o.code != 1 || !strings.Contains(o.err, "no index.html") {
+	if o = p.errand("", "open", p.outputs()); o.code != 1 || !strings.Contains(o.err, "no index.html") {
 		t.Errorf("open: %d %q", o.code, o.err)
 	}
 }

@@ -168,7 +168,7 @@ chmod +x "$1/test_geo"
 	if kit.Num(o.result.Results["fill_ns"], 0) != 12.5 || kit.Num(o.result.Results["assertions"], 0) != 4 || !strings.Contains(*o.result.Error, "a == b -- expanded: 1 == 2") {
 		t.Errorf("its benchmarks, its assertions, what failed: %+v %s", o.result.Results, *o.result.Error)
 	}
-	if !strings.Contains(o.err, "build: sh cpp/make.sh errand-outputs/caches/build/local/main") || read(t, filepath.Join(p.root, "where")) != p.buildAt("local", "main")+"\n" {
+	if !strings.Contains(o.err, "build: sh cpp/make.sh "+p.buildAt("local", "main")) || read(t, filepath.Join(p.root, "where")) != p.buildAt("local", "main")+"\n" {
 		t.Errorf("the build is said, and knows its directory:\n%s", o.err)
 	}
 	// a name is a test spec, in Catch2's own words: handed as typed, patterns included
@@ -204,7 +204,7 @@ chmod +x "$1/test_geo"
 	// a build that fails fails the command, before anything runs
 	p.write("cpp/fail", "")
 	before := o.leaf
-	if o = p.errand("", "run", "cpp/**::*"); o.code != 1 || !strings.Contains(o.err, "the build failed ( sh cpp/make.sh errand-outputs/caches/build/local/main )") || !strings.Contains(o.err, "no good") || o.leaf != before {
+	if o = p.errand("", "run", "cpp/**::*"); o.code != 1 || !strings.Contains(o.err, "the build failed ( sh cpp/make.sh "+p.buildAt("local", "main")+" )") || !strings.Contains(o.err, "no good") || o.leaf != before {
 		t.Errorf("a build that fails: exit %d\n%s", o.code, o.err)
 	}
 	// no binary: what to say to the runner
@@ -289,7 +289,7 @@ func TestWhatARunFindsAroundIt(t *testing.T) {
 	p.write("say.sh", "#!/bin/sh\neval \"$ERRAND_STEPS_SH\"\nstep here done=0.5 r=1e-3:log c=2:lin\nresult n=3\necho \"caches $ERRAND_CACHES\"\necho \"build $ERRAND_BUILD_DIR\"\npython3 -c 'import mine, errand; print( \"errand\", errand.__file__ )'\n")
 	_ = os.Chmod(filepath.Join(p.root, "say.sh"), 0o755)
 	o := p.errand("", "run", "-q", "./say.sh")
-	caches := filepath.Join(p.root, "errand-outputs", "caches")
+	caches := filepath.Join(p.outputs(), "caches")
 	if o.code != 0 || !strings.Contains(o.out, "caches "+caches+"\n") || !strings.Contains(o.out, "build "+p.buildAt("local", "main")+"\n") {
 		t.Fatalf("what a run is handed: exit %d\n%s%s", o.code, o.out, o.err)
 	}
@@ -308,5 +308,5 @@ func TestWhatARunFindsAroundIt(t *testing.T) {
 }
 
 func (p *scene) buildAt(env, name string) string {
-	return filepath.Join(p.root, "errand-outputs", "caches", "build", env, name)
+	return filepath.Join(p.outputs(), "caches", "build", env, name)
 }

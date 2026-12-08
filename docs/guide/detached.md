@@ -96,7 +96,7 @@ be stopped, restarted, or run twice. → [What is running](./status)
 
 Each run's directory is made before the run starts, so the record of every run has a known path. **A
 `result.json` arriving where it should is the completion signal.** Nothing has to stay connected for
-that: the [records](./output) every run leaves in `errand-outputs/runs/` are all there is to follow.
+that: the [records](./output) every run leaves in errand's store are all there is to follow.
 
 What is kept here, besides, is a note per run started from this machine, in errand's per-user
 directory ( `~/.cache/errand/main/runs/<id>.json` ): where the run is, and on which machine. It goes

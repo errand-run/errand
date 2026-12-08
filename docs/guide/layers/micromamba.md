@@ -52,7 +52,7 @@ is read ( no `.condarc`, no `MAMBA_ROOT_PREFIX` ).
 **The packages you work on** ( `develop = [ "../sdot" ]` ) are never part of it: their code changes all the time. errand
 reads their `pyproject.toml` ( `dependencies`, the extras asked, `build-system.requires` ) and adds what they need to the
 declaration; the packages themselves go `-e` into a venv over the environment, per project, in
-`errand-outputs/caches/build/`. A dependency you want from conda-forge rather than PyPI goes in `packages`. Dynamic
+the project's `caches/build/` in errand's store. A dependency you want from conda-forge rather than PyPI goes in `packages`. Dynamic
 dependencies are not read: declare them in `pip`.
 
 **Changed by hand, it stops the run.** A `pip install` into it is seen: errand says what changed, and what to write in the
