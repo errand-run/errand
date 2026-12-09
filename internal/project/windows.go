@@ -118,6 +118,13 @@ func (d *Document) folded(stack []Layer) []Layer {
 			at = "windows on " + via.String("host")
 			if r := via.String("root"); r != "" {
 				there = r
+			} else if b := d.Settings.BuildsDir; b == nil || *b == "" {
+				// no root over there: the image is in errand's store of that machine ( its `Store`, else its usual
+				// directory ), never under the path of this machine's project, which it does not have
+				there, builds = strings.TrimSpace(via.String("store")), "builds"
+				if there == "" {
+					there = "~/.cache/errand/main"
+				}
 			}
 		}
 		root := "C:/errand/" + name
