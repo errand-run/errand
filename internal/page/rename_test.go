@@ -92,3 +92,28 @@ func TestAJobIsShownOnItsNode(t *testing.T) {
 		t.Errorf("%d rows of it", procs)
 	}
 }
+
+// Two ledger entries that reach one agent ( a store spelled `$USER` and with the user's name ): its job is on the page once.
+func TestAJobOfOnePlaceIsShownOnce(t *testing.T) {
+	now := kit.Seconds(time.Now())
+	said := func(name string) *UiMachine {
+		return &UiMachine{M: reach.Machine{Name: name}, readAt: time.Now(), doc: &reach.OverviewDoc{Host: "node14", Cache: "/workdir2/hugo.leclerc/errand", Now: now,
+			Rows: []reach.TableRow{{ID: "r1", What: "sdot-page:dual", State: "running", Started: now}}}}
+	}
+	u := &Ui{machines: []*UiMachine{said("node14"), said("node14 ( /workdir2/hugo.leclerc/errand )")}, ReadAt: time.Now()}
+	procs := 0
+	for _, r := range u.runRows(UiAsked{}) {
+		if r.Kind == "proc" {
+			procs++
+		}
+	}
+	counts := map[string]string{}
+	for _, r := range u.machineRows(UiAsked{}) {
+		if r.Kind == "machine" {
+			counts[*r.Machine] = r.Detail
+		}
+	}
+	if procs != 1 || counts["node14"] != "1/0" || counts["node14 ( /workdir2/hugo.leclerc/errand )"] != "0/0" {
+		t.Errorf("%d rows of it, counts %v", procs, counts)
+	}
+}

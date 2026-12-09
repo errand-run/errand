@@ -157,26 +157,41 @@ func gather(ms []Machine, all bool, look func(Machine) (OverviewDoc, error)) []m
 
 var gatherPatience = 20 * time.Second
 
+// OnePlace: two ways to one place ( a store spelled `/workdir2/$USER/errand` and `/workdir2/hugo.leclerc/errand` ) reach
+// one agent, which says its runs to both: the first says them, the others nothing -> which of the docs are the others
+func OnePlace(docs []*OverviewDoc) []bool {
+	out := make([]bool, len(docs))
+	places := map[string]bool{}
+	for i, d := range docs {
+		if d == nil || d.Cache == "" {
+			continue
+		}
+		place := d.Host + "\x00" + d.Cache
+		out[i] = places[place]
+		places[place] = true
+	}
+	return out
+}
+
+// Blank: what a machine says that is said elsewhere: itself, and nothing it holds
+func (d *OverviewDoc) Blank() OverviewDoc {
+	return OverviewDoc{V: d.V, Host: d.Host, User: d.User, System: d.System, Now: d.Now, Cache: d.Cache, Shared: d.Shared}
+}
+
 // Once: what the machines said, a run or an allocation said by the machine it runs on only ( Elsewhere )
 func Once(said []machineSaid) []machineSaid {
 	docs := make([]*OverviewDoc, len(said))
-	// Two ways to one place ( a store spelled `/workdir2/$USER/errand` and `/workdir2/hugo.leclerc/errand` ) reach
-	// one agent, which says its runs to both: the first says them, the others nothing
-	places := map[string]bool{}
 	for i := range said {
 		if said[i].None || said[i].Err != nil {
 			continue
 		}
-		d := &said[i].Doc
-		if d.Cache != "" {
-			place := d.Host + "\x00" + d.Cache
-			if places[place] {
-				*d = OverviewDoc{V: d.V, Host: d.Host, User: d.User, System: d.System, Now: d.Now, Cache: d.Cache, Shared: d.Shared}
-				continue
-			}
-			places[place] = true
+		docs[i] = &said[i].Doc
+	}
+	for i, dup := range OnePlace(docs) {
+		if dup {
+			said[i].Doc = docs[i].Blank()
+			docs[i] = nil
 		}
-		docs[i] = d
 	}
 	for i, skip := range Elsewhere(docs) {
 		if len(skip) == 0 {

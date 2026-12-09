@@ -521,9 +521,19 @@ func (u *Ui) snapshot() []*UiMachine {
 	u.Mu.Lock()
 	defer u.Mu.Unlock()
 	out := make([]*UiMachine, len(u.machines))
+	docs := make([]*reach.OverviewDoc, len(u.machines))
 	for i, m := range u.machines {
 		copied := *m
 		out[i] = &copied
+		if !m.M.Dormant() && m.err == "" {
+			docs[i] = m.doc
+		}
+	}
+	for i, dup := range reach.OnePlace(docs) { // two ways to one place: the first says what it holds, the other nothing
+		if dup {
+			blank := docs[i].Blank()
+			out[i].doc = &blank
+		}
 	}
 	return out
 }
