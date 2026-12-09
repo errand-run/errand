@@ -135,9 +135,11 @@ func linkHere() (*Link, error) {
 	if err != nil {
 		return nil, err
 	}
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second)) // ( an agent alive and stuck holds nobody for good )
 	if err := AwaitHello(conn); err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("this machine's agent: %w", err)
 	}
+	_ = conn.SetReadDeadline(time.Time{})
 	return NewLink(conn, conn, "this machine's agent"), nil
 }

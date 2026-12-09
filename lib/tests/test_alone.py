@@ -38,9 +38,13 @@ if test( "with no errand: a step, a result are nothing; a view says where it is;
         assert r.returncode == 0 and r.stdout == "on\n", r
 
         where = "import errand\nprint( errand.build_dir(), errand.build_dir( 'cmake' ), errand.build_dir( '../up' ), sep = '\\n' )"
-        base = tmp / "errand-outputs" / "caches" / "build" / "local"
+        # ( in the store here, by project, never in the sources: ADR 0050 )
+        key = "-" + str( tmp ).lstrip( "/" ).replace( os.sep, "--" ).replace( ":", "_" )
+        base = tmp / "store" / "main" / "projects" / key / "caches" / "build" / "local"
         ( tmp / "sub" ).mkdir()
         ( tmp / "errand-vars.py" ).write_text( "" )
+        alone_ = alone
+        alone = lambda code, cwd, **env: alone_( code, cwd, **{ "ERRAND_CACHE_DIR": str( tmp / "store" ), **env } )
         r = alone( where, tmp / "sub" )
         assert r.returncode == 0 and r.stdout.splitlines() == [ str( base / "main" ), str( base / "cmake" ), str( base / ".._up" ) ], r
         assert ( base / "cmake" ).is_dir()
@@ -52,6 +56,8 @@ if test( "with no errand: a step, a result are nothing; a view says where it is;
             assert alone( where, tmp / "sub" ).stdout.splitlines()[ 0 ] == str( base / "main" )
         r = alone( where, tmp / "sub", ERRAND_BUILDS = str( tmp / "b" ), ERRAND_BUILD_DIR = str( tmp / "b" / "main" ) )
         assert r.stdout.splitlines()[ :2 ] == [ str( tmp / "b" / "main" ), str( tmp / "b" / "cmake" ) ], r
+        assert not ( tmp / "errand-outputs" ).exists()
+        alone = alone_
 
 
 if test( "what declares environments may be named by the surroundings, and says what it read" ):

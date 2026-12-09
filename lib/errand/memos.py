@@ -32,6 +32,7 @@ ZONE     = "errand-cache"            # a cache zone of every project ( ADR 0013 
 SUB      = "memo"
 WORK     = ".errand-work"
 ENV      = "ERRAND_MEMO"             # off | refresh
+READ     = "ERRAND_MEMOS"            # in a run: where each memo it used is said, for its record
 SETTLED  = 10.0                      # seconds a file is left alone before its date is trusted to tell it from another
 FORMAT   = 1                         # how keys are made: raised if that changes
 
@@ -265,6 +266,19 @@ def _mode( ) -> str:
     return got
 
 
+def _used( d: Path, meta: dict, how: str ):
+    """In a run, the memo it used, said for its record ( `result.json` `memos` ): which reference it ran against."""
+    path = os.environ.get( READ )
+    if not path:
+        return
+    try:
+        with open( path, "a" ) as f:
+            f.write( json.dumps( { "function": meta.get( "function" ), "key": d.name, "how": how,
+                                   "host": meta.get( "host" ), "date": meta.get( "date" ) } ) + "\n" )
+    except OSError:
+        pass
+
+
 def memo_root( root = None ) -> Path | None:
     from .local import project_root
     try:
@@ -313,6 +327,7 @@ def memo( fn = None, *, version = 0, key = None, ignore = ( ), save = None, load
             value = read_value( d, meta.get( "format", "pickle" ), load )
             step( f"{short}: from the cache ( {meta.get( 'host', '?' )}, {meta.get( 'date', '?' )}, "
                   f"{_duration( meta.get( 'seconds', 0 ) )} )" )
+            _used( d, meta, "cache" )
             return value
 
         if mode == "on" and ( d / "meta.json" ).is_file():
@@ -335,10 +350,11 @@ def memo( fn = None, *, version = 0, key = None, ignore = ( ), save = None, load
             part.mkdir( parents = True )
             try:
                 how = write_value( part, value, save )
-                ( part / "meta.json" ).write_text( json.dumps( {
-                    "function": named[ 0 ], "version": version, "format": how,
-                    "host": socket.gethostname(), "date": time.strftime( "%Y-%m-%d %H:%M" ), "seconds": round( seconds, 3 ),
-                    "args": _summary( fn, args, kwargs ) }, indent = 1 ) )
+                meta = { "function": named[ 0 ], "version": version, "format": how,
+                         "host": socket.gethostname(), "date": time.strftime( "%Y-%m-%d %H:%M" ), "seconds": round( seconds, 3 ),
+                         "args": _summary( fn, args, kwargs ) }
+                ( part / "meta.json" ).write_text( json.dumps( meta, indent = 1 ) )
+                _used( d, meta, "computed" )
                 d.parent.mkdir( parents = True, exist_ok = True )
                 if d.exists():                          # refreshed, or a value that did not load
                     shutil.rmtree( d, ignore_errors = True )

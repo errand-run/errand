@@ -339,6 +339,51 @@ func push(l *reach.Link, localRoot string, from *Snapshot, remoteRoot string, se
 			digests, _ = x.get()["digests"].(map[string]any)
 		}
 		p := makePlan(src, dst, func(k string) string { return kit.Text(digests[k]) }, sel)
+		var aside []string // memos computed here first: theirs over there set aside, and ours sent ( memos.go )
+		if memos, rest := memoConflicts(p.conflicts); len(memos) > 0 {
+			metas := []string{}
+			for d := range memos {
+				metas = append(metas, memoMeta(d))
+			}
+			sort.Strings(metas)
+			x.say(map[string]any{"dates": metas})
+			theirs, _ := x.get()["dates"].(map[string]any)
+			sending := map[string]bool{}
+			for _, k := range p.send {
+				sending[k] = true
+			}
+			for _, c := range p.conflicts {
+				d := memoOf(c[0])
+				if d == "" {
+					continue
+				}
+				ours, there := computedAt(src.entries[memoMeta(d)]), int64(kit.Num(theirs[memoMeta(d)], 0))
+				if !firstOf(ours, there) {
+					if !firstOf(there, ours) {
+						rest = append(rest, c) // nobody can tell which came first: two, said
+					} // ( theirs came first: the next pull brings it here )
+					continue
+				}
+				if !memos[d] {
+					continue
+				}
+				memos[d] = false
+				aside = append(aside, d)
+				for k, e := range src.entries {
+					if e.kind == "f" && strings.HasPrefix(k, d+"/") && !sending[k] {
+						sending[k] = true
+						p.send = append(p.send, k)
+					}
+				}
+			}
+			sort.Strings(aside)
+			sort.Strings(p.send)
+			p.conflicts = rest
+			if len(aside) > 0 {
+				say(fmt.Sprintf("  errand.memo: %d memo%s computed here first replace%s the one%s on %s ( set aside there, in errand-cache/memo/.errand-work/replaced/ )",
+					len(aside), plural(len(aside)), map[bool]string{true: "s", false: ""}[len(aside) == 1], plural(len(aside)), where))
+			}
+		}
 		r.conflicts = append(r.conflicts, p.conflicts...)
 		// what the push removes, replaces or makes: nothing of it is somebody else's
 		at := append(append(append([]string{}, p.delete...), p.send...), p.links...)
@@ -422,7 +467,7 @@ func push(l *reach.Link, localRoot string, from *Snapshot, remoteRoot string, se
 		for _, k := range p.links {
 			links = append(links, []string{k, src.entries[k].target})
 		}
-		x.say(map[string]any{"apply": map[string]any{"delete": list(p.delete), "dirs": list(p.dirs), "runs": list(p.keptRuns), "links": links}})
+		x.say(map[string]any{"apply": map[string]any{"delete": list(p.delete), "dirs": list(p.dirs), "runs": list(p.keptRuns), "links": links, "memos_aside": list(aside)}})
 		applied := x.get()
 		r.keptRuns = kit.Strs(applied["runs"])
 		for _, k := range kit.Strs(applied["deleted"]) {
@@ -572,11 +617,52 @@ func pull(l *reach.Link, remoteRoot, localRoot string, paths []string, sel *Sele
 			p.send, p.dirs, p.links, p.touch = filter(p.send), filter(p.dirs), filter(p.links), filter(p.touch)
 		}
 		if keep {
+			// a memo computed over there first replaces ours, set aside here ( memos.go ); one computed here first
+			// stays, and the next push takes it there
+			replaced := map[string]bool{}
+			for _, k := range p.send {
+				d := memoOf(k)
+				if _, inHere := here.entries[k]; d == "" || replaced[d] || !inHere {
+					continue
+				}
+				if firstOf(computedAt(src.entries[memoMeta(d)]), computedAt(here.entries[memoMeta(d)])) &&
+					setMemoAside(w.path(d), memoReplaced(localRoot, d)) {
+					replaced[d] = true
+				}
+			}
+			if len(replaced) > 0 { // the whole of theirs comes: what was the same is no more here to touch
+				sending := map[string]bool{}
+				for _, k := range p.send {
+					sending[k] = true
+				}
+				for k, e := range src.entries {
+					if e.kind == "f" && replaced[memoOf(k)] && !sending[k] {
+						p.send = append(p.send, k)
+					}
+				}
+				sort.Strings(p.send)
+				touch := p.touch[:0]
+				for _, k := range p.touch {
+					if !replaced[memoOf(k)] {
+						touch = append(touch, k)
+					}
+				}
+				p.touch = touch
+				say(fmt.Sprintf("  errand.memo: %d memo%s computed on %s first replace%s the one%s here ( set aside in errand-cache/memo/.errand-work/replaced/ )",
+					len(replaced), plural(len(replaced)), where, map[bool]string{true: "s", false: ""}[len(replaced) == 1], plural(len(replaced))))
+			}
 			clash := map[string]bool{}
 			for _, k := range append(append([]string{}, p.delete...), p.send...) {
+				d := memoOf(k)
+				if replaced[d] {
+					continue
+				}
 				_, inSrc := src.entries[k]
 				if _, inHere := here.entries[k]; inSrc && inHere && !clash[k] {
 					clash[k] = true
+					if d != "" && firstOf(computedAt(here.entries[memoMeta(d)]), computedAt(src.entries[memoMeta(d)])) {
+						continue // computed here first: kept, and the next push takes it there -- nothing to say
+					}
 					zone := "a cache zone"
 					for _, q := range paths {
 						if q = strings.Trim(q, "/"); k == q || strings.HasPrefix(k, q+"/") {

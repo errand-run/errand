@@ -4,6 +4,7 @@ package reach
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -114,3 +115,22 @@ func TestAGreetingThatNeverComesIsLeft(t *testing.T) {
 		t.Errorf("not taken for a way that may come back: %q", said)
 	}
 }
+
+// a request an agent answers at once, left unanswered ( an agent alive but stuck ): waited for a bounded time
+func TestAShortRequestIsNotWaitedForForGood(t *testing.T) {
+	kept := askLimits["hello"]
+	askLimits["hello"] = 300 * time.Millisecond
+	defer func() { askLimits["hello"] = kept }()
+	r, w := io.Pipe() // ( nothing ever answers )
+	defer w.Close()
+	l := NewLink(r, nopCloser{io.Discard}, "a stuck agent")
+	began := time.Now()
+	_, err := l.Ask(map[string]any{"op": "hello"})
+	if err == nil || !strings.Contains(err.Error(), "timed out") || time.Since(began) > 3*time.Second {
+		t.Fatalf("%v after %v", err, time.Since(began))
+	}
+}
+
+type nopCloser struct{ io.Writer }
+
+func (nopCloser) Close() error { return nil }

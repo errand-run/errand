@@ -80,6 +80,12 @@ a `Path` by its file's contents. Anything else is an error that says what to do.
   ( `source = True` adds its own source ).
 - **Arrays are kept as `.npz`**, the rest pickled; `save` and `load` replace that.
 - **Two runs that want one result compute it once.**
+- **Two machines that computed it each, before either had the other's, keep the first.** On a GPU or
+  with threads the bytes differ; the memo computed first ( the date of its `meta.json` ) replaces the
+  other on both sides, at the next push or the next return, and the other is set aside in
+  `errand-cache/memo/.errand-work/replaced/`. Every machine then compares against the same reference.
+- **A run's `result.json` says the memos it used** ( `memos`: function, key, `computed` or `cache`,
+  where and when it was computed ).
 - `ERRAND_MEMO=off` computes and keeps nothing; `refresh` computes and replaces.
 
 → [`memo` in the Python API](/reference/python-api#memo)

@@ -150,6 +150,15 @@ func under(root string, paths []string, sel *Selection) (*manifest, []string, []
 			continue
 		}
 		if st.Mode()&os.ModeSymlink != 0 {
+			// a path asked for that leads to a directory: what is in it -- in a place, a cache zone is a link to what
+			// the places share ( ADR 0046 ), and as a link, nothing of it ever came back
+			if real, err := filepath.EvalSymlinks(here); err == nil {
+				if rst, err := os.Stat(real); err == nil && rst.IsDir() {
+					here, st = real, rst
+				}
+			}
+		}
+		if st.Mode()&os.ModeSymlink != 0 {
 			add(path, entry{kind: "l", target: linkTarget(here)})
 			continue
 		}
@@ -535,6 +544,17 @@ func (s *syncChan) session() {
 				}
 			}
 			s.say(map[string]any{"digests": out})
+		} else if keys, ok := msg["dates"]; ok { // when each memo there was computed ( memos.go ): 0, none there
+			out := map[string]any{}
+			for _, key := range kit.Strs(keys) {
+				out[key] = 0
+				if e, has := written.entries[key]; has && e.from != 0 {
+					out[key] = e.from
+				} else if st, err := os.Lstat(w.path(key)); err == nil {
+					out[key] = st.ModTime().UnixNano()
+				}
+			}
+			s.say(map[string]any{"dates": out})
 		} else if raw, ok := msg["lose"]; ok { // before anything is done: what would be lost, that is not errand's
 			l, _ := raw.(map[string]any)
 			digests, _ := l["digests"].(map[string]any)
@@ -570,6 +590,16 @@ func (s *syncChan) session() {
 					log.say(pair[0], entry{kind: "l", target: pair[1]})
 					w.link(pair[0], pair[1])
 					mine(pair[0], entry{kind: "l", target: pair[1]})
+				}
+			}
+			for _, dir := range kit.Strs(ap["memos_aside"]) { // a memo computed there after the one that comes ( memos.go )
+				if setMemoAside(w.path(dir), memoReplaced(w.root, dir)) {
+					for k := range written.entries {
+						if strings.HasPrefix(k, dir+"/") {
+							delete(written.entries, k)
+							delete(written.foreign, k)
+						}
+					}
 				}
 			}
 			runs := runsKept(kit.Strs(ap["runs"]), w.path, prior, written)

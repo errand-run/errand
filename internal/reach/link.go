@@ -213,9 +213,25 @@ func (c *Call) Abandon() {
 	c.L.mu.Unlock()
 }
 
-// Ask: a request that has one answer
+// Ask: a request that has one answer. One that an agent answers at once is waited for a bounded time: an agent alive
+// but stuck, on a link that is sound, held the command -- and whoever waited behind it -- for good
 func (l *Link) Ask(req any) (map[string]any, error) {
 	c := l.Open(req)
 	defer c.Close()
+	if m, ok := req.(map[string]any); ok {
+		op, _ := m["op"].(string)
+		if limit, short := askLimits[op]; short {
+			timer := time.AfterFunc(limit, func() {
+				c.lose(fmt.Errorf("no answer to %s within %d s ( timed out ): the errand there may be stuck", op, int(limit/time.Second)))
+			})
+			defer timer.Stop()
+		}
+	}
 	return c.Reply()
+}
+
+// askLimits: the requests an agent answers at once, and how long they are waited for ( a variable: for the tests )
+var askLimits = map[string]time.Duration{
+	"hello": time.Minute, "state": time.Minute, "retire": time.Minute, "own": time.Minute,
+	"place_release": time.Minute, "lease_release": time.Minute, "forget": time.Minute,
 }

@@ -376,7 +376,19 @@ func (h HostSpec) ship(local, dir string, i *farInfo) error {
 	argv := append(h.argv(), "sh -c "+q(script))
 	cmd := h.command(argv)
 	cmd.Stdin = &packed
-	if said, err := cmd.CombinedOutput(); err != nil {
+	var late atomic.Bool // ( a disk stuck over there holds the command a bounded time )
+	limit := time.AfterFunc(shipLimit, func() {
+		late.Store(true)
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+	})
+	said, err := cmd.CombinedOutput()
+	limit.Stop()
+	if late.Load() {
+		return fmt.Errorf("errand could not be written on %s, in %s, within %d min ( timed out )", h.Host, dir, int(shipLimit/time.Minute))
+	}
+	if err != nil {
 		if why := h.whyNot(cmd.ProcessState.ExitCode(), string(said)); why != "" {
 			return fmt.Errorf("%s", why)
 		}
@@ -503,6 +515,9 @@ func (h HostSpec) Connect() (*Link, error) {
 
 // greetingLimit: errand started over there, until it says it is there ( a variable: for the tests )
 var greetingLimit = 120 * time.Second
+
+// shipLimit: errand sent over there, until it is written ( some 30 MB, over a slow link )
+var shipLimit = 10 * time.Minute
 
 // connectPauses: between two tries of Connect ( a variable: the tests do not wait a minute )
 var connectPauses = []time.Duration{5 * time.Second, 15 * time.Second, 40 * time.Second}

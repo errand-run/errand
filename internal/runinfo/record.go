@@ -73,6 +73,9 @@ type Record struct {
 	Again []madeAgain `json:"again,omitempty"`
 	// the data it was given ( errand.local_path, --data; ADR 0045 ): its address, its path, the hash of what it was
 	Data []map[string]any `json:"data,omitempty"`
+	// the memos it used ( @errand.memo ): which function, which key, computed or read, where and when it was computed
+	// -- which reference it ran against, when two machines had two ( Hugo, 2026-12-08 )
+	Memos []map[string]any `json:"memos,omitempty"`
 	// what it left in the project's copy, that errand did not write ( ADR 0048 ): moved into its record, under `left/`;
 	// or, other runs still there, seen and left for the last of them to take
 	Left     []string `json:"left,omitempty"`

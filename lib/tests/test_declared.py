@@ -40,9 +40,9 @@ def refused( fn, *said, kind = ValueError ):
 
 ENVS = '''
 import errand
-lmo = errand.Ssh( host = "lmo", store = "/data/errand", options = [ "-o", "ConnectTimeout=5" ] )
+lmo = [ errand.Ssh( host = "lmo", options = [ "-o", "ConnectTimeout=5" ] ), errand.Store( "/data/errand", fast = True ) ]
 errand.envs[ "plain" ] = errand.Env( [ errand.Vars( { "A": "1", "P": "{root}/src" } ) ], driver = "cpu", fp = "32|64" )
-errand.envs[ "gpu" ] = errand.Env( [ lmo, errand.Micromamba( "torch", python = "3.12", pip = [ "torch", "-e", "." ] ),
+errand.envs[ "gpu" ] = errand.Env( [ *lmo, errand.Micromamba( "torch", python = "3.12", pip = [ "torch", "-e", "." ] ),
                                      errand.Vars( lambda t: { "FTYPE": t.get( "fp", "64" ) } ), errand.Preload( "torch", learn = False ) ],
                                    tools = { "python": "python3.12" }, needs = { "gpus": 1, "gpu_ram": "75%" }, driver = "cuda", fp = "32|64" )
 base = [ errand.Ssh( host = "login", user = "me", jump = [ "a", "b" ] ) ]
@@ -50,6 +50,7 @@ errand.envs[ "hpc" ] = errand.Env( base + [ errand.Module( "gcc", "openmpi" ), e
                                             errand.Apptainer( image = "c/x.sif", build_on = errand.envs[ "gpu" ], flags = [ "--nv" ] ) ],
                                    prepare = base + [ errand.Slurm( cpus = 16 ) ] )
 errand.default_run = [ "tests/**::*" ]
+errand.local_store = "~/big/errand"
 errand.configure( src = [ "lib" ], zones = { "/results": "back" } )
 '''
 
@@ -61,8 +62,10 @@ if test( "a project's declarations are one document: every environment, its laye
         assert doc[ "settings" ][ "src" ] == [ "lib" ] and doc[ "settings" ][ "zones" ] == { "/results": "back" }
         assert [ f[ "path" ] for f in doc[ "files" ] ] == [ "errand-envs.py" ]
         gpu = doc[ "envs" ][ "gpu" ]
-        assert gpu[ "stack" ][ 0 ] == { "type": "Ssh", "host": "lmo", "options": [ "-o", "ConnectTimeout=5" ], "store": "/data/errand" }, \
-            "a field left at its default is written, or one given is not"
+        assert gpu[ "stack" ][ 0 ] == { "type": "Ssh", "host": "lmo", "options": [ "-o", "ConnectTimeout=5" ], "store": "/data/errand",
+                                         "store_dirs": [ { "path": "/data/errand", "fast": True } ] }, \
+            "a field left at its default is written, or one given is not; the Store layer is the Ssh's store ( ADR 0050 )"
+        assert doc[ "local_store" ] == "~/big/errand"
         assert gpu[ "stack" ][ 1 ] == { "type": "Micromamba", "name": "torch", "python": "3.12", "pip": [ "torch", "-e", "." ] }
         assert gpu[ "stack" ][ 3 ] == { "type": "Preload", "modules": [ "torch" ], "learn": False }
         assert gpu[ "tools" ] == { "python": "python3.12" } and gpu[ "needs" ] == { "gpus": 1, "gpu_ram": "75%" }
@@ -108,11 +111,36 @@ errand.runners[ "said" ] = Said()
         assert "run" in doc[ "runners" ][ "runs" ][ "not_data" ] and "not_data" not in doc[ "runners" ][ "said" ], doc[ "runners" ][ "said" ]
 
 
+if test( "a Store layer is said to the machine the layers before it reach: the Ssh before it, never here" ):
+    with project( envs = '''
+import errand
+errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "c" ), errand.Store( "/w/$USER/errand" ), errand.Slurm( gpus = 1 ) ] )
+errand.envs[ "twice" ] = errand.Env( [ errand.Ssh( host = "c" ), errand.Store( "/a" ), errand.Store( "/b" ) ] )
+login = [ errand.Ssh( host = "c" ), errand.Store( "/w" ) ]
+errand.envs[ "prep" ] = errand.Env( login + [ errand.Slurm( gpus = 1 ) ], prepare = login + [ errand.Slurm( cpus = 16 ) ] )
+errand.envs[ "img" ] = errand.Env( [ errand.Apptainer( image = "x.sif", recipe = "x.def", build_on = login ) ] )
+''' ) as root:
+        doc = D.document( root )
+        far = doc[ "envs" ][ "far" ][ "stack" ]
+        assert [ l[ "type" ] for l in far ] == [ "Ssh", "Slurm" ] and far[ 0 ][ "store" ] == "/w/$USER/errand", far
+        where = { n[ "where" ]: n[ "why" ] for n in doc[ "not_data" ] }
+        assert "a second Store" in where[ "envs.twice.stack[2]" ], where
+        assert doc[ "local_store" ] is None
+        prep = doc[ "envs" ][ "prep" ]
+        assert prep[ "stack" ][ 0 ][ "store" ] == "/w" and prep[ "prepare" ] == [ { "same": 0 }, { "type": "Slurm", "cpus": 16 } ], prep
+        assert doc[ "envs" ][ "img" ][ "stack" ][ 0 ][ "build_on" ] == [ { "layer": { "type": "Ssh", "host": "c", "store": "/w", "store_dirs": [ { "path": "/w" } ] } } ]
+
+
 if test( "a declaration that cannot be right is refused where it is written" ):
     env, ssh = C.Env, L.Ssh( host = "h" )
     refused( lambda: env( [ L.Apptainer( image = "x.sif" ), ssh ] ), "Ssh must be the first" )
-    refused( lambda: L.Ssh( host = "lmo", cache = "/data/errand" ), "store = '/data/errand'" )   # ( ADR 0046 )
-    refused( lambda: L.Ssh( host = "lmo", root = "/home/me/proj" ), "a place of its own", "store =" )
+    refused( lambda: L.Ssh( host = "lmo", cache = "/data/errand" ), "errand.Store( '/data/errand' )" )   # ( ADR 0046, 0050 )
+    refused( lambda: L.Ssh( host = "lmo", store = "/data/errand" ), "a layer after it", "errand.Store( '/data/errand' )" )
+    refused( lambda: L.Ssh( host = "lmo", root = "/home/me/proj" ), "a place of its own", "errand.Store(" )
+    refused( lambda: L.Store( "/a", "/b" ), "one for now" )
+    refused( lambda: env( [ L.Store( "~/x" ), L.Vars( { } ) ] ), "errand.local_store = errand.Store( '~/x' )" )
+    env( [ ssh, L.Store( "/w" ), L.Windows() ] )                # ( a Store takes no place: Windows still follows its Ssh )
+    refused( lambda: C.configure( outputs_directory = "out" ), "errand.local_store", kind = TypeError )
     refused( lambda: env( [ L.WindowsBox() ] ), "must follow" )
     refused( lambda: env( [ L.Vars( { } ), L.Windows() ] ), "first layer" )
     refused( lambda: env( [ L.Slurm(), L.Slurm() ] ), "several schedulers" )

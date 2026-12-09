@@ -187,6 +187,9 @@ func (j *job) end(code int, began time.Time, usage *syscall.Rusage, why string) 
 	rec.Results = runinfo.MergeResults(results)
 	_ = os.Remove(results)
 	rec.Data = servedTo(j.leaf) // what data it was given, and which version of it
+	memos := filepath.Join(j.leaf, "memos.jsonl")
+	rec.Memos = runinfo.MemosUsed(memos)
+	_ = os.Remove(memos)
 	if why == "" {
 		rec.Reported(j.spec.Report, j.leaf, code) // what its tool says of the entries it ran
 	}
@@ -434,6 +437,7 @@ func (j *job) run() {
 	set(runinfo.EnvAsks, asksPath(j.leaf))
 	set(runinfo.EnvRanks, fmt.Sprint(max(1, j.spec.Ranks)))
 	set("ERRAND_RESULTS", filepath.Join(j.leaf, "results.jsonl"))
+	set("ERRAND_MEMOS", filepath.Join(j.leaf, "memos.jsonl"))
 	set("ERRAND_TAGS", runinfo.TagsSaid(j.rec.Tags))
 	set("ERRAND_PROC_DIR", j.dir)
 	set("ERRAND_ROOT", j.rec.Project)

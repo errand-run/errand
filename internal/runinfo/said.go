@@ -32,6 +32,29 @@ func TagsSaid(tags map[string]any) string {
 	return strings.Join(parts, ",")
 }
 
+// MemosUsed: the memos a run said it used ( ERRAND_MEMOS ), each once, as it first said it
+func MemosUsed(path string) []map[string]any {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var out []map[string]any
+	seen := map[string]bool{}
+	lines := bufio.NewScanner(f)
+	for lines.Scan() {
+		one := map[string]any{}
+		if json.Unmarshal(lines.Bytes(), &one) != nil {
+			continue
+		}
+		if k := fmt.Sprint(one["function"], "\x00", one["key"]); !seen[k] {
+			seen[k] = true
+			out = append(out, one)
+		}
+	}
+	return out
+}
+
 // MergeResults: the lines a run appended to its results' file, merged in order
 func MergeResults(path string) map[string]any {
 	out := map[string]any{}

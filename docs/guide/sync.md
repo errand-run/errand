@@ -151,8 +151,9 @@ is added to on both sides, and nothing in it is ever replaced or deleted:
 - what a run downloads or writes there stays, and is no change outside the zones;
 - after each command, what the copy has and this side lacks comes back ( a path from the root only,
   as for `back` ), so the next machine gets it too;
-- a file with other contents on each side is a **conflict**: said at each sync, left as it is on
-  both. Name files after what they hold ( a hash, a version, the parameters ) and there is none;
+- a file with other contents on each side is a **conflict**: said once per zone at each sync, left
+  as it is on both. Name files after what they hold ( a hash, a version, the parameters ) and there is
+  none. A [memo](./caching#a-result-computed-once) is the exception: the one computed first wins on both sides;
 - a deletion is never carried: a file removed on one side comes back from the other. Remove it on
   both. errand never prunes a cache zone.
 

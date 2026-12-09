@@ -376,7 +376,13 @@ func (a *Place) hand(s runinfo.LaunchSpec, at int, id, leaf, root string) (alloc
 		if environ == nil {
 			environ = os.Environ()
 		}
-		flags := layer.SlurmFlags(sized, want.CPUs, want.RAM, want.GPUs, want.Exclusive, s.Time, want.Tasks)
+		lasts := s.Time // ( an allocation declared longer than the run asks lasts that long: the runs after it fit in it )
+		if over, ok := slurm["allocation"].(map[string]any); ok {
+			if t, _ := over["time"].(string); t != "" && (lasts == "" || layer.SlurmSeconds(t) > layer.SlurmSeconds(lasts)) {
+				lasts = t
+			}
+		}
+		flags := layer.SlurmFlags(sized, want.CPUs, want.RAM, want.GPUs, want.Exclusive, lasts, want.Tasks)
 		// ( USR1, the word that a run was handed over, is ignored until the agent listens for it: sent between the
 		// start of the job and that moment, it ended the allocation at once -- slurm job 1467477 on Jean Zay, 0:10 )
 		line := "trap '' USR1; exec " + layer.Quote(kit.SelfPath()) + " place --alloc " + layer.Quote(dir)
