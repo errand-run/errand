@@ -56,6 +56,11 @@ func (t *Term) MachineUp(h *HostSpec) (*Link, error) {
 			return l, nil
 		}
 	}
+	if h.VM.Via != nil { // ( the agent over there gives its guest the program of Windows: it has to have it )
+		if err := h.VM.Via.guestProgram("windows", "amd64"); err != nil {
+			return nil, err
+		}
+	}
 	base, err := LinkTo(t, h.VM.Via)
 	if err != nil {
 		return nil, err

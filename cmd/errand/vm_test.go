@@ -189,6 +189,12 @@ errand.envs[ "win" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Store( "
 	if !o.hasResult || o.result.Status != "PASS" {
 		t.Errorf("its record, here: %+v", o.result)
 	}
+	// the agent over there gives the guest the program of Windows: it was sent there beside its own
+	if found, _ := filepath.Glob(filepath.Join(base, "store-there", "*", "bin", "share", "errand", "errand-windows-amd64.exe")); len(found) == 0 {
+		if found, _ = filepath.Glob(filepath.Join(base, "store-there", "bin", "share", "errand", "errand-windows-amd64.exe")); len(found) == 0 {
+			t.Errorf("the program of Windows was not sent to the machine that boots it")
+		}
+	}
 	if o = p.errand("", "vm", "stop"); o.code != 0 || !strings.Contains(o.out, "box") {
 		t.Errorf("vm stop: %d %q %q", o.code, o.out, o.err)
 	}
