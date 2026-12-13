@@ -56,6 +56,21 @@ What it shows, as it happens:
 - **its files**: `output.txt`, `result.json`, what it wrote in its directory, as a tree. A folder is folded until it is opened
   ( a click, `→` ), and listed again as the run writes. The path above what is shown leads back, as `←` and backspace do;
 - **JSON** as a tree that folds: what is short on its line, what repeats as a table, `.jsonl` by its lines; `raw` shows it as written.
+- **chan lines in the console**: what a program prints as `name | value` lines, nested by indentation, is drawn by its kind
+  ( the format and its drawing are chan's, in its own project, not errand's: [ADR 0051](https://github.com/errand-run/errand/blob/main/docs/adr/0051-errand-reads-chan-it-does-not-invent-it.md) ).
+  An `error` shows its place, its code and message, the source with the span underlined, its notes, help and call stack under it;
+  a `step` is a bar; a kind errand does not know is a tree; every block folds, and stays as the hand left it while the console
+  grows. A line that is not in the format stays text, where it was. A position is a link that copies `file:line:col`.
+
+  ```text
+  error[n3]      | operands
+   message       | `+` does not apply to a `SI64` and a `String`
+   at            | prog.tl:2:5-13
+   source        | 2 |     a + "yo"
+   help          | a number does not turn into a text by itself
+  ```
+
+  A program writes and reads them with `errand.chan` ( Python ) or `chan` of `errand-lib` ( Node ); `errand.step` is unchanged.
 
 ```python
 for it in range( n_iter ):

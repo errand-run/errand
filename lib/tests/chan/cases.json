@@ -1,0 +1,53 @@
+[
+ {"name": "one leaf",
+  "text": "stdout        | yo",
+  "records": [{"name": "stdout", "tag": null, "value": "yo", "fields": {}}]},
+
+ {"name": "no value",
+  "text": "step          |",
+  "records": [{"name": "step", "tag": null, "value": null, "fields": {}}]},
+
+ {"name": "continuation joins the previous leaf with a newline",
+  "text": "stdout        | yo\n...           | ya\n...           |\n...           | yi",
+  "records": [{"name": "stdout", "tag": null, "value": "yo\nya\n\nyi", "fields": {}}]},
+
+ {"name": "a name written once is a list of one, written twice a list of two",
+  "text": "error[n3]     | operands\n message      | no\n note         | left\n note         | right",
+  "records": [{"name": "error", "tag": "n3", "value": "operands", "fields": {
+     "message": [{"value": "no", "fields": {}}],
+     "note": [{"value": "left", "fields": {}}, {"value": "right", "fields": {}}]}}]},
+
+ {"name": "nesting by indentation, going back up",
+  "text": "error[n3]     | e\n note         | a\n  at          | f:1:2\n  source      | 1 | x\n note         | b\n  at          | f:3:4\n help         | h",
+  "records": [{"name": "error", "tag": "n3", "value": "e", "fields": {
+     "note": [{"value": "a", "fields": {"at": [{"value": "f:1:2", "fields": {}}], "source": [{"value": "1 | x", "fields": {}}]}},
+              {"value": "b", "fields": {"at": [{"value": "f:3:4", "fields": {}}]}}],
+     "help": [{"value": "h", "fields": {}}]}}]},
+
+ {"name": "a bar inside the value is just text",
+  "text": "stdout        | a | b | c",
+  "records": [{"name": "stdout", "tag": null, "value": "a | b | c", "fields": {}}]},
+
+ {"name": "the column of the bar is free",
+  "text": "step|\n  done | 2/200\n  total | 200",
+  "records": [{"name": "step", "tag": null, "value": null, "fields": {
+     "done": [{"value": "2/200", "fields": {}}], "total": [{"value": "200", "fields": {}}]}}]},
+
+ {"name": "a root line ends the previous record",
+  "text": "step          | a\n done         | 1\nstep          | b\n done         | 2",
+  "records": [{"name": "step", "tag": null, "value": "a", "fields": {"done": [{"value": "1", "fields": {}}]}},
+              {"name": "step", "tag": null, "value": "b", "fields": {"done": [{"value": "2", "fields": {}}]}}]},
+
+ {"name": "lines that are not in the format are raw text, in order, and end a record",
+  "text": "hello world\nstdout        | yo\nCompiling 3 files | 2 warnings\nstdout        | ya\nloss|0.3",
+  "records": [{"raw": "hello world"},
+              {"name": "stdout", "tag": null, "value": "yo", "fields": {}},
+              {"raw": "Compiling 3 files | 2 warnings"},
+              {"name": "stdout", "tag": null, "value": "ya", "fields": {}},
+              {"raw": "loss|0.3"}]},
+
+ {"name": "blank lines carry nothing",
+  "text": "stdout        | a\n\nstdout        | b\n",
+  "records": [{"name": "stdout", "tag": null, "value": "a", "fields": {}},
+              {"name": "stdout", "tag": null, "value": "b", "fields": {}}]}
+]

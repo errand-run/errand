@@ -41,10 +41,14 @@ import (
 	"github.com/errand-run/errand/internal/svc"
 	"github.com/errand-run/errand/internal/system"
 	"github.com/errand-run/errand/internal/units"
+	"github.com/errand-run/errand/lib"
 )
 
 //go:embed page/page.html
-var pageHTML string
+var pageSource string
+
+// the page, with chan's JavaScript in it ( ADR 0051 ): a page that serves nothing but itself reads no other script
+var pageHTML = strings.Replace(pageSource, "/*chan.cjs*/", lib.ChanJS, 1)
 
 //go:embed page/login.html
 var loginHTML string

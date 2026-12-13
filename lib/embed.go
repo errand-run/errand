@@ -21,6 +21,11 @@ import (
 //go:embed errand/*.py errand/include/errand/*.hpp
 var files embed.FS
 
+// ChanJS: chan for JavaScript ( ADR 0051 ), the one file the page of `errand web` and the Node library both read
+//
+//go:embed node/chan.cjs
+var ChanJS string
+
 var made struct {
 	sync.Mutex
 	key string

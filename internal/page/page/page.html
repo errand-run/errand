@@ -283,6 +283,7 @@ footer kbd { font: inherit; color: var(--fg); }
 <footer id="foot"></footer>
 <div class="veil" id="veil"><div class="box" id="box"></div></div>
 <script>
+/*chan.cjs*/
 "use strict";
 const SIGNS = {run: "●", wait: "◌", ok: "✓", FAIL: "✗", refused: "⊘", skip: "–", warn: "!", lost: "?", orph: "?", dead: "✗", going: "·", there: "◇"};
 // what the detail says always; the rest is folded ( `more` )
@@ -547,10 +548,10 @@ function pathOf(o) { return o.path || (det && det.console); }
 function fileUrl(path, download) { return "/file?" + new URLSearchParams({key: sel, path, ...(download ? {download: 1} : {})}); }
 function isPath(v) { return /^\/\S*$/.test(v); }
 function consoleHtml(rs) {
-  let h = "", lines = [];
-  const close = () => { if (lines.length) h += `<div class="lines">${lines.join("\n")}</div>`; lines = []; };
+  let h = "", group = [], n = 0;
+  const close = () => { if (group.length) { const c = chanHtml(group, n); h += c.html; n = c.n; group = []; } };
   for (const r of rs) {
-    if (r.kind == "out") { lines.push(ansi(r.label.replace(/^  │ /, ""))); continue; }
+    if (r.kind == "out") { group.push(r.label.replace(/^  │ /, "")); continue; }
     close();
     if (r.kind == "chead") h += `<div class="chead">${esc(r.label)}</div>`;
     else if (r.kind == "cend") { const m = r.label.match(/^\s*╰ (\S+)(.*)$/);
@@ -558,6 +559,27 @@ function consoleHtml(rs) {
     else if (r.label) h += `<div class="${r.kind == "broken" ? "broken" : "note"}">${esc(r.label.trim())}</div>`;
   }
   close(); return h;
+}
+// ── chan ( ADR 0051 ): what a program prints as `name | value` lines is drawn by chan's own renderer ( chan.renderRecords );
+// any other line stays text, with the program's colours. The format and its drawing are chan's ( ~/Projects/chan ), not errand's. ──
+const chanFold = new Map();                             // fold key -> opened ( true ) or closed ( false ) by hand, kept from one drawing to the next
+document.addEventListener("toggle", e => { const k = e.target.dataset && e.target.dataset.cx; if (k) chanFold.set(k, e.target.open); }, true);
+{ const st = document.createElement("style"); st.textContent = chan.CSS + ".chan a.at { cursor: pointer; }"; document.head.appendChild(st); }
+function chanHtml(lines, n) {                            // the lines of one stretch of the console -> html, and the next fold number
+  let h = "", plain = [], recs = [];
+  const flushPlain = () => { if (plain.length) h += `<div class="lines">${plain.join("\n")}</div>`; plain = []; };
+  const flushRecs = () => {
+    if (!recs.length) return;
+    h += chan.renderRecords(recs, "html", {}).replace(/<details class="cfold"( open)?>/g, (m, o) => {   // each fold has its key, in order
+      const key = `${sel}|${n++}`, open = chanFold.has(key) ? chanFold.get(key) : !!o;
+      return `<details class="cfold" data-cx="${esc(key)}"${open ? " open" : ""}>`;
+    });
+    recs = [];
+  };
+  for (const r of chan.parse(lines.join("\n"))) {
+    if ("raw" in r) { flushRecs(); plain.push(ansi(r.raw)); } else { flushPlain(); recs.push(r); }
+  }
+  flushPlain(); flushRecs(); return {html: h, n};
 }
 const SVG = d => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
 const ICONS = {
@@ -1339,6 +1361,11 @@ function menu(x, y, path, dir) {
 }
 function hideMenu() { $("menu").classList.remove("on"); }
 document.addEventListener("click", e => { if (!e.target.closest("#menu")) hideMenu(); });
+document.addEventListener("click", e => {                // a position of a chan record: `file:line:col`, which an editor takes as it is
+  const a = e.target.closest("a.at"); if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  navigator.clipboard.writeText(a.dataset.at).then(() => say("copied: " + a.dataset.at), () => say(a.dataset.at));
+}, true);
 
 // ── windows ────────────────────────────────────────────────────────────────
 function closeBox() { modal = null; $("veil").classList.remove("on"); }

@@ -39,3 +39,19 @@ export class Server {
 }
 
 export function serve( command: string[], options?: ServeOptions ): Server;
+
+export interface ChanItem { value: string | null; fields: Record<string, ChanItem[]> }
+export interface ChanRecord extends ChanItem { name: string; tag: string | null }
+export interface ChanRaw { raw: string }
+export const chan: {
+  parse( text: string ): Array<ChanRecord | ChanRaw>;
+  encode( records: Array<ChanRecord | ChanRaw> ): string;
+  Parser: new () => { feed( line: string ): Array<ChanRecord | ChanRaw>; flush(): ChanRecord[] };
+  item( value?: string | null, fields?: Record<string, unknown> ): ChanItem;
+  COLUMN: number;
+  /** drawing: `medium` "text" ( ANSI and OSC 8 with `opts.color`, `opts.links` ) or "html" ( a `<div class=\"chan\">`, styled by `chan.CSS` ) */
+  renderRecords( records: Array<ChanRecord | ChanRaw>, medium?: "text" | "html", opts?: Record<string, unknown> ): string;
+  renderText( text: string, medium?: "text" | "html", opts?: Record<string, unknown> ): string;
+  renderStream( lines: Iterable<string>, write: ( s: string ) => void, medium?: "text" | "html", opts?: Record<string, unknown> ): void;
+  CSS: string;
+};

@@ -55,3 +55,4 @@ is in the history of the repository that was errand before this one.
 | [0048](0048-what-a-run-leaves-in-the-copy-goes-into-its-record.md) | What a run leaves in the copy goes into its record | accepted |
 | [0049](0049-a-page-writes-only-where-a-file-beside-allows-it.md) | A page writes only where a file beside the target allows it | accepted |
 | [0050](0050-a-store-is-a-layer-and-holds-the-runs.md) | A store is a layer, and holds the runs | accepted |
+| [0051](0051-errand-reads-chan-it-does-not-invent-it.md) | errand reads chan, it does not invent it | accepted |

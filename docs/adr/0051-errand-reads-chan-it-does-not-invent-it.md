@@ -1,0 +1,73 @@
+---
+status: accepted
+date: 2026-12-11
+amends: 0032
+---
+
+# errand reads chan, it does not invent it
+
+n3, the compiler of the language TL ( `~/Projects/tl24` ), wanted errors that are rich and that read raw: a message, a position with
+the source under it, notes, help, a call stack. It writes them as lines `name | value` with nesting by indentation. Hugo, 11/12/2026:
+that format is universal and lives in its own project, **chan** ( `~/Projects/chan`: `SPEC.md`, a Python reference, conformance
+vectors, a schema per kind ); errand only **shows** it ( `errand web` ) and **helps** with it ( `errand.lib`, in Python, JavaScript,
+C++ ... ).
+
+## What goes through chan, and what does not
+
+errand multiplexes several things on what a run says ( ADR 0010, 0016, 0032 ). The rule: **what a program says to a person goes
+through chan; what a program says to errand stays what it is.**
+
+| what | how, before and after | |
+|---|---|---|
+| a run's own output ( `output.txt`, stdout, stderr ) | as written; chan lines are text like any other, and errand never rewrites one | **chan**: a program prints `error[n3] \| …`, errand draws it |
+| a program's errors, warnings | plain text | **chan**, kind `error` ( `schemas/error.md` ) |
+| a program's progress `step \| …` / `done \| 2/200` | plain text | **chan**, kind `step`: a bar and its facts in the console |
+| any other thing a program wants to show ( a table, a stack, a result ) | plain text | **chan**, any kind: errand draws an unknown kind as a folding tree |
+| `errand.step` ( the journal `steps.jsonl`, `$ERRAND_STEPS` ) | JSON lines, dated, merged at 10 Hz, read by the agents | **stays**: it is what the TUI, the page's bar, the curves and the estimated end read |
+| `errand.view`, `errand.result`, `errand.require`, `$ERRAND_PROC_DIR` | files, variables, one command ( ADR 0032 ) | **stays**: errand's protocol, not a message to a person |
+| the marks between a session and its driver ( `\x1eerrand-op …`, `errand.row`'s OSC ) | errand's own channel on the same bytes | **stays**: it is read by errand, never shown |
+| errand's own words and failures ( `NOT RUN`, a refusal, a conflict ) | text drawn by the side that drives ( ADR 0016 ) | **stays for now**; `error[errand]` on the error output would give them the same display: to decide |
+
+So the journal is not replaced: a journal line carries `t`, curves and scales that chan's text values have no use for; a chan
+`step` carries what a person reads. The two do not meet: a chan `step` printed by a program draws a bar in the console, and does
+**not** feed the run's head, the TUI or the curves ( reading chan lines in `output.txt` to feed the journal would put a parser on
+every agent; not done, nothing asked it ).
+
+## What errand does
+
+- **It does not define the format, nor its drawing.** Both are chan's ( `~/Projects/chan`: `SPEC.md` with its `Display` section, the
+  schemas, the vectors, and a renderer in each language ). errand takes copies, byte for byte, and a test of each says when the one
+  beside it differs ( chan has no package to depend on yet ): `lib/errand/chan.py` is `chan.py`, `lib/node/chan.cjs` is `js/chan.js`,
+  `lib/tests/chan/cases.json` is `vectors/cases.json`.
+- **`errand.lib`, Python**: `errand.chan` ( `parse`, `encode`, the incremental `Parser`, `item` ). `lib/tests/test_chan.py`, run by
+  errand, passes the vectors. chan's `chan_render.py` is not copied: nothing in errand draws in Python.
+- **`errand.lib`, JavaScript**: `lib/node/chan.cjs`, one classic script with chan's whole API ( parse, encode, `Parser`, `item`,
+  `renderRecords`, `renderText`, `renderStream`, `CSS` ). The Node library imports it ( `import { chan } from "errand-lib"` ), and
+  the program puts the same file in the page of `errand web`, which serves no script but itself ( its Content-Security-Policy ).
+  `lib/node/test-chan.js` passes the vectors, draws an error, and checks the copy.
+- **`errand.lib`, C++**: chan has its own header ( `cpp/` ). errand does not carry a copy: a run's build line could name it
+  the day a program wants it.
+- **`errand web`**: the console of a run is read as chan, line by line as it grows. A line that is not in the format stays text, in
+  the same block as before, with the program's own colours. The records are drawn by chan's HTML renderer
+  ( `chan.renderRecords( records, "html", {} )` ) and its stylesheet ( `chan.CSS` ): an `error` as `file:line:col: error[code]: message`
+  with its source and the span underlined, notes, help and the call stack under it, a `step` as a bar, `stdout` as text, any other
+  kind as a tree; every block folds. What errand adds is the page's own: each fold has a key, and one opened or closed by hand
+  stays so while the console grows; a position is `a.at` with `data-at="file:line:col"`, and a click copies it, which an editor
+  takes as it is. Opening the file at the line needs a root errand may read from, which the page does not have for a path a
+  program names ( ADR 0049 limits what it reaches ): left for later.
+
+## For `errand.step`
+
+Nothing changes: no call, no file, no variable. A program that prints chan `step` lines beside its `errand.step` calls shows two
+bars; a program that wants one chooses. The ADR 0032 protocol is unchanged: chan is what a program says in its output, and the
+output was always the program's.
+
+## Done, 2026-12-11, and 2026-12-13
+
+`lib/errand/chan.py`, `lib/node/chan.cjs`, `lib/tests/chan/cases.json`, their tests ( Python by errand: 4 pass; Node, by errand:
+10 vectors and a drawn error ), the page of `errand web` ( `internal/page/page/page.html`, `chan.cjs` put in by `internal/page/web.go`
+from `lib.ChanJS` ). The first drawing on 2026-12-11 was errand's own, in the page; on 2026-12-13 chan had its renderers, and the
+page's was removed for chan's. Tried for real: a run of errand whose output holds n3's `09_stack.tl` ( an error with notes, help and three frames )
+and `13_errors_swallow_what_depends_on_them.tl` ( two errors ), a `step`, a `stdout` of two lines and a kind errand does not know,
+among plain lines, drawn in the browser. Not tried: a run on another machine ( the page reads the same console ), a console long
+enough for the 400-line window to cut a record in two ( its tail is then drawn as a record of its own ).
