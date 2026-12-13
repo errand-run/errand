@@ -47,6 +47,14 @@ every agent; not done, nothing asked it ).
   `lib/node/test-chan.js` passes the vectors, draws an error, and checks the copy.
 - **`errand.lib`, C++**: chan has its own header ( `cpp/` ). errand does not carry a copy: a run's build line could name it
   the day a program wants it.
+- **The run is told** that records are drawn: `CHAN=1` in its surroundings ( chan's convention, `SPEC.md`, "Who writes records,
+  who draws them" ), unless a value is already there. A program such as n3 writes records only then ( 13/12: the first trial drew
+  nothing, n3 had written its console form ).
+- **The terminal** ( 13/12 ): what a run writes is drawn there as in the page, behind the gutter, by chan's Go port
+  ( `internal/chanlib`, `chan/go` byte for byte, a test says when it differs; `internal/draw/chan.go` reads the stream ). A record
+  is drawn when the next begins, or once the run has been quiet 200 ms; a line that may be a row is held until it is whole, for
+  the same time at most. Off a drawn terminal ( a pipe, `--plain`, `ERRAND_OUTPUT=plain` ) the bytes go as written: chan is read
+  raw. Positions are not links there yet.
 - **`errand web`**: the console of a run is read as chan, line by line as it grows. A line that is not in the format stays text, in
   the same block as before, with the program's own colours. The records are drawn by chan's HTML renderer
   ( `chan.renderRecords( records, "html", {} )` ) and its stylesheet ( `chan.CSS` ): an `error` as `file:line:col: error[code]: message`

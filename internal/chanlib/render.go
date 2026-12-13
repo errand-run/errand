@@ -1,0 +1,784 @@
+package chanlib
+
+// Drawing chan records for a person: console (colors, links), plain text, html. Rules: ../SPEC.md, "Display".
+// A port of chan_render.py; three stages, the same in every language:
+//
+//	records  --Layout-->  doc  --Render-->  text (plain or ANSI + OSC 8)  |  html
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// ── options ──────────────────────────────────────────────────────────────────
+
+// Opts are the drawing options. Width 0 means no wrapping (the default off a terminal). Color and Links are what the text
+// form may emit. Link is the template of the OSC 8 / href target (`{abs} {path} {line} {col} {host}`), default
+// `file://{host}{abs}`. Indent is how far note/help/stack sit under their error (0 = the old n3 form). Base is a path
+// prefix removed from places. Cwd and Host are what relative paths and `{host}` resolve against (empty: the process's).
+type Opts struct {
+	Width     int
+	Color     bool
+	Links     bool
+	Link      string
+	Indent    int
+	Window    int
+	MaxFrames int
+	Base      string
+	Cwd       string
+	Host      string
+}
+
+// DefaultOpts is what a nil *Opts means.
+func DefaultOpts() *Opts { return &Opts{Indent: 2, Window: 100, MaxFrames: 12} }
+
+// ParseOpts reads `key=value` lines (the vectors' `opts` files) on top of the defaults.
+func ParseOpts(text string) (*Opts, error) {
+	o := DefaultOpts()
+	return o, o.Apply(text)
+}
+
+// Apply reads `key=value` lines and sets the keys they name (the vectors' `opts.<variant>` files go on top of `opts`).
+func (o *Opts) Apply(text string) error {
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if isBlank(line) || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			return fmt.Errorf("opts: no `=` in %q", line)
+		}
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		switch k {
+		case "width", "indent", "window", "max_frames":
+			n := 0
+			if v != "" {
+				var err error
+				if n, err = strconv.Atoi(v); err != nil {
+					return fmt.Errorf("opts: %s: %v", k, err)
+				}
+			}
+			switch k {
+			case "width":
+				o.Width = n
+			case "indent":
+				o.Indent = n
+			case "window":
+				o.Window = n
+			case "max_frames":
+				o.MaxFrames = n
+			}
+		case "color":
+			o.Color = isTrue(v)
+		case "links":
+			o.Links = isTrue(v)
+		case "link":
+			o.Link = v
+		case "base":
+			o.Base = v
+		case "cwd":
+			o.Cwd = v
+		case "host":
+			o.Host = v
+		}
+	}
+	return nil
+}
+
+func isTrue(v string) bool { return v == "1" || v == "yes" || v == "true" || v == "always" }
+
+// ── the doc ──────────────────────────────────────────────────────────────────
+
+// Span is a piece of text with a style (none, or b dim err warn info ok caret bar) and maybe a link `file:line:col`.
+// A bar span carries its fraction (0..1) in Frac.
+type Span struct {
+	Text  string
+	Style string
+	Link  string
+	Frac  float64
+}
+
+// Kinds of doc items.
+const (
+	KindLine = "line" // one line of the monospace grid
+	KindFold = "fold" // a summary line and what hides under it (a viewer may fold it; the text form flattens it)
+	KindRaw  = "raw"  // a line that is not in the format, passed through untouched
+)
+
+// DocItem is a line (Spans), a fold (Spans = its summary, Children, Open) or a raw line (Text).
+type DocItem struct {
+	Kind     string
+	Spans    []Span
+	Children []DocItem
+	Open     bool
+	Text     string
+}
+
+// Doc is what Layout makes of records.
+type Doc []DocItem
+
+// Mediums.
+const (
+	MediumText = "text"
+	MediumHTML = "html"
+)
+
+var styleCode = map[string]string{"b": "1", "dim": "2", "err": "1;31", "warn": "1;33", "info": "1;36", "ok": "1;32", "caret": "1;31"}
+
+var severity = map[string]string{"error": "err", "warning": "warn", "note": "info"}
+
+func plain(text string) Span         { return Span{Text: text} }
+func styled(text, style string) Span { return Span{Text: text, Style: style} }
+func line(spans []Span) DocItem      { return DocItem{Kind: KindLine, Spans: spans} }
+func rawItem(text string) DocItem    { return DocItem{Kind: KindRaw, Text: text} }
+func spaces(n int) string            { return strings.Repeat(" ", max(n, 0)) }
+func runeLen(s string) int           { return utf8.RuneCountInString(s) }
+func fold(head []Span, children []DocItem, open bool) DocItem {
+	return DocItem{Kind: KindFold, Spans: head, Children: children, Open: open}
+}
+
+// concat makes a new slice (the first slice may be shared, never written to).
+func concat(a []Span, b ...Span) []Span {
+	out := make([]Span, 0, len(a)+len(b))
+	return append(append(out, a...), b...)
+}
+
+func spansLen(spans []Span) int {
+	n := 0
+	for _, s := range spans {
+		n += runeLen(s.Text)
+	}
+	return n
+}
+
+// ── reading a record ─────────────────────────────────────────────────────────
+
+func val(it *Item) string {
+	if it == nil {
+		return ""
+	}
+	return it.Value
+}
+
+// At is a place: the end is the column after the last one; with no end the span is one character.
+type At struct {
+	Path                       string
+	Line, Col, EndLine, EndCol int
+}
+
+// (`\n?$` is Python's `$`, which also matches before a final newline.)
+var atRE = regexp.MustCompile(`^(.*?):(\d+):(\d+)(?:-(?:(\d+):)?(\d+))?\n?$`)
+
+// ParseAt reads `path:line:col`, `path:line:col-col`, `path:line:col-line:col`; nil when v is not a place.
+func ParseAt(v string) *At {
+	m := atRE.FindStringSubmatch(v)
+	if m == nil {
+		return nil
+	}
+	l1, _ := strconv.Atoi(m[2])
+	c1, _ := strconv.Atoi(m[3])
+	l2, c2 := l1, c1+1
+	if m[4] != "" {
+		l2, _ = strconv.Atoi(m[4])
+	}
+	if m[5] != "" {
+		c2, _ = strconv.Atoi(m[5])
+	}
+	return &At{m[1], l1, c1, l2, c2}
+}
+
+func (a *At) link() string { return fmt.Sprintf("%s:%d:%d", a.Path, a.Line, a.Col) }
+
+var srcRE = regexp.MustCompile(`^[\s\x1c-\x1f\x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}]*(\d+) \| ?(.*)\n?$`)
+
+type srcRow struct {
+	num  int
+	text string
+}
+
+func sourceRows(it *Item) []srcRow {
+	var rows []srcRow
+	for _, s := range it.Get("source") {
+		if m := srcRE.FindStringSubmatch(s.Value); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			rows = append(rows, srcRow{n, m[2]})
+		}
+	}
+	return rows
+}
+
+// ── the stages ───────────────────────────────────────────────────────────────
+
+func where(a *At, opts *Opts) string {
+	w := a.link()
+	if opts.Base != "" && strings.HasPrefix(w, opts.Base) {
+		return w[len(opts.Base):]
+	}
+	return w
+}
+
+// wrap makes prefix spans + text, folded at the width (on spaces) when it is known; continuation lines start with `hang` spaces.
+func wrap(prefix []Span, text, style string, opts *Opts, hang int) []DocItem {
+	var out []DocItem
+	for k, para := range strings.Split(text, "\n") {
+		pre := prefix
+		if k > 0 {
+			pre = []Span{plain(spaces(hang))}
+		}
+		plen := spansLen(pre)
+		if opts.Width == 0 || plen+runeLen(para) <= opts.Width {
+			out = append(out, line(concat(pre, styled(para, style))))
+			continue
+		}
+		cur := ""
+		for _, w := range strings.Split(para, " ") {
+			if cur != "" && plen+runeLen(cur)+1+runeLen(w) > opts.Width {
+				out = append(out, line(concat(pre, styled(cur, style))))
+				pre, plen, cur = []Span{plain(spaces(hang))}, hang, w
+			} else if cur == "" {
+				cur = w
+			} else {
+				cur += " " + w
+			}
+		}
+		out = append(out, line(concat(pre, styled(cur, style))))
+	}
+	return out
+}
+
+// pySlice is Python's r[a:b] (negative indexes count from the end, out of range is clamped).
+func pySlice(r []rune, a, b int) []rune {
+	clamp := func(i int) int {
+		if i < 0 {
+			i += len(r)
+		}
+		return max(0, min(i, len(r)))
+	}
+	a, b = clamp(a), clamp(b)
+	if a >= b {
+		return nil
+	}
+	return r[a:b]
+}
+
+// excerpt draws the lines of `span` (not the context) with a caret line under each; `pad` spaces in front.
+func excerpt(rows []srcRow, span *At, pad int, opts *Opts) []DocItem {
+	var own []srcRow
+	for _, r := range rows {
+		if span.Line <= r.num && r.num <= span.EndLine {
+			own = append(own, r)
+		}
+	}
+	if len(own) == 0 {
+		return nil
+	}
+	gutter := len(strconv.Itoa(span.EndLine))
+	window := opts.Window
+	if opts.Width != 0 {
+		window = max(20, opts.Width-pad-gutter-5)
+	}
+	shown := make([]*srcRow, 0, 5) // (nil is the `...` between the first 3 lines and the last)
+	if len(own) <= 4 {
+		for i := range own {
+			shown = append(shown, &own[i])
+		}
+	} else {
+		shown = append(shown, &own[0], &own[1], &own[2], nil, &own[len(own)-1])
+	}
+	var out []DocItem
+	for _, r := range shown {
+		if r == nil {
+			out = append(out, line([]Span{plain(spaces(pad) + spaces(gutter) + " | ...")}))
+			continue
+		}
+		text := []rune(r.text)
+		frm := 0
+		if r.num == span.Line {
+			frm = span.Col - 1
+		}
+		to := len(text)
+		if r.num == span.EndLine {
+			to = span.EndCol - 1
+		}
+		if to <= frm {
+			to = frm + 1
+		}
+		cut, lead, tail, view := 0, "", "", text
+		if len(text) > window {
+			if frm > window/2 {
+				cut = frm - window/2
+			}
+			view = pySlice(text, cut, cut+window)
+			if cut+window < len(text) {
+				tail = "..."
+			}
+			if cut != 0 {
+				lead = "..."
+			}
+		}
+		out = append(out, line([]Span{plain(spaces(pad) + fmt.Sprintf("%*d", gutter, r.num) + " | " + lead + string(view) + tail)}))
+		var under strings.Builder
+		under.WriteString(spaces(len(lead)))
+		for _, c := range pySlice(text, cut, frm) {
+			if c == '\t' {
+				under.WriteByte('\t')
+			} else {
+				under.WriteByte(' ')
+			}
+		}
+		out = append(out, line([]Span{
+			plain(spaces(pad) + spaces(gutter) + " | " + under.String()),
+			styled(strings.Repeat("^", max(0, min(to-frm, window))), "caret"),
+		}))
+	}
+	return out
+}
+
+func errorDoc(r *Record, opts *Opts) []DocItem {
+	sev := severity[r.Name]
+	code, msg, ind := val(&r.Item), val(r.First("message")), spaces(opts.Indent)
+	at, rows := ParseAt(val(r.First("at"))), sourceRows(&r.Item)
+	var head []Span
+	if at != nil {
+		head = append(head, Span{Text: where(at, opts) + ":", Style: "b", Link: at.link()}, plain(" "))
+	}
+	head = append(head, styled(r.Name, sev))
+	if code != "" {
+		head = append(head, styled("["+code+"]", "dim"))
+	}
+	head = append(head, styled(": ", "b"))
+	doc := wrap(head, msg, "b", opts, 4)
+	first := doc[0]
+	doc = doc[1:]
+	if at != nil {
+		doc = append(doc, excerpt(rows, at, 2, opts)...)
+	}
+	for _, n := range r.Get("note") {
+		nat, nrows := ParseAt(val(n.First("at"))), sourceRows(n)
+		here := nat != nil && at != nil && nat.Path == at.Path && nat.Line == at.Line && nat.EndLine == at.Line
+		lines := wrap([]Span{plain(ind), styled("note", "info"), plain(": ")}, val(n), "", opts, opts.Indent+6)
+		var tail []Span
+		if here {
+			tail = []Span{plain(fmt.Sprintf(" (column %d)", nat.Col))}
+		} else if nat != nil {
+			tail = []Span{plain(" ("), {Text: where(nat, opts), Link: nat.link()}, plain(")")}
+		}
+		if tail != nil {
+			last := &lines[len(lines)-1]
+			last.Spans = concat(last.Spans, tail...)
+		}
+		if nat != nil && !here { // (a note with an extract of its own folds in html: its line, then its extract)
+			doc = append(doc, fold(lines[0].Spans, append(lines[1:], excerpt(nrows, nat, 2+opts.Indent, opts)...), true))
+		} else {
+			doc = append(doc, lines...)
+		}
+	}
+	if h := r.First("help"); h != nil {
+		doc = append(doc, wrap([]Span{plain(ind), styled("help", "ok"), plain(": ")}, val(h), "", opts, opts.Indent+6)...)
+	}
+	if frames := r.Get("frame"); len(frames) > 1 { // (one frame is the place already said)
+		frame := func(f *Item) []DocItem {
+			fat := ParseAt(val(f.First("at")))
+			spans := []Span{plain(ind + "  ")}
+			if fat != nil {
+				spans = append(spans, Span{Text: where(fat, opts), Link: fat.link()}, plain("  "))
+			}
+			spans = append(spans, plain(f.Value))
+			fl := []DocItem{line(spans)}
+			for _, row := range sourceRows(f) {
+				if fat != nil && row.num == fat.Line && strings.Trim(row.text, " \t") != "" {
+					text := []rune(strings.TrimLeft(row.text, " \t"))
+					fl = append(fl, line([]Span{plain(ind + "      "), styled(string(pySlice(text, 0, 100)), "dim")}))
+				}
+			}
+			return fl
+		}
+		n := len(frames)
+		var body []DocItem
+		if n <= opts.MaxFrames {
+			for _, f := range frames {
+				body = append(body, frame(f)...)
+			}
+		} else {
+			headN := opts.MaxFrames / 2
+			for _, f := range frames[:headN] {
+				body = append(body, frame(f)...)
+			}
+			body = append(body, line([]Span{plain(ind + fmt.Sprintf("  ... %d more calls", n-opts.MaxFrames))}))
+			for _, f := range frames[n-(opts.MaxFrames-headN):] {
+				body = append(body, frame(f)...)
+			}
+		}
+		doc = append(doc, fold([]Span{plain(ind), styled("call stack", "b"), plain(" (innermost first):")}, body, false))
+	}
+	if len(doc) > 0 {
+		return []DocItem{fold(first.Spans, doc, true)}
+	}
+	return []DocItem{first}
+}
+
+var (
+	ratioRE   = regexp.MustCompile(`^(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)$`)
+	percentRE = regexp.MustCompile(`^(\d+(?:\.\d+)?)\s*%$`)
+	numberRE  = regexp.MustCompile(`^\d*\.?\d+$`)
+)
+
+// fraction reads `done`: `2/200`, `50%` or `0.3` -> 0..1.
+func fraction(done string) (float64, bool) {
+	done = strings.TrimSpace(done)
+	var f float64
+	if m := ratioRE.FindStringSubmatch(done); m != nil {
+		num, _ := strconv.ParseFloat(m[1], 64)
+		den, _ := strconv.ParseFloat(m[2], 64)
+		if den == 0 {
+			return 0, false
+		}
+		f = num / den
+	} else if m := percentRE.FindStringSubmatch(done); m != nil {
+		f, _ = strconv.ParseFloat(m[1], 64)
+		f /= 100
+	} else if numberRE.MatchString(done) {
+		f, _ = strconv.ParseFloat(done, 64)
+	} else {
+		return 0, false
+	}
+	return math.Max(0, math.Min(1, f)), true
+}
+
+const barWidth = 20
+
+func stepDoc(r *Record) []DocItem {
+	done := strings.TrimSpace(val(r.First("done")))
+	frac, hasFrac := 0.0, false
+	if done != "" {
+		frac, hasFrac = fraction(done)
+	}
+	spans := []Span{styled("step", "info")}
+	if r.Value != "" {
+		spans = append(spans, plain(": "), styled(r.Value, "b"))
+	}
+	if hasFrac {
+		full := int(math.RoundToEven(frac * barWidth)) // (Python's round: half to even)
+		spans = append(spans, plain("  ["), Span{Text: strings.Repeat("#", full) + strings.Repeat("-", barWidth-full), Style: "bar", Frac: frac}, plain("]"))
+	}
+	if done != "" {
+		spans = append(spans, plain("  "+done))
+	}
+	var facts []string
+	for _, f := range r.Fields {
+		if f.Name == "done" || f.Name == "v" {
+			continue
+		}
+		vals := make([]string, len(f.Items))
+		for i, x := range f.Items {
+			vals[i] = val(x)
+		}
+		facts = append(facts, f.Name+"="+strings.Join(vals, ", "))
+	}
+	if len(facts) > 0 {
+		spans = append(spans, styled("  "+strings.Join(facts, "  "), "dim"))
+	}
+	return []DocItem{line(spans)}
+}
+
+func treeDoc(it *Item, name, tag string, depth int) []DocItem {
+	lines := strings.Split(it.Value, "\n")
+	head := []Span{plain(spaces(2 * depth)), styled(name, "b")}
+	if tag != "" {
+		head = append(head, styled("["+tag+"]", "dim"))
+	}
+	if lines[0] != "" {
+		head = append(head, plain(": "+lines[0]))
+	}
+	pad := spaces(2 * (depth + 1))
+	var children []DocItem
+	for _, r := range lines[1:] {
+		children = append(children, line([]Span{plain(pad + r)}))
+	}
+	for _, f := range it.Fields {
+		for _, x := range f.Items {
+			children = append(children, treeDoc(x, f.Name, "", depth+1)...)
+		}
+	}
+	if len(children) > 0 {
+		return []DocItem{fold(head, children, depth == 0)}
+	}
+	return []DocItem{line(head)}
+}
+
+// Layout draws one record as doc items. A nil opts means DefaultOpts().
+func Layout(rec Record, opts *Opts) Doc {
+	if opts == nil {
+		opts = DefaultOpts()
+	}
+	if rec.IsRaw {
+		return Doc{rawItem(rec.Raw)}
+	}
+	if _, ok := severity[rec.Name]; ok {
+		return errorDoc(&rec, opts)
+	}
+	if rec.Name == "step" {
+		return stepDoc(&rec)
+	}
+	if rec.Name == "stdout" && len(rec.Fields) == 0 {
+		var doc Doc
+		for _, l := range strings.Split(rec.Value, "\n") {
+			doc = append(doc, rawItem(l))
+		}
+		return doc
+	}
+	return treeDoc(&rec.Item, rec.Name, rec.Tag, 0)
+}
+
+// ── serializers ──────────────────────────────────────────────────────────────
+
+// quote is Python's urllib.parse.quote (safe="/").
+func quote(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("_.-~/", c) >= 0 {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
+}
+
+// expand fills `{name}` in a template (`{{` and `}}` are literal braces; an unknown name stays as written).
+func expand(tpl string, vars map[string]string) string {
+	var b strings.Builder
+	for i := 0; i < len(tpl); i++ {
+		switch {
+		case strings.HasPrefix(tpl[i:], "{{"):
+			b.WriteByte('{')
+			i++
+		case strings.HasPrefix(tpl[i:], "}}"):
+			b.WriteByte('}')
+			i++
+		case tpl[i] == '{':
+			end := strings.IndexByte(tpl[i:], '}')
+			if end < 0 {
+				b.WriteByte('{')
+			} else if v, ok := vars[tpl[i+1:i+end]]; ok {
+				b.WriteString(v)
+				i += end
+			} else {
+				b.WriteByte('{')
+			}
+		default:
+			b.WriteByte(tpl[i])
+		}
+	}
+	return b.String()
+}
+
+func linkURI(link string, opts *Opts) string {
+	m := atRE.FindStringSubmatch(link)
+	if m == nil {
+		return link
+	}
+	p := m[1]
+	abs := p
+	if !strings.HasPrefix(p, "/") {
+		cwd := opts.Cwd
+		if cwd == "" {
+			cwd, _ = os.Getwd()
+		}
+		abs = path.Join(cwd, p)
+	}
+	host := opts.Host
+	if host == "" {
+		host, _ = os.Hostname()
+	}
+	tpl := opts.Link
+	if tpl == "" {
+		tpl = "file://{host}{abs}"
+	}
+	return expand(tpl, map[string]string{"abs": quote(abs), "path": p, "line": m[2], "col": m[3], "host": host})
+}
+
+// merge joins neighbouring spans of the same style and link (a bar never merges) and drops the empty ones.
+func merge(spans []Span) []Span {
+	var out []Span
+	for _, s := range spans {
+		if n := len(out); n > 0 && out[n-1].Style == s.Style && out[n-1].Link == s.Link && s.Style != "bar" {
+			out[n-1].Text += s.Text
+		} else if s.Text != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// flat turns folds into their summary line followed by what is under them.
+func flat(doc []DocItem, out []DocItem) []DocItem {
+	for _, it := range doc {
+		if it.Kind == KindFold {
+			out = append(out, line(it.Spans))
+			out = flat(it.Children, out)
+		} else {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func spanText(s Span, opts *Opts) string {
+	text := s.Text
+	if code, ok := styleCode[s.Style]; ok && opts.Color {
+		text = "\x1b[" + code + "m" + text + "\x1b[0m"
+	}
+	if opts.Links && s.Link != "" {
+		text = "\x1b]8;;" + linkURI(s.Link, opts) + "\x1b\\" + text + "\x1b]8;;\x1b\\"
+	}
+	return text
+}
+
+var htmlEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
+
+func spanHTML(s Span, opts *Opts) string {
+	if s.Style == "bar" {
+		return `<progress class="bar" value="` + strconv.FormatFloat(s.Frac, 'f', 3, 64) + `" max="1" title="` + htmlEscaper.Replace(s.Text) + `"></progress>`
+	}
+	h := htmlEscaper.Replace(s.Text)
+	if s.Style != "" {
+		h = `<span class="s-` + s.Style + `">` + h + `</span>`
+	}
+	if s.Link != "" {
+		href := ""
+		if opts.Link != "" {
+			href = ` href="` + htmlEscaper.Replace(linkURI(s.Link, opts)) + `"`
+		}
+		h = `<a class="at" data-at="` + htmlEscaper.Replace(s.Link) + `"` + href + `>` + h + `</a>`
+	}
+	return h
+}
+
+func spansHTML(spans []Span, opts *Opts) string {
+	var b strings.Builder
+	for _, s := range merge(spans) {
+		b.WriteString(spanHTML(s, opts))
+	}
+	return b.String()
+}
+
+func htmlItems(doc []DocItem, opts *Opts, b *strings.Builder) {
+	for _, it := range doc {
+		switch it.Kind {
+		case KindLine:
+			b.WriteString(`<div class="l">` + spansHTML(it.Spans, opts) + `</div>`)
+		case KindRaw:
+			b.WriteString(`<div class="l raw">` + htmlEscaper.Replace(it.Text) + `</div>`)
+		default:
+			open := ""
+			if it.Open {
+				open = " open"
+			}
+			b.WriteString(`<details class="cfold"` + open + `><summary class="l">` + spansHTML(it.Spans, opts) + `</summary>`)
+			htmlItems(it.Children, opts, b)
+			b.WriteString(`</details>`)
+		}
+	}
+}
+
+// CSS styles the html medium.
+const CSS = `.chan { font: 13px/1.3 ui-monospace, Menlo, monospace; padding-left: 1.6ch; }
+.chan details, .chan summary, .chan .l { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; }
+.chan .l { white-space: pre; } .chan .raw { opacity: .85; }
+.chan details.cfold > summary { cursor: pointer; list-style: none; position: relative; } .chan details.cfold > summary::-webkit-details-marker { display: none; }
+.chan details.cfold > summary::before { content: "\25B8"; position: absolute; left: -1.5ch; opacity: .45; font-size: .85em; }
+.chan details.cfold[open] > summary::before { content: "\25BE"; }
+.chan .s-b { font-weight: 700; } .chan .s-dim { opacity: .55; } .chan .s-err, .chan .s-caret { color: #e5584a; font-weight: 700; }
+.chan .s-warn { color: #d9a400; font-weight: 700; } .chan .s-info { color: #2aa6c4; font-weight: 700; } .chan .s-ok { color: #3aa86a; font-weight: 700; }
+.chan a.at { color: inherit; text-decoration: none; } .chan a.at:hover { text-decoration: underline; } .chan progress.bar { width: 14ch; height: .8em; vertical-align: baseline; }
+`
+
+// Render serializes a doc. Medium "text": plain, or with opts.Color / opts.Links ANSI and OSC 8; folds are flattened (no final
+// newline). Medium "html": a `<div class="chan">`.
+func Render(doc Doc, medium string, opts *Opts) string {
+	if opts == nil {
+		opts = DefaultOpts()
+	}
+	if medium == MediumHTML {
+		var b strings.Builder
+		b.WriteString(`<div class="chan">`)
+		htmlItems(doc, opts, &b)
+		b.WriteString(`</div>`)
+		return b.String()
+	}
+	var lines []string
+	for _, it := range flat(doc, nil) {
+		if it.Kind == KindRaw {
+			lines = append(lines, it.Text)
+			continue
+		}
+		var b strings.Builder
+		for _, s := range merge(it.Spans) {
+			b.WriteString(spanText(s, opts))
+		}
+		lines = append(lines, b.String())
+	}
+	return strings.Join(lines, "\n")
+}
+
+// RenderRecords lays out and serializes records.
+func RenderRecords(records []Record, medium string, opts *Opts) string {
+	if opts == nil {
+		opts = DefaultOpts()
+	}
+	var doc Doc
+	for _, r := range records {
+		doc = append(doc, Layout(r, opts)...)
+	}
+	return Render(doc, medium, opts)
+}
+
+// RenderText parses chan text and draws it.
+func RenderText(text, medium string, opts *Opts) string {
+	return RenderRecords(Parse(text), medium, opts)
+}
+
+// RenderLines draws lines (with or without their "\n"); write gets each drawn piece. What is not chan is passed through in order.
+func RenderLines(lines []string, write func(string), medium string, opts *Opts) {
+	var p Parser
+	for _, l := range lines {
+		renderEmit(p.Feed(l), write, medium, opts)
+	}
+	renderEmit(p.Flush(), write, medium, opts)
+}
+
+// RenderStream is RenderLines on a reader, drawing each record as soon as it is complete.
+func RenderStream(r io.Reader, write func(string), medium string, opts *Opts) error {
+	var p Parser
+	br := bufio.NewReader(r)
+	for {
+		l, err := br.ReadString('\n')
+		if l != "" {
+			renderEmit(p.Feed(l), write, medium, opts)
+		}
+		if err != nil {
+			renderEmit(p.Flush(), write, medium, opts)
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+func renderEmit(records []Record, write func(string), medium string, opts *Opts) {
+	for _, r := range records {
+		write(RenderRecords([]Record{r}, medium, opts) + "\n")
+	}
+}

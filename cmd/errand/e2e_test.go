@@ -2824,6 +2824,20 @@ errand.envs[ "single" ] = errand.Env( [ errand.Apptainer( image = "images/s.sif"
 	}
 }
 
+// a run is told that who reads it draws chan ( ADR 0051 ): on a terminal the records are drawn, off one -- or plain --
+// they are what the program wrote
+func TestARunsChanRecordsAreDrawn(t *testing.T) {
+	p := newPlace(t)
+	script := `test "$CHAN" = 1 && printf 'step          | halfway\n done         | 1/2\n'`
+	k := p.onTerminal(100, 30, nil, "run", "sh", "-c", script)
+	if code, _ := k.finish(); code != 0 || !strings.Contains(onScreen(k.raw()), "    │ step: halfway  [##########----------]  1/2") {
+		t.Errorf("on a terminal: exit %d\n%s", code, onScreen(k.raw()))
+	}
+	if o := p.errand("", "run", "-q", "sh", "-c", script); o.code != 0 || !strings.Contains(o.out, "step          | halfway") {
+		t.Errorf("in a pipe: exit %d, %q", o.code, o.out)
+	}
+}
+
 func TestARunIsDrawnInColoursAndIndented(t *testing.T) {
 	p := newPlace(t)
 	k := p.onTerminal(100, 30, nil, "run", "sh", "-c", `printf '\033[31mred\033[0m plain\n'; echo done; sleep 0.1; echo oops >&2; exit 0`)

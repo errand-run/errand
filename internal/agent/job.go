@@ -432,6 +432,9 @@ func (j *job) run() {
 		}
 	}
 	set("ERRAND_PROTOCOL", "1")
+	if _, said := kit.EnvOf(env, "CHAN"); !said { // what a program prints as chan records is drawn here ( ADR 0051 )
+		set("CHAN", "1")
+	}
 	set("ERRAND", self)
 	set("ERRAND_STEPS", filepath.Join(j.leaf, "steps.jsonl"))
 	set(runinfo.EnvAsks, asksPath(j.leaf))

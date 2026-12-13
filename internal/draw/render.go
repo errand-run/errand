@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/errand-run/errand/internal/chanlib"
 	"github.com/errand-run/errand/internal/kit"
 )
 
@@ -149,7 +150,9 @@ type renderer struct {
 	out, err io.Writer
 	mode     DrawMode
 	g        *gutter
-	width    func() int // the terminal's width, when this command's output is one that can show what is transient
+	chans    *chanDraw   // what of its output is records, drawn ( ADR 0051 )
+	idle     *time.Timer // what is held of them is drawn once the run is quiet
+	width    func() int  // the terminal's width, when this command's output is one that can show what is transient
 	color    bool
 	typing   bool // what is typed goes to the run: it may be waiting for it
 
@@ -172,7 +175,50 @@ type placeLine struct {
 }
 
 func NewRenderer(out, err io.Writer) *renderer {
-	return &renderer{out: out, err: err, g: newGutter(out)}
+	r := &renderer{out: out, err: err, g: newGutter(out)}
+	r.chans = newChanDraw(r.g, r.chanOpts)
+	return r
+}
+
+// chanOpts ( under r.mu ): how chan's records are drawn here
+func (r *renderer) chanOpts() *chanlib.Opts {
+	o := chanlib.DefaultOpts()
+	o.Color = r.mode.Color
+	if r.width != nil {
+		o.Width = max(20, r.width()-GutterWidth)
+	}
+	return o
+}
+
+// settle ( under r.mu ): what is held of the run's records is drawn, before anything else is written
+func (r *renderer) settle() {
+	if r.chans.waiting() {
+		r.before()
+	}
+	r.chans.settleAll()
+}
+
+// arm ( under r.mu ): the run may go quiet on a record, or on a line that was not ended
+func (r *renderer) arm() {
+	if !r.chans.waiting() {
+		return
+	}
+	if r.idle == nil {
+		r.idle = time.AfterFunc(chanQuiet, r.idled)
+		return
+	}
+	r.idle.Reset(chanQuiet)
+}
+
+func (r *renderer) idled() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.chans.waiting() {
+		r.before()
+		r.chans.settle(kit.OUT)
+		r.chans.settle(kit.ERR)
+		r.refresh()
+	}
 }
 
 // OnTerminal: this command's output is a terminal of that width, and shows what is transient
@@ -333,6 +379,7 @@ func (r *renderer) closePlace(numbers string) {
 func (r *renderer) Close() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.settle()
 	r.unshow()
 	r.closePlace("")
 	r.width = nil
@@ -346,7 +393,8 @@ func (r *renderer) Frame(kind byte, payload []byte) (int, bool) {
 	case kit.OUT, kit.ERR:
 		r.before()
 		if r.mode.Drawn {
-			r.g.write(kind, payload)
+			r.chans.write(kind, payload)
+			r.arm()
 		} else if kind == kit.OUT {
 			_, _ = r.out.Write(payload)
 		} else {
@@ -366,6 +414,9 @@ func (r *renderer) Frame(kind byte, payload []byte) (int, bool) {
 		}
 		if json.Unmarshal(payload, &e) != nil {
 			return 0, false
+		}
+		if e.Doing == nil && e.Keys == nil {
+			r.settle()
 		}
 		switch {
 		case e.Mode != nil:
@@ -445,6 +496,7 @@ func (r *renderer) Frame(kind byte, payload []byte) (int, bool) {
 			}
 		}
 	case kit.EXIT:
+		r.settle()
 		r.before()
 		r.running = false
 		r.g.flush()

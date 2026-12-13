@@ -815,7 +815,7 @@ func console(row *UiRow, got UiRead) []UiDetail {
 			took = "  " + reach.Span(*w.Duration)
 		}
 	}
-	head := "▸ " + what
+	head := what
 	if env != "" {
 		head += "  " + env
 	}
@@ -838,7 +838,7 @@ func console(row *UiRow, got UiRead) []UiDetail {
 		out = append(out, UiDetail{Kind: "out", Label: "  │ " + strings.TrimRight(l, "\r")})
 	}
 	if status != "" {
-		out = append(out, UiDetail{Kind: "cend", Label: "  ╰ " + status + " " + what + took, Status: status})
+		out = append(out, UiDetail{Kind: "cend", Label: status + " " + what + took, Status: status})
 	}
 	return out
 }

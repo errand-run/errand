@@ -223,7 +223,7 @@ h3 { font-size: 12px; color: var(--dim); font-weight: 600; margin: 14px 0 4px; t
          overflow-x: auto; background: var(--pre); border-radius: 0 5px 5px 0; }
 .why { color: var(--wait); margin: 2px 0 6px; }
 .lines.err { border-left-color: var(--wait); }
-.cend { margin-left: 6px; } .cend .st { font-weight: 700; }
+.cend .st { font-weight: 700; }
 .st.PASS { color: var(--ok); } .st.FAIL, .st.ERROR, .st.TIMEOUT { color: var(--bad); } .st.SKIP { color: var(--wait); }
 .note { color: var(--dim); } .broken { color: var(--bad); }
 .peek img { max-width: 100%; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
@@ -554,8 +554,8 @@ function consoleHtml(rs) {
     if (r.kind == "out") { group.push(r.label.replace(/^  │ /, "")); continue; }
     close();
     if (r.kind == "chead") h += `<div class="chead">${esc(r.label)}</div>`;
-    else if (r.kind == "cend") { const m = r.label.match(/^\s*╰ (\S+)(.*)$/);
-      h += `<div class="cend">╰ <span class="st ${esc(r.status)}">${esc(m ? m[1] : r.status)}</span>${esc(m ? m[2] : "")}</div>`; }
+    else if (r.kind == "cend") { const m = r.label.match(/^\s*(\S+)(.*)$/);
+      h += `<div class="cend"><span class="st ${esc(r.status)}">${esc(m ? m[1] : r.status)}</span>${esc(m ? m[2] : "")}</div>`; }
     else if (r.label) h += `<div class="${r.kind == "broken" ? "broken" : "note"}">${esc(r.label.trim())}</div>`;
   }
   close(); return h;
@@ -576,9 +576,19 @@ function chanHtml(lines, n) {                            // the lines of one str
     });
     recs = [];
   };
-  for (const r of chan.parse(lines.join("\n"))) {
-    if ("raw" in r) { flushRecs(); plain.push(ansi(r.raw)); } else { flushPlain(); recs.push(r); }
+  const take = r => { if ("raw" in r) { flushRecs(); plain.push(ansi(r.raw)); } else { flushPlain(); recs.push(r); } };
+  const parser = new chan.Parser();
+  let blanks = 0;                                       // chan reads none: those between two records, or in the text, are the run's
+  for (const line of lines) {
+    if (!line.trim()) { blanks++; continue; }
+    const done = parser.feed(line);
+    if (done.length && !("raw" in done[0])) take(done.shift());
+    if (!line.startsWith(" ")) for (; blanks; blanks--) take({raw: ""});
+    blanks = 0;
+    done.forEach(take);
   }
+  parser.flush().forEach(take);
+  for (; blanks; blanks--) take({raw: ""});
   flushPlain(); flushRecs(); return {html: h, n};
 }
 const SVG = d => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;

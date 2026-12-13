@@ -61,6 +61,8 @@ What it shows, as it happens:
   An `error` shows its place, its code and message, the source with the span underlined, its notes, help and call stack under it;
   a `step` is a bar; a kind errand does not know is a tree; every block folds, and stays as the hand left it while the console
   grows. A line that is not in the format stays text, where it was. A position is a link that copies `file:line:col`.
+  `errand run` draws the same records on a terminal; in a pipe or with `--plain` they stay as written. errand tells the run
+  so with `CHAN=1`.
 
   ```text
   error[n3]      | operands
