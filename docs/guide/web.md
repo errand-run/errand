@@ -220,7 +220,9 @@ run under the cursor in the browser.
 | `R` | ask every machine again now |
 | `?` | every key · `q` leave, nothing stops |
 
-The page takes the same keys, with buttons beside them.
+The page takes the same keys, with buttons beside them. There, `tab` ( `⇧tab` ) goes round its panes: the list, the
+detail, and the one on the right, where `↑ ↓` read and stop on folds, positions and entries, `→ ←` unfold and fold, and
+`enter` opens the position or the entry. A run's own page has the last two panes, the errand strip over the left one.
 
 ## Next
 

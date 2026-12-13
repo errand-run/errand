@@ -297,7 +297,7 @@ func excerpt(rows []srcRow, span *At, pad int, opts *Opts) []DocItem {
 	var out []DocItem
 	for _, r := range shown {
 		if r == nil {
-			out = append(out, line([]Span{plain(spaces(pad) + spaces(gutter) + " | ...")}))
+			out = append(out, line([]Span{styled(spaces(pad)+spaces(gutter)+" | ...", "dim")}))
 			continue
 		}
 		text := []rune(r.text)
@@ -325,7 +325,7 @@ func excerpt(rows []srcRow, span *At, pad int, opts *Opts) []DocItem {
 				lead = "..."
 			}
 		}
-		out = append(out, line([]Span{plain(spaces(pad) + fmt.Sprintf("%*d", gutter, r.num) + " | " + lead + string(view) + tail)}))
+		out = append(out, line([]Span{styled(spaces(pad)+fmt.Sprintf("%*d", gutter, r.num)+" | "+lead+string(view)+tail, "dim")}))
 		var under strings.Builder
 		under.WriteString(spaces(len(lead)))
 		for _, c := range pySlice(text, cut, frm) {
@@ -336,7 +336,7 @@ func excerpt(rows []srcRow, span *At, pad int, opts *Opts) []DocItem {
 			}
 		}
 		out = append(out, line([]Span{
-			plain(spaces(pad) + spaces(gutter) + " | " + under.String()),
+			styled(spaces(pad)+spaces(gutter)+" | "+under.String(), "dim"),
 			styled(strings.Repeat("^", max(0, min(to-frm, window))), "caret"),
 		}))
 	}
@@ -349,7 +349,7 @@ func errorDoc(r *Record, opts *Opts) []DocItem {
 	at, rows := ParseAt(val(r.First("at"))), sourceRows(&r.Item)
 	var head []Span
 	if at != nil {
-		head = append(head, Span{Text: where(at, opts) + ":", Style: "b", Link: at.link()}, plain(" "))
+		head = append(head, Span{Text: where(at, opts), Link: at.link()}, plain(": "))
 	}
 	head = append(head, styled(r.Name, sev))
 	if code != "" {
@@ -365,12 +365,12 @@ func errorDoc(r *Record, opts *Opts) []DocItem {
 	for _, n := range r.Get("note") {
 		nat, nrows := ParseAt(val(n.First("at"))), sourceRows(n)
 		here := nat != nil && at != nil && nat.Path == at.Path && nat.Line == at.Line && nat.EndLine == at.Line
-		lines := wrap([]Span{plain(ind), styled("note", "info"), plain(": ")}, val(n), "", opts, opts.Indent+6)
+		lines := wrap([]Span{plain(ind), styled("note", "info"), plain(": ")}, val(n), "dim", opts, opts.Indent+6)
 		var tail []Span
 		if here {
-			tail = []Span{plain(fmt.Sprintf(" (column %d)", nat.Col))}
+			tail = []Span{styled(fmt.Sprintf(" (column %d)", nat.Col), "dim")}
 		} else if nat != nil {
-			tail = []Span{plain(" ("), {Text: where(nat, opts), Link: nat.link()}, plain(")")}
+			tail = []Span{styled(" (", "dim"), {Text: where(nat, opts), Link: nat.link()}, styled(")", "dim")}
 		}
 		if tail != nil {
 			last := &lines[len(lines)-1]
@@ -383,7 +383,7 @@ func errorDoc(r *Record, opts *Opts) []DocItem {
 		}
 	}
 	if h := r.First("help"); h != nil {
-		doc = append(doc, wrap([]Span{plain(ind), styled("help", "ok"), plain(": ")}, val(h), "", opts, opts.Indent+6)...)
+		doc = append(doc, wrap([]Span{plain(ind), styled("help", "ok"), plain(": ")}, val(h), "dim", opts, opts.Indent+6)...)
 	}
 	if frames := r.Get("frame"); len(frames) > 1 { // (one frame is the place already said)
 		frame := func(f *Item) []DocItem {
@@ -392,7 +392,7 @@ func errorDoc(r *Record, opts *Opts) []DocItem {
 			if fat != nil {
 				spans = append(spans, Span{Text: where(fat, opts), Link: fat.link()}, plain("  "))
 			}
-			spans = append(spans, plain(f.Value))
+			spans = append(spans, styled(f.Value, "dim"))
 			fl := []DocItem{line(spans)}
 			for _, row := range sourceRows(f) {
 				if fat != nil && row.num == fat.Line && strings.Trim(row.text, " \t") != "" {
@@ -413,12 +413,12 @@ func errorDoc(r *Record, opts *Opts) []DocItem {
 			for _, f := range frames[:headN] {
 				body = append(body, frame(f)...)
 			}
-			body = append(body, line([]Span{plain(ind + fmt.Sprintf("  ... %d more calls", n-opts.MaxFrames))}))
+			body = append(body, line([]Span{styled(ind+fmt.Sprintf("  ... %d more calls", n-opts.MaxFrames), "dim")}))
 			for _, f := range frames[n-(opts.MaxFrames-headN):] {
 				body = append(body, frame(f)...)
 			}
 		}
-		doc = append(doc, fold([]Span{plain(ind), styled("call stack", "b"), plain(" (innermost first):")}, body, false))
+		doc = append(doc, fold([]Span{plain(ind), styled("call stack (innermost first):", "dim")}, body, false))
 	}
 	if len(doc) > 0 {
 		return []DocItem{fold(first.Spans, doc, true)}
@@ -636,7 +636,15 @@ func flat(doc []DocItem, out []DocItem) []DocItem {
 
 func spanText(s Span, opts *Opts) string {
 	text := s.Text
-	if code, ok := styleCode[s.Style]; ok && opts.Color {
+	code, ok := styleCode[s.Style]
+	if s.Link != "" { // (a position is underlined)
+		if ok {
+			code += ";4"
+		} else {
+			code, ok = "4", true
+		}
+	}
+	if ok && opts.Color {
 		text = "\x1b[" + code + "m" + text + "\x1b[0m"
 	}
 	if opts.Links && s.Link != "" {
@@ -701,7 +709,7 @@ const CSS = `.chan { font: 13px/1.3 ui-monospace, Menlo, monospace; padding-left
 .chan details.cfold[open] > summary::before { content: "\25BE"; }
 .chan .s-b { font-weight: 700; } .chan .s-dim { opacity: .55; } .chan .s-err, .chan .s-caret { color: #e5584a; font-weight: 700; }
 .chan .s-warn { color: #d9a400; font-weight: 700; } .chan .s-info { color: #2aa6c4; font-weight: 700; } .chan .s-ok { color: #3aa86a; font-weight: 700; }
-.chan a.at { color: inherit; text-decoration: none; } .chan a.at:hover { text-decoration: underline; } .chan progress.bar { width: 14ch; height: .8em; vertical-align: baseline; }
+.chan a.at { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; } .chan a.at:hover { text-decoration-thickness: 2px; } .chan progress.bar { width: 14ch; height: .8em; vertical-align: baseline; }
 `
 
 // Render serializes a doc. Medium "text": plain, or with opts.Color / opts.Links ANSI and OSC 8; folds are flattened (no final

@@ -48,6 +48,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(200p
 .split.h { cursor: row-resize; height: 1px; flex: none; display: none; } .split.h:hover, .split.h.drag { height: 3px; background: var(--acc); }
 body.dragging { user-select: none; }
 .pane.focus { box-shadow: inset 0 2px 0 var(--acc); }
+#view.focus .kcur { background: var(--sel); border-radius: 3px; outline: 1px solid var(--acc); }      /* where the keys are */
 
 .row { display: flex; align-items: center; gap: 8px; padding: 0 14px; cursor: pointer; white-space: pre; min-height: 21px; }
 .row:hover { background: var(--hover); }
@@ -130,6 +131,8 @@ a.btn:hover { border-color: var(--dim); }
         background: var(--pre); border-radius: 0 5px 5px 0; }
 body.job #list, body.job .tab, body.job #q, body.job #hsplit { display: none !important; }
 body.job #view { height: 100% !important; }
+#leftcol { display: flex; flex-direction: column; min-width: 0; min-height: 0; }       /* a run's page: the strip and the detail */
+#leftcol > #detail { flex: 1 1 auto; }
 /* the run's dashboard ( grill/dashboard ): what to look at in big, the console in a strip below */
 .dash { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 #dtop { flex: 0 0 var(--dtop, 70%); min-height: 0; display: flex; flex-direction: column; }
@@ -144,7 +147,7 @@ body.job #view { height: 100% !important; }
 #dtabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; } #dtabs:empty { display: none; }
 .dtab { cursor: pointer; padding: 1px 8px; border: 1px solid var(--line); border-radius: 5px; color: var(--dim); }
 .dtab:hover { border-color: var(--dim); } .dtab.on { color: var(--fg); border-color: var(--acc); }
-body.only header, body.only footer, body.only #detail, body.only .split { display: none !important; }
+body.only header, body.only footer, body.only #leftcol, body.only .split { display: none !important; }
 body.only main { grid-template-columns: 1fr; }
 body.only #view { padding: 4px 16px 16px; }
 body.only .vhead a.btn[target], body.only .vhead [data-v="close"] { display: none; }    /* it is the tab, there is nothing behind */
@@ -289,12 +292,13 @@ const SIGNS = {run: "●", wait: "◌", ok: "✓", FAIL: "✗", refused: "⊘", 
 // what the detail says always; the rest is folded ( `more` )
 const RARE = new Set(["pid", "agent", "id", "outputs", "reached", "host", "keeper", "qemu", "port", "image", "warm", "agents", "said"]);
 const OPENED_IN_A_TAB = /\.(html?|svg|pdf|png|jpe?g|gif|webp|bmp)$/i;
-const HINT = "<kbd>1</kbd> runs · <kbd>2</kbd> machines · <kbd>3</kbd> storage · <kbd>↑↓</kbd> choose · <kbd>→←</kbd> unfold, fold · <kbd>tab</kbd> detail · " +
+const HINT = "<kbd>1</kbd> runs · <kbd>2</kbd> machines · <kbd>3</kbd> storage · <kbd>↑↓</kbd> choose · <kbd>→←</kbd> unfold, fold · <kbd>tab</kbd> next pane · " +
              "click: show · double-click, <kbd>⌘</kbd>-click: open · right-click: more · <kbd>k</kbd> kill · <kbd>r</kbd> rename · <kbd>?</kbd> keys";
 const KEYS = [
   ["↑ ↓  pgup pgdn", "move in the pane in front"], ["1  2  3", "the runs tab ( running, waiting, done ), the machines tab, the storage tab ( mounts, errand's directories, caches )"],
   ["→  ←", "unfold, fold: a machine, a day · ← on a row inside: up to what holds it"],
-  ["tab", "the other pane: the list, or the detail ( its outputs: the one chosen is shown below )"],
+  ["tab  ⇧tab", "the next pane: the list, the detail ( its outputs: the one chosen is shown below ), the pane below"],
+  ["↑ ↓  → ←  enter", "in the pane below: read, stopping on folds, positions and entries · unfold, fold · open the position or the entry"],
   ["→  ←", "in the detail: unfold, fold a folder"],  ["backspace", "in the pane below: back to what it showed before"],
   ["click", "a row: its detail · a file, a folder: shown in the pane below · a curve's value: its plot, on or off"],
   ["double-click, ⌘-click", "open it: a page or an image in a tab, a text in an editor, a folder in the Finder"],
@@ -565,10 +569,10 @@ function consoleHtml(rs) {
 const chanFold = new Map();                             // fold key -> opened ( true ) or closed ( false ) by hand, kept from one drawing to the next
 document.addEventListener("toggle", e => { const k = e.target.dataset && e.target.dataset.cx; if (k) chanFold.set(k, e.target.open); }, true);
 { const st = document.createElement("style"); st.textContent = chan.CSS + `.chan a.at { cursor: pointer; }
-.chan a.at[data-state="moved"]::after { content: " (→ " attr(data-line) ")"; color: var(--wait); font-weight: normal; }
+.chan a.at[data-state="moved"]::after { content: " (→ " attr(data-line) ")"; color: var(--wait); display: inline-block; white-space: pre; }
 .chan a.at[data-state="changed"], .chan a.at[data-state="changed"] span { color: var(--wait); }
-.chan a.at[data-state="changed"]::after { content: " ⚠"; }
-.chan a.at[data-state="gone"] { opacity: .5; }`; document.head.appendChild(st); }
+.chan a.at[data-state="changed"]::after { content: " ⚠"; display: inline-block; white-space: pre; }
+.chan a.at[data-state="gone"] { opacity: .5; text-decoration: none; }`; document.head.appendChild(st); }
 function chanHtml(lines, n) {                            // the lines of one stretch of the console -> html, and the next fold number
   let h = "", plain = [], recs = [];
   const flushPlain = () => { if (plain.length) h += `<div class="lines">${plain.join("\n")}</div>`; plain = []; };
@@ -627,7 +631,7 @@ function markPlaces() {
       .then(got => { for (const [at, f] of Object.entries(got.places)) placeFound.set(`${row}|${at}`, f); markPlaces(); })
       .catch(() => {});
 }
-new MutationObserver(() => { if (!placeDue) { placeDue = true; setTimeout(markPlaces, 30); } })   // ( also in a hidden tab )
+new MutationObserver(() => { if (!placeDue) { placeDue = true; setTimeout(() => { markPlaces(); vmark(); }, 30); } })   // ( also in a hidden tab )
   .observe(document.documentElement, {childList: true, subtree: true});
 addEventListener("focus", () => { placeFound.clear(); placeAsked.clear(); markPlaces(); });
 const SVG = d => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
@@ -1523,8 +1527,67 @@ function helpBox() {
 
 // ── what the hand does ─────────────────────────────────────────────────────
 function setFocus(f) {
-  focus = f; $("list").classList.toggle("focus", f == "list"); $("detail").classList.toggle("focus", f == "detail");
-
+  focus = f; for (const p of ["list", "detail", "view"]) $(p).classList.toggle("focus", f == p);
+}
+function nextPane(by) {                                   // tab, ⇧tab: the list ( not on a run's page ), the detail, the right one
+  const panes = JOB ? ["detail", "view"] : ["list", "detail", "view"];
+  setFocus(panes[(panes.indexOf(focus) + by + panes.length) % panes.length]);
+  $(focus).focus({preventScroll: true});
+}
+// The keys in the right pane: ↑↓ read it, and stop on what can be acted on there -- a fold, a position, an entry of a
+// folder -- as it comes into view; → ← unfold, fold; enter acts as a click would ( on a fold's line that holds a position:
+// opens it, → ← being there for the fold ). What is drawn again keeps the place.
+let vkey = null;                                          // the item the keys are on: its name, the same in the next drawing
+function vscroller() {                                    // what scrolls: the pane, or the dashboard's part that can
+  const top = $("dbody");
+  return !top ? $("view") : top.scrollHeight > top.clientHeight + 1 ? top : $("dcons");
+}
+function vitems() {                                       // [ name, element ] of what the keys stop on, those not folded away
+  const seen = new Map();
+  return [...vscroller().querySelectorAll("summary, a.at, .ent")]
+    .filter(e => !e.closest("details:not([open]) > :not(summary)") && !(e.matches("a.at") && e.closest("summary"))).map(e => {
+      const name = [e.tagName, e.closest("details.cfold")?.dataset.cx, e.dataset.at || e.dataset.path].join("|");
+      seen.set(name, (seen.get(name) || 0) + 1);
+      return [`${name}|${seen.get(name)}`, e];
+    });
+}
+function vmark() {
+  for (const e of $("view").querySelectorAll(".kcur")) e.classList.remove("kcur");
+  const it = vkey && vitems().find(i => i[0] == vkey);
+  if (it) it[1].classList.add("kcur");
+  return it ? it[1] : null;
+}
+function vstep(by) {
+  const sc = vscroller(), items = vitems(), box = sc.getBoundingClientRect(), line = 40;
+  const seen = e => { const r = e.getBoundingClientRect(); return r.bottom > box.top && r.top < box.bottom; };
+  let i = items.findIndex(x => x[0] == vkey);
+  if (i >= 0 && !seen(items[i][1])) i = -1;                // ( scrolled away from it: start from what is seen )
+  const next = i >= 0 ? items[i + by] : (by > 0 ? items : [...items].reverse()).find(x => seen(x[1]));
+  const r = next && next[1].getBoundingClientRect();
+  if (next && r.top < box.bottom + line && r.bottom > box.top - line) { vkey = next[0]; vmark(); next[1].scrollIntoView({block: "nearest"}); }
+  else sc.scrollBy(0, by * line);
+}
+function vfold(on) {
+  const e = vmark(); let d = e && e.closest("details.cfold");
+  if (!d) return vscroller().scrollBy(on ? 60 : -60, 0);
+  if (!on && !d.open) d = d.parentElement.closest("details.cfold") || d;     // ( ← on a folded one: what holds it )
+  d.open = on;
+  if (!on) { const head = d.querySelector(":scope > summary"), it = vitems().find(i => i[1] == head); if (it) vkey = it[0]; }
+  vmark();
+}
+function vkeys(k) {                                       // false: not one of the right pane's
+  const sc = vscroller(), page = sc.clientHeight - 40;
+  if (k == "ArrowDown") vstep(1);
+  else if (k == "ArrowUp") vstep(-1);
+  else if (k == "ArrowRight") vfold(true);
+  else if (k == "ArrowLeft") vfold(false);
+  else if (k == "PageDown") sc.scrollBy(0, page);
+  else if (k == "PageUp") sc.scrollBy(0, -page);
+  else if (k == "Home") { vkey = null; sc.scrollTop = 0; vmark(); }
+  else if (k == "End") { vkey = null; sc.scrollTop = sc.scrollHeight; vmark(); }
+  else if (k == "Enter" && vmark()) { const e = vmark(); (e.querySelector("a.at") || e).click(); }
+  else return false;
+  return true;
 }
 function setTab(t) { if (t == tab) return; tab = t; keep("tab", t); sel = null; det = null; marked.clear(); closeView(); setFocus("list"); refresh(); }
 function refresh() { state(true); }
@@ -1552,7 +1615,9 @@ document.addEventListener("keydown", e => {
   const k = e.key, inList = focus == "list";
   const page = Math.max(1, Math.floor($("list").clientHeight / 21) - 1);
   let done = true;
-  if (k == "ArrowDown" && e.shiftKey && inList) extend(1);
+  if (k == "Tab") nextPane(e.shiftKey ? -1 : 1);
+  else if (focus == "view" && vkeys(k)) { /* done there */ }
+  else if (k == "ArrowDown" && e.shiftKey && inList) extend(1);
   else if (k == "ArrowUp" && e.shiftKey && inList) extend(-1);
   else if (k == "ArrowDown") inList ? move(1) : pick(shownIndex() + 1);
   else if (k == "ArrowUp") inList ? move(-1) : pick(Math.max(0, shownIndex() - 1));
@@ -1563,7 +1628,6 @@ document.addEventListener("keydown", e => {
   else if (k == "ArrowRight") inList ? fold(true) : foldOutput(true);
   else if (k == "ArrowLeft") inList ? fold(false) : foldOutput(false);
   else if (k == "Backspace" && view && !view.console) back();
-  else if (k == "Tab") JOB || setFocus(inList ? "detail" : "list");
   else if ((k == "1" || k == "2" || k == "3") && !JOB) setTab({"1": "runs", "2": "machines", "3": "caches"}[k]);
   else if (tab == "caches" && "iudD".includes(k) && !JOB) act("cache_remove", {how: {i: "dead", u: "unused", d: "flagged", D: "everywhere"}[k]});
   else if (tab == "runs" && k == "s" && !JOB && focus == "list") sortNext();
@@ -1662,13 +1726,14 @@ for (const pane of ["detail", "view"]) $(pane).addEventListener("contextmenu", e
   e.preventDefault(); menu(e.clientX, e.clientY, el.dataset.path, !!el.dataset.dir);
 });
 $("detail").addEventListener("focus", () => focus != "detail" && setFocus("detail"));
+for (const pane of ["detail", "view"]) $(pane).addEventListener("mousedown", () => focus != pane && setFocus(pane));
 // A framed page ( an html output, a view's own page ) may take the focus as it loads ( a slider it focuses ): the keys
 // would go there. Given back to the pane it was on, unless the hand is over the frame ( a click in it keeps it ).
 let overFrame = false;
 document.addEventListener("mouseover", e => { overFrame = e.target.tagName == "IFRAME"; });
 window.addEventListener("blur", () => setTimeout(() => {
   const a = document.activeElement;
-  if (a && a.tagName == "IFRAME" && !overFrame) { a.blur(); $(focus == "list" ? "list" : "detail").focus({preventScroll: true}); }
+  if (a && a.tagName == "IFRAME" && !overFrame) { a.blur(); $(focus).focus({preventScroll: true}); }
 }, 0));
 document.querySelectorAll(".tab").forEach(b => b.onclick = () => setTab(b.dataset.tab));
 $("refresh").onclick = () => act("refresh");
@@ -1680,7 +1745,9 @@ if (JOB) {
   sel = JOBQ.get("key"); focus = "detail";
   document.body.classList.add("job");
   if (ONLY) document.body.classList.add("only");
-  $("main").insertBefore($("detail"), $("vsplit"));     // the detail where the list was, the viewer all the right
+  const left = document.createElement("div"); left.id = "leftcol";   // the detail where the list was, under the errand strip:
+  left.append(document.querySelector("header"), $("detail"));         // the viewer is all the right, up to the top
+  $("main").insertBefore(left, $("vsplit"));
   $("list").classList.remove("focus"); $("detail").classList.add("focus");
 }
 foot(); refresh();
