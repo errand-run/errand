@@ -1115,6 +1115,28 @@ func (w *webServer) act(u *Ui, body map[string]any) (map[string]any, error) {
 		}
 		u.EditNotes(m, func(n *reach.MachineNote) { n.Label = label })
 		return said("named " + label)
+	case "where": // the places a run printed, as they are here ( places.go )
+		ran, out := u.ranIn(row), map[string]any{}
+		for i, x := range anyList(body["places"]) {
+			if p, ok := readPlace(x); ok && i < 500 {
+				out[p.At] = ran.find(p)
+			}
+		}
+		return map[string]any{"places": out}, nil
+	case "open_at":
+		p, ok := readPlace(body["place"])
+		if !ok {
+			return nil, errors.New("not a position")
+		}
+		found := u.ranIn(row).find(p)
+		if found.State == placeGone {
+			return map[string]any{"place": found, "copy": p.At, "said": p.Path + " is not a file of the project here"}, nil
+		}
+		said, err := openInEditor(found.File, found.Line, p.Col)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"place": found, "said": said}, nil
 	case "edit", "reveal":
 		p := kit.Text(body["path"])
 		if p == "" {
@@ -1141,22 +1163,11 @@ func openFile(op, p string) (map[string]any, error) {
 	case op == "reveal":
 		argv = []string{"xdg-open", path.Dir(p)}
 	default:
-		editor := os.Getenv("ERRAND_EDITOR")
-		if editor == "" {
-			for _, e := range []string{"code", "cursor", "zed", "subl"} {
-				if _, err := exec.LookPath(e); err == nil {
-					editor = e
-					break
-				}
-			}
+		said, err := openInEditor(p, 0, 0)
+		if err != nil {
+			return nil, err
 		}
-		if editor == "" && runtime.GOOS == "darwin" {
-			argv = []string{"open", "-t", p}
-		} else if editor == "" {
-			argv = []string{"xdg-open", p}
-		} else {
-			argv = append(strings.Fields(editor), p)
-		}
+		return map[string]any{"said": said}, nil
 	}
 	if err := exec.Command(argv[0], argv[1:]...).Start(); err != nil {
 		return nil, err

@@ -1,7 +1,7 @@
-// The surroundings a server starts in ( ADR 0040 ): those of a login shell of this machine. Not this agent's, which depend on
-// what started it: a terminal, an ssh, another machine's errand.
+// The surroundings a server starts in ( ADR 0040 ), and the editor the page opens a file with: those of a login shell of this
+// machine. Not this process's, which depend on what started it: a terminal, an ssh, another machine's errand.
 
-package agent
+package kit
 
 import (
 	"bytes"
@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/system"
 )
 
@@ -31,8 +30,8 @@ var login struct {
 	at      time.Time
 }
 
-// loginEnviron: the variables of a login shell; this agent's own where there is no such thing
-func loginEnviron() []string {
+// LoginEnviron: the variables of a login shell; this agent's own where there is no such thing
+func LoginEnviron() []string {
 	login.Lock()
 	defer login.Unlock()
 	if login.environ == nil || time.Since(login.at) > loginKept {
@@ -95,7 +94,7 @@ func readLogin() []string {
 		}
 		got = append(got, kv)
 	}
-	if p, _ := kit.EnvOf(got, "PATH"); p == "" || !filepath.IsAbs(home) {
+	if p, _ := EnvOf(got, "PATH"); p == "" || !filepath.IsAbs(home) {
 		return nil
 	}
 	return got

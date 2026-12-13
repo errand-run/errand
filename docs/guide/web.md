@@ -60,7 +60,15 @@ What it shows, as it happens:
   ( the format and its drawing are chan's, in its own project, not errand's: [ADR 0051](https://github.com/errand-run/errand/blob/main/docs/adr/0051-errand-reads-chan-it-does-not-invent-it.md) ).
   An `error` shows its place, its code and message, the source with the span underlined, its notes, help and call stack under it;
   a `step` is a bar; a kind errand does not know is a tree; every block folds, and stays as the hand left it while the console
-  grows. A line that is not in the format stays text, where it was. A position is a link that copies `file:line:col`.
+  grows. A line that is not in the format stays text, where it was.
+- **A position opens in your editor**: a click on `file:line:col` opens the file of the project on this machine, at that line,
+  also for a run that ran elsewhere. The page compares the file with the lines the record shows: if they moved, the new line
+  is said ( `→ 24` ) and opened; if they changed, the position is marked `⚠` and opened at the nearest line; a file that is
+  not under the project is not opened, and the click copies the position ( as `alt`-click always does ). The editor is
+  `$ERRAND_EDITOR` ( it may hold `{file}`, `{line}`, `{col}` ), else `$VISUAL` or `$EDITOR` when it opens a window of its own,
+  else VS Code, else `cursor`, `zed`, `subl`, else the system's. An editor of the terminal ( `vim`, `nano` ) cannot be
+  opened from a page: say in `ERRAND_EDITOR` how to put it in a terminal ( `kitty vim +{line} {file}` ). On a terminal,
+  `errand run` makes those positions links to VS Code ( `CHAN_LINK` says another address ).
   `errand run` draws the same records on a terminal; in a pipe or with `--plain` they stay as written. errand tells the run
   so with `CHAN=1`.
 

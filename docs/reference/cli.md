@@ -229,7 +229,7 @@ Read by errand, from the shell a command is typed in or from the machine's surro
 | `ERRAND_OUTPUT` | `plain`: every run's output as `--plain` gives it. No other value is read |
 | `ERRAND_NO_QUEUE` | set: every run started from there does not wait, and does not hold, as `--no-queue` |
 | `ERRAND_NO_BROWSER` | set: nothing is opened in a browser ( `errand web`, `open`, `-O` ); the address is printed. Nothing is opened over ssh either |
-| `ERRAND_EDITOR` | the command the page opens a file in, the path added ( `code -r` ). Else the first of `code`, `cursor`, `zed`, `subl` found, else the system's |
+| `ERRAND_EDITOR` | the command the page opens a file in ( `code -r` ), the path added, with the line as that editor takes it, or where `{file}`, `{line}`, `{col}` say. Else `$VISUAL` or `$EDITOR` when it opens its own window, else the first of `code`, `cursor`, `zed`, `subl` found, else the system's |
 | `ERRAND_NO_INTERNET` | set: this machine is said to have no way out. Nothing is downloaded there: what a run fetches is asked of the machine the work came from ( a `file:` URL still works ) |
 | `ERRAND_SHARED` | `1`: this machine is shared with others: what errand keeps there goes sooner, and no port is kept by the system. `0`: it is not. Unset: a machine with Slurm is. `Ssh( shared = … )` sets it there |
 | `ERRAND_SSH`, `ERRAND_SCP` | the programs errand reaches other machines with, instead of `ssh` and `scp` |

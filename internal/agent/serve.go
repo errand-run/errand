@@ -535,7 +535,7 @@ func (s *service) answers() bool {
 }
 
 // serviceEnviron: the surroundings a server starts in
-func (a *Place) serviceEnviron() []string { return loginEnviron() }
+func (a *Place) serviceEnviron() []string { return kit.LoginEnviron() }
 
 // ── its life ─────────────────────────────────────────────────────────────────
 

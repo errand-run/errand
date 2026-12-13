@@ -108,3 +108,17 @@ func TestOffADrawnTerminalChanStaysAsWritten(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestAPositionIsALinkWhenItsFileIsHere(t *testing.T) {
+	for here, want := range map[bool]bool{true: true, false: false} {
+		out := &written{}
+		r := NewRenderer(out, out)
+		r.LinkFiles("/w", "editor://{abs}:{line}:{col}", func(string) bool { return here })
+		r.Frame(kit.NOTE, []byte(`{"mode":{"drawn":true,"color":true}}`))
+		r.Frame(kit.OUT, []byte(anError))
+		r.Frame(kit.EXIT, []byte(`{"code":0}`))
+		if got := strings.Contains(out.String(), "\x1b]8;;editor:///w/p.tl:2:5\x1b\\"); got != want {
+			t.Errorf("here %v: %q", here, out.String())
+		}
+	}
+}

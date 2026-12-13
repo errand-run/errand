@@ -51,6 +51,7 @@ type Record struct {
 	Place    string         `json:"place"` // environment and machine, as in the directory's name
 	Host     string         `json:"host"`
 	Project  string         `json:"project"`
+	Cwd      string         `json:"cwd,omitempty"` // where its command started, from the project's root unless absolute
 	Commit   *string        `json:"commit"`
 	Dirty    bool           `json:"dirty"`
 	Errand   string         `json:"errand"`

@@ -564,7 +564,11 @@ function consoleHtml(rs) {
 // any other line stays text, with the program's colours. The format and its drawing are chan's ( ~/Projects/chan ), not errand's. ──
 const chanFold = new Map();                             // fold key -> opened ( true ) or closed ( false ) by hand, kept from one drawing to the next
 document.addEventListener("toggle", e => { const k = e.target.dataset && e.target.dataset.cx; if (k) chanFold.set(k, e.target.open); }, true);
-{ const st = document.createElement("style"); st.textContent = chan.CSS + ".chan a.at { cursor: pointer; }"; document.head.appendChild(st); }
+{ const st = document.createElement("style"); st.textContent = chan.CSS + `.chan a.at { cursor: pointer; }
+.chan a.at[data-state="moved"]::after { content: " (→ " attr(data-line) ")"; color: var(--wait); font-weight: normal; }
+.chan a.at[data-state="changed"], .chan a.at[data-state="changed"] span { color: var(--wait); }
+.chan a.at[data-state="changed"]::after { content: " ⚠"; }
+.chan a.at[data-state="gone"] { opacity: .5; }`; document.head.appendChild(st); }
 function chanHtml(lines, n) {                            // the lines of one stretch of the console -> html, and the next fold number
   let h = "", plain = [], recs = [];
   const flushPlain = () => { if (plain.length) h += `<div class="lines">${plain.join("\n")}</div>`; plain = []; };
@@ -576,7 +580,7 @@ function chanHtml(lines, n) {                            // the lines of one str
     });
     recs = [];
   };
-  const take = r => { if ("raw" in r) { flushRecs(); plain.push(ansi(r.raw)); } else { flushPlain(); recs.push(r); } };
+  const take = r => { if ("raw" in r) { flushRecs(); plain.push(ansi(r.raw)); } else { flushPlain(); notePlaces(r); recs.push(r); } };
   const parser = new chan.Parser();
   let blanks = 0;                                       // chan reads none: those between two records, or in the text, are the run's
   for (const line of lines) {
@@ -591,6 +595,41 @@ function chanHtml(lines, n) {                            // the lines of one str
   for (; blanks; blanks--) take({raw: ""});
   flushPlain(); flushRecs(); return {html: h, n};
 }
+// ── the positions of those records ( places.go ): what the record saw of their lines, asked against the files here; a click
+// opens the editor there. What was found is asked again when the window is come back to: the files may have been edited.
+const placeRows = new Map(), placeFound = new Map(), placeAsked = new Set();      // by `row|path:line:col`
+function notePlaces(item) {
+  const first = name => Object.prototype.hasOwnProperty.call(item.fields, name) ? item.fields[name] : [];
+  const m = /^([^\n]*?):(\d+):(\d+)/.exec((first("at")[0] || {}).value || "");
+  if (m) {                                             // ( a note or a frame at the same place shows less: the longest stays )
+    const key = `${sel}|${m[1]}:${+m[2]}:${+m[3]}`,
+          rows = first("source").map(s => /^\s*(\d+) \| ?(.*)$/.exec(s.value || "")).filter(Boolean).map(r => [+r[1], r[2]]);
+    if (!placeRows.has(key) || rows.length > placeRows.get(key).length) placeRows.set(key, rows);
+  }
+  Object.values(item.fields).forEach(xs => xs.forEach(notePlaces));
+}
+const PLACE_SAID = {same: "click: open in the editor · alt-click: copy",
+  moved: "the source changed since the run: the line is elsewhere now · click: open it there",
+  changed: "the source changed since the run · click: open the nearest line",
+  gone: "not a file of the project here · click: copy"};
+let placeDue = false;
+function markPlaces() {
+  placeDue = false;
+  const row = sel, wanted = [];
+  for (const a of document.querySelectorAll(".chan a.at[data-at]")) {
+    const key = `${row}|${a.dataset.at}`, found = placeFound.get(key);
+    if (found) { a.dataset.state = found.state; a.dataset.line = found.line || ""; a.title = PLACE_SAID[found.state]; }
+    else if (placeRows.has(key) && !placeAsked.has(key)) { placeAsked.add(key); wanted.push({at: a.dataset.at, rows: placeRows.get(key)}); }
+  }
+  for (let i = 0; i < wanted.length; i += 20)                                  // ( a POST is short )
+    ask("/act", {method: "POST", headers: {"Content-Type": "application/json"},
+                 body: JSON.stringify({op: "where", key: row, places: wanted.slice(i, i + 20)})})
+      .then(got => { for (const [at, f] of Object.entries(got.places)) placeFound.set(`${row}|${at}`, f); markPlaces(); })
+      .catch(() => {});
+}
+new MutationObserver(() => { if (!placeDue) { placeDue = true; setTimeout(markPlaces, 30); } })   // ( also in a hidden tab )
+  .observe(document.documentElement, {childList: true, subtree: true});
+addEventListener("focus", () => { placeFound.clear(); placeAsked.clear(); markPlaces(); });
 const SVG = d => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
 const ICONS = {
   machine: SVG('<rect x="1.5" y="2.5" width="13" height="8.5" rx="1.2"/><path d="M5.5 14h5M8 11v3"/>'),
@@ -1371,10 +1410,18 @@ function menu(x, y, path, dir) {
 }
 function hideMenu() { $("menu").classList.remove("on"); }
 document.addEventListener("click", e => { if (!e.target.closest("#menu")) hideMenu(); });
-document.addEventListener("click", e => {                // a position of a chan record: `file:line:col`, which an editor takes as it is
+document.addEventListener("click", async e => {          // a position of a chan record: opened in the editor, at its line now
   const a = e.target.closest("a.at"); if (!a) return;
   e.preventDefault(); e.stopPropagation();
-  navigator.clipboard.writeText(a.dataset.at).then(() => say("copied: " + a.dataset.at), () => say(a.dataset.at));
+  const at = a.dataset.at, row = sel;
+  const copy = why => navigator.clipboard.writeText(at).then(() => say((why || "copied") + ": " + at), () => say(at));
+  if (e.altKey) return copy();
+  try {
+    const got = await ask("/act", {method: "POST", headers: {"Content-Type": "application/json"},
+                                   body: JSON.stringify({op: "open_at", key: row, place: {at, rows: placeRows.get(`${row}|${at}`) || []}})});
+    placeFound.set(`${row}|${at}`, got.place); markPlaces();
+    got.copy ? copy(got.said) : say(got.said);
+  } catch (err) { copy(err.message); }
 }, true);
 
 // ── windows ────────────────────────────────────────────────────────────────

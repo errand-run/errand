@@ -60,9 +60,28 @@ every agent; not done, nothing asked it ).
   ( `chan.renderRecords( records, "html", {} )` ) and its stylesheet ( `chan.CSS` ): an `error` as `file:line:col: error[code]: message`
   with its source and the span underlined, notes, help and the call stack under it, a `step` as a bar, `stdout` as text, any other
   kind as a tree; every block folds. What errand adds is the page's own: each fold has a key, and one opened or closed by hand
-  stays so while the console grows; a position is `a.at` with `data-at="file:line:col"`, and a click copies it, which an editor
-  takes as it is. Opening the file at the line needs a root errand may read from, which the page does not have for a path a
-  program names ( ADR 0049 limits what it reaches ): left for later.
+  stays so while the console grows; a position is `a.at` with `data-at="file:line:col"`, opened in the editor ( below ).
+
+## A position opens in the editor ( 13/12 )
+
+Hugo, on a first try: "Il n'est pas possible de cliquer sur les fichiers avec ligne et colonne." Settled on pages the same day
+( `rapports/clic-sur-les-fichiers.view`, `clic-ce-que-je-retiens.view` ):
+
+- **A click opens the file of the project on this machine**, at that line, also for a run that ran elsewhere: a relative path
+  is read from where the run's command started, which the record now says ( `cwd` ), from the project's root here.
+- **The source may have changed.** The record's `source` lines are compared with the file: same ( nothing said ), moved
+  ( the new line is said and opened ), changed ( `⚠`, the nearest line is opened ), not here ( dimmed, the click copies ).
+- **What a run prints is not trusted**: only a file under the run's project, symbolic links followed, is read or opened; the
+  editor's command is the person's, never the record's, started without a shell; the request is the page's own POST, with its
+  token and its origin. ADR 0049 is about what a view may write, and is not touched: nothing is written.
+- **The editor**: `$ERRAND_EDITOR`, else `$VISUAL` or `$EDITOR` when it opens a window of its own, else VS Code, else
+  `cursor`, `zed`, `subl`, the system's. An editor of the terminal cannot be opened by a server: VS Code instead, and said.
+- **On the terminal**, a position whose file is here is an OSC 8 link ( `vscode://file…`, `CHAN_LINK` for another address ),
+  without comparing the source.
+- **Later**: at a run's end, errand keeps in its record the files its output names, so that a position offers "as it was at
+  the run" and the differences. Not done.
+
+`internal/page/places.go` ( the file and the line ), `editor.go`, `cmd/errand/links.go`.
 
 ## For `errand.step`
 

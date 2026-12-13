@@ -1263,7 +1263,7 @@ func (a *Place) launch(s runinfo.LaunchSpec) (runinfo.Launched, error) {
 		tags = map[string]any{}
 	}
 	rec := runinfo.Record{V: 1, Name: path, File: file, Argv: s.Words, Date: when.Format(time.RFC3339), Started: s.When,
-		Env: s.Env, Place: place, Host: host, Project: root, Commit: commit, Dirty: dirty, Errand: system.Version,
+		Env: s.Env, Place: place, Host: host, Project: root, Cwd: s.Cwd, Commit: commit, Dirty: dirty, Errand: system.Version,
 		Params: params, Tags: tags, Results: map[string]any{}, Label: s.Label}
 	if inst := system.Instance(); inst != "main" {
 		rec.Instance = inst

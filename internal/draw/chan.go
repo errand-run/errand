@@ -31,6 +31,7 @@ type chanStream struct {
 type chanDraw struct {
 	g       *gutter
 	opts    func() *chanlib.Opts
+	here    func(path string) bool // whether a file a record names is on this machine
 	streams map[byte]*chanStream
 }
 
@@ -124,7 +125,24 @@ func (c *chanDraw) blanks(kind byte) {
 }
 
 func (c *chanDraw) draw(kind byte, rec chanlib.Record) {
-	c.g.write(kind, []byte(chanlib.RenderRecords([]chanlib.Record{rec}, chanlib.MediumText, c.opts())+"\n"))
+	opts := c.opts()
+	doc := chanlib.Layout(rec, opts)
+	if opts.Links {
+		unlink(doc, c.here)
+	}
+	c.g.write(kind, []byte(chanlib.Render(doc, chanlib.MediumText, opts)+"\n"))
+}
+
+// unlink: a position is a link only when its file is here -- a terminal opens what it is given without asking
+func unlink(doc []chanlib.DocItem, here func(path string) bool) {
+	for i := range doc {
+		for j := range doc[i].Spans {
+			if at := chanlib.ParseAt(doc[i].Spans[j].Link); at != nil && !here(at.Path) {
+				doc[i].Spans[j].Link = ""
+			}
+		}
+		unlink(doc[i].Children, here)
+	}
 }
 
 // end: the record being read is complete

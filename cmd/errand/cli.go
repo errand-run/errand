@@ -55,6 +55,7 @@ func cliMain(verb string, args []string) int {
 		cols, rows, _ = draw.TermSize(os.Stdout)
 		if term := os.Getenv("TERM"); term != "" && term != "dumb" && cols > 0 { // what is transient, when it can show it
 			r.OnTerminal(func() int { c, _, _ := draw.TermSize(os.Stdout); return c }, os.Getenv("NO_COLOR") == "")
+			linkFiles(r, cwd)
 		}
 	}
 	restore := func() {}

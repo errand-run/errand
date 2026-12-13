@@ -154,7 +154,9 @@ type renderer struct {
 	idle     *time.Timer // what is held of them is drawn once the run is quiet
 	width    func() int  // the terminal's width, when this command's output is one that can show what is transient
 	color    bool
-	typing   bool // what is typed goes to the run: it may be waiting for it
+	typing   bool   // what is typed goes to the run: it may be waiting for it
+	cwd      string // where the positions of records are read from, and what they link to ( LinkFiles )
+	link     string
 
 	// the place line: where a run goes, drawn before it, with what errand does to get there on its right
 	place   *placeLine
@@ -180,10 +182,21 @@ func NewRenderer(out, err io.Writer) *renderer {
 	return r
 }
 
+// LinkFiles: the positions of the records whose file `here` knows, read from `cwd`, become links ( OSC 8 ) on a
+// terminal that has colours; `link` is what they point to ( chan's `{abs}`, `{line}`, `{col}` )
+func (r *renderer) LinkFiles(cwd, link string, here func(path string) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cwd, r.link, r.chans.here = cwd, link, here
+}
+
 // chanOpts ( under r.mu ): how chan's records are drawn here
 func (r *renderer) chanOpts() *chanlib.Opts {
 	o := chanlib.DefaultOpts()
 	o.Color = r.mode.Color
+	if r.chans.here != nil {
+		o.Links, o.Cwd, o.Link = r.mode.Color, r.cwd, r.link
+	}
 	if r.width != nil {
 		o.Width = max(20, r.width()-GutterWidth)
 	}
