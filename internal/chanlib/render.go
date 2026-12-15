@@ -170,6 +170,7 @@ type Info struct {
 // Pop is the panel of a value: the value as shown, what that is made of, and its raw data.
 type Pop struct {
 	Title, Type, Shown string
+	Num                string // its number, when something refers to it
 	Parts, Raw         []DocItem
 	Group              string
 }
@@ -223,7 +224,7 @@ func val(it *Item) string {
 func oneLine(s string) string { return strings.ReplaceAll(s, "\n", `\n`) }
 
 // shownOf is the value of an argument of `info`, on one line.
-func shownOf(arg *Item) string { return oneLine(val(arg.First("shown"))) }
+func shownOf(arg *Item) string { return oneLine(val(arg.First("sem"))) }
 
 // At is a place: the end is the column after the last one; with no end the span is one character.
 type At struct {
@@ -436,30 +437,60 @@ func framesDoc(frames []*Item, ind string, opts *Opts) []DocItem {
 	return body
 }
 
-// partsDoc is what a display is made of: each value in it with its name (else its rank), its own text and type -- and, under it, its own parts.
-func partsDoc(shown *Item, depth int) []DocItem {
+// aimed is a value shown, or what it designates when it is a pointer.
+func aimed(sem *Item) *Item {
+	for sem != nil {
+		t := sem.First("target")
+		if t == nil {
+			break
+		}
+		sem = t.First("sem")
+	}
+	return sem
+}
+
+// partsDoc is what a value shows of itself: each part with its name, its key or its rank, its text and type -- and, under it, its own
+// parts. One shown before is a reference to it (styles `ref:N`, `id:N`).
+func partsDoc(sem *Item, depth int) []DocItem {
 	var out []DocItem
+	if sem = aimed(sem); sem == nil {
+		return nil
+	}
 	pad := spaces(2 * depth)
-	for i, p := range shown.Get("part") {
-		label := val(p)
-		if label == "" {
+	for i, p := range sem.Get("part") {
+		sub, key := aimed(p.First("sem")), p.First("key")
+		label, labelStyle, textStyle := val(p), "b", ""
+		if key != nil {
+			label = shownOf(key)
+		} else if label == "" {
 			label = fmt.Sprintf("[%d]", i)
 		}
-		head := []Span{plain(pad), styled(label, "b"), plain(": " + shownOf(p))}
+		if sub != nil {
+			if n := val(sub.First("id")); n != "" {
+				labelStyle = "id:" + n
+			}
+			if n := val(sub.First("ref")); n != "" {
+				textStyle = "ref:" + n
+			}
+		}
+		head := []Span{plain(pad), styled(label, labelStyle), plain(": "), styled(shownOf(p), textStyle)}
 		if ty := val(p.First("type")); ty != "" {
 			head = append(head, styled("  "+ty, "dim"))
 		}
 		var body []DocItem
-		if sub := p.First("shown"); sub != nil {
-			body = partsDoc(sub, depth+1)
+		if key != nil {
+			if inside := partsDoc(key.First("sem"), depth+2); len(inside) > 0 {
+				body = append(body, fold([]Span{plain(pad + "  "), styled("key", "dim")}, inside, false))
+			}
 		}
+		body = append(body, partsDoc(sub, depth+1)...)
 		if len(body) > 0 {
 			out = append(out, fold(head, body, false))
 		} else {
 			out = append(out, line(head))
 		}
 	}
-	for _, x := range shown.Get("cut") {
+	for _, x := range sem.Get("cut") {
 		out = append(out, line([]Span{styled(pad+"... "+val(x), "dim")}))
 	}
 	return out
@@ -533,9 +564,12 @@ func infoDoc(r *Record, opts *Opts) []DocItem {
 				text = `""`
 			}
 			info.Left = append(info.Left, styled(strings.ReplaceAll(val(a), "\n", " ")+" -> ", "dim"), Span{Text: text, Style: "pop", Pop: len(info.Pops)})
-			p := Pop{Title: val(a), Type: val(a.First("type")), Shown: val(a.First("shown")), Group: fmt.Sprintf("%s/%s/%d", hour, val(r.First("elapsed")), i)}
-			if sem := a.First("shown"); sem != nil {
-				p.Parts = partsDoc(sem, 1)
+			p := Pop{Title: val(a), Type: val(a.First("type")), Shown: val(a.First("sem")), Group: fmt.Sprintf("%s/%s/%d", hour, val(r.First("elapsed")), i)}
+			if sem := a.First("sem"); sem != nil {
+				p.Parts, p.Num = partsDoc(sem, 1), ""
+				if at := aimed(sem); at != nil {
+					p.Num = val(at.First("id"))
+				}
 			}
 			if raw := a.First("raw"); raw != nil {
 				p.Raw = rawDoc(raw, "", 0)
@@ -861,7 +895,11 @@ func spanHTML(s Span, opts *Opts) string {
 		return `<progress class="bar" value="` + strconv.FormatFloat(s.Frac, 'f', 3, 64) + `" max="1" title="` + htmlEscaper.Replace(s.Text) + `"></progress>`
 	}
 	h := htmlEscaper.Replace(s.Text)
-	if s.Style != "" && s.Style != "pop" {
+	if n, ok := strings.CutPrefix(s.Style, "ref:"); ok { // (a click goes to the value shown before)
+		h = `<button class="ref" type="button" onclick="let d=this.closest('.sem').querySelector('[data-id=&quot;` + htmlEscaper.Replace(n) + `&quot;]');if(d){for(let e=d;e=e.parentElement.closest('.sem details.cfold');)e.open=true;d.scrollIntoView({block:'nearest'});d.classList.add('hit');setTimeout(()=>d.classList.remove('hit'),900)}">` + h + `</button>`
+	} else if n, ok := strings.CutPrefix(s.Style, "id:"); ok {
+		h = `<span class="s-b" data-id="` + htmlEscaper.Replace(n) + `">` + h + `</span>`
+	} else if s.Style != "" && s.Style != "pop" {
 		h = `<span class="s-` + s.Style + `">` + h + `</span>`
 	}
 	if s.Link != "" {
@@ -902,9 +940,13 @@ func infoHTML(it DocItem, opts *Opts, b *strings.Builder) {
 		open(esc(s.Text), `<b>`+esc(p.Title)+`</b> <span class="s-dim">`+esc(p.Type)+`</span>`)
 		if len(p.Raw) > 0 {
 			tab := `<label><input type="radio" name="` + esc(p.Group) + `"`
-			b.WriteString(`<div class="tabs">` + tab + ` checked>shown</label>` + tab + `>raw</label></div>`)
+			b.WriteString(`<div class="tabs">` + tab + ` checked>sem</label>` + tab + `>raw</label></div>`)
 		}
-		b.WriteString(`<div class="view shown">` + esc(p.Shown))
+		text := esc(p.Shown)
+		if p.Num != "" {
+			text = spanHTML(styled(p.Shown, "id:"+p.Num), opts)
+		}
+		b.WriteString(`<div class="view sem">` + text)
 		htmlItems(p.Parts, opts, b)
 		b.WriteString(`</div>`)
 		if len(p.Raw) > 0 {
@@ -961,7 +1003,8 @@ const CSS = `.chan { font: 13px/1.3 ui-monospace, Menlo, monospace; padding-left
 .chan .right .panel { left: auto; right: 0; } .chan .panel .title { padding-bottom: 4px; } .chan .panel .close { float: right; margin: -2px -6px 0 2ch; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; font-size: 1.3em; line-height: 1; opacity: .6; cursor: pointer; } .chan .panel .close:hover { opacity: 1; }
 .chan .ico { width: 1.1em; height: 1.1em; vertical-align: -.2em; margin: 0 3px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; } .chan .tabs { border-bottom: 1px solid #8885; margin-bottom: 6px; }
 .chan .tabs label { display: inline-block; padding: 0 1ch; cursor: pointer; opacity: .6; } .chan .tabs input { position: absolute; opacity: 0; } .chan .tabs label:has(input:checked) { opacity: 1; border-bottom: 2px solid; } .chan .tabs label:has(input:focus-visible) { outline: 1px solid; }
-.chan .panel .data { display: none; padding-left: 1.6ch; } .chan .panel:has(label:last-child input:checked) .data { display: block; } .chan .panel:has(label:last-child input:checked) .shown { display: none; }
+.chan .panel .data { display: none; padding-left: 1.6ch; } .chan .panel:has(label:last-child input:checked) .data { display: block; } .chan .panel:has(label:last-child input:checked) .sem { display: none; }
+.chan .ref { padding: 0; border: 0; background: none; color: #2aa6c4; font: inherit; cursor: pointer; } .chan .ref:hover { text-decoration: underline; } .chan .hit { outline: 2px solid #2aa6c4; outline-offset: 2px; }
 `
 
 // Render serializes a doc. Medium "text": plain, or with opts.Color / opts.Links ANSI and OSC 8; folds are flattened (no final

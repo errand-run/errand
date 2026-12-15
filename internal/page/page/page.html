@@ -586,8 +586,8 @@ function chanHtml(lines, n) {                            // the lines of one str
     h += chan.renderRecords(recs, "html", {columns: chanColumns.get(sel)}).replace(/<details class="(cfold|pop)"( open)?>/g, (m, kind, o) => {   // each fold, each panel has its key, in order
       const key = `${sel}|${n++}`, open = chanFold.has(key) ? chanFold.get(key) : !!o;
       return `<details class="${kind}" data-cx="${esc(key)}"${open ? " open" : ""}>`;
-    }).replace(/(<label><input type="radio" name="([^"]*)") checked>shown<\/label>(<label><input type="radio" name="[^"]*")>raw/g,
-      (m, a, name, b) => chanTab.has(name) ? `${a}>shown</label>${b} checked>raw` : m);
+    }).replace(/(<label><input type="radio" name="([^"]*)") checked>sem<\/label>(<label><input type="radio" name="[^"]*")>raw/g,
+      (m, a, name, b) => chanTab.has(name) ? `${a}>sem</label>${b} checked>raw` : m);
     recs = [];
   };
   const take = r => { if ("raw" in r) { flushRecs(); plain.push(ansi(r.raw)); } else { flushPlain(); notePlaces(r); recs.push(r); } };
