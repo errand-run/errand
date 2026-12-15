@@ -1488,7 +1488,7 @@ async function removeRuns(how, keys) {
     const got = await post({op: "runs_remove", how, keys});
     if (modal !== mine) return;
     if (!got.confirm) { closeBox(); return say(got.said || ""); }
-    plan = got.confirm.plan;
+    plan = got.plan;
     $("box").querySelector("h4").textContent = got.confirm.title;
     boxLines(got.confirm.lines, true);
     $("yes").disabled = false; $("yes").focus();
