@@ -70,9 +70,16 @@ func containerName(l project.Layer) string {
 
 // ImageOf: where an Apptainer image is, from the project's root at `root` -- the one the layer names, or, built from a recipe
 // and not named, in errand's directory of this machine, named by what it is made of ( ADR 0044 ): shared by the projects
-// that build the same, never changed once built
+// that build the same, never changed once built. One that errand builds under a name of the project's ( `image` relative,
+// with a recipe ) is, for a project's path in a place, in what the places share ( ADR 0046 ): built from one place, it is
+// the one of all
 func ImageOf(l project.Layer, root string) string {
 	if image := l.String("image"); image != "" || l.Type() != "Apptainer" {
+		if l.Type() == "Apptainer" && l.String("recipe") != "" && !filepath.IsAbs(image) && !strings.Contains(image, "://") {
+			if shared, ok := project.SharedByPlaces(root, image); ok {
+				return shared
+			}
+		}
 		return image
 	}
 	recipe := l.String("recipe")

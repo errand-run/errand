@@ -17,6 +17,7 @@ import (
 
 	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/kit"
+	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/system"
 )
 
@@ -39,8 +40,8 @@ import (
 
 const (
 	PlacesName  = "places"
-	placeMark   = ".errand-place"
-	placeShared = "shared"
+	placeMark   = project.PlaceMark
+	placeShared = project.PlaceShared
 	holdsSuffix = ".holds"
 	placeGrace  = 10 * time.Minute // a launch's hold: from its push to the launch of its runs
 	copyWorkers = 32
@@ -392,8 +393,10 @@ func RunInPlace(root, id, job string) (string, error) {
 	if err == nil {
 		err = writeMeta(keyDir, placeMeta{Key: m.Key, N: to, Layout: layout, Pushed: m.Pushed, From: n})
 	}
-	_ = os.Remove(filepath.Join(holdsDir(keyDir, n), id))
 	unlock()
+	// the place copied from is held until it is copied: let go of before, the last run of the launch took it and wrote in
+	// it, or a push went into it, while it was read
+	defer func() { _ = os.Remove(filepath.Join(holdsDir(keyDir, n), id)) }()
 	if err != nil {
 		return root, err
 	}
@@ -503,7 +506,7 @@ func syncTree(from, to string) error {
 		go func() {
 			defer wg.Done()
 			for j := range jobs {
-				if err := copyFile(j.from, j.to); err != nil {
+				if err := copyFile(j.from, j.to); err != nil && !gone(j.from) {
 					failed(err)
 				}
 			}
@@ -513,6 +516,9 @@ func syncTree(from, to string) error {
 	walk = func(f, t string) error {
 		src, err := os.ReadDir(f)
 		if err != nil {
+			if f != from && gone(f) { // removed since it was listed: a place being filled may be written in
+				return os.RemoveAll(t)
+			}
 			return err
 		}
 		have := map[string]os.FileInfo{}
@@ -593,6 +599,12 @@ func syncTree(from, to string) error {
 		return err
 	}
 	return first
+}
+
+// gone: whether a file that was listed is not there any more
+func gone(path string) bool {
+	_, err := os.Lstat(path)
+	return os.IsNotExist(err)
 }
 
 // copyFile: a file copied with its mode and its date -- cloned where the disk can, written aside and renamed in place

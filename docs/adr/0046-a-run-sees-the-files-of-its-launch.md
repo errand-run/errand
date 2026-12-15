@@ -56,6 +56,9 @@ permettre pour la copie."
   `errand caches` shows it, `--unused` removes it.
 - **What is shared stays live**: `errand-outputs` and the cache zones are symbolic links from the place to errand's zone.
   The build directory is one per place.
+- **An image errand builds under a name of the project's** ( `Apptainer( image = "x.sif", recipe = … )` ) is one for all
+  the places, in `shared/built/` under the same path ( 2026-12-15 ): it is in no tag, a build takes whatever place is free,
+  and left in that place it was looked for in another one ( an image built in place 4, the previous one carried from 3 ).
 - **Neighbours.** The project and what it pushes beside it ( `Ssh( also = … )`, `develop` ) are laid out in the place as
   here, from their common ancestor, under their own names: `../../x` always resolves. The editable installs point at them.
 - `errand shell`, `errand python` and services each take a place at the latest version.

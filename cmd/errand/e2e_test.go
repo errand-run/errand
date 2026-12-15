@@ -2590,10 +2590,11 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Apptaine
 		t.Fatalf("built there, entered there: exit %d, %q %q", o.code, o.out, o.err)
 	}
 	copyOf := p.there() // the place it ran in ( ADR 0046 )
-	if got := read(t, filepath.Join(copyOf, "images", "b.sif")); !strings.Contains(got, "built from: Bootstrap: docker") {
+	built := sharedBy(copyOf, "images/b.sif")
+	if got := read(t, built); !strings.Contains(got, "built from: Bootstrap: docker") {
 		t.Errorf("the image over there: %q", got)
 	}
-	if nLines(p.builds()) != 1 || !strings.Contains(read(t, entered), filepath.Join(copyOf, "images", "b.sif")) {
+	if nLines(p.builds()) != 1 || !strings.Contains(read(t, entered), built) {
 		t.Errorf("built %d times, entered: %q", nLines(p.builds()), read(t, entered))
 	}
 	if recs, _ := filepath.Glob(filepath.Join(copyOf, "errand-outputs", "builds", "records", "apptainer-b.sif-*.json")); len(recs) != 1 {
@@ -2610,12 +2611,30 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Apptaine
 	if o = p.errand("", "envs", "box"); !strings.Contains(o.out, "ok") {
 		t.Errorf("( the copy there is not touched by looking: %q )", o.out)
 	}
-	if o = p.errand("", "run", "-q", "--env", "box", "true"); o.code != 0 || nLines(p.builds()) != 2 || !strings.Contains(read(t, filepath.Join(copyOf, "images", "b.sif")), "alpine:3") {
+	if o = p.errand("", "run", "-q", "--env", "box", "true"); o.code != 0 || nLines(p.builds()) != 2 || !strings.Contains(read(t, built), "alpine:3") {
 		t.Errorf("a changed recipe, over there: exit %d, %q, built %d times", o.code, o.err, nLines(p.builds()))
 	}
-	if _, err := os.Stat(filepath.Join(copyOf, "images", "b.sif.prev")); err != nil {
+	if _, err := os.Stat(built + ".prev"); err != nil {
 		t.Errorf("the one it replaced, kept over there: %v", err)
 	}
+	// a run that goes while another holds that place takes another one: the image is the same there, not built again
+	held, before := make(chan outcome, 1), nLines(entered)
+	go func() { held <- p.errand("", "run", "-q", "--env", "box", "sh", "-c", "sleep 6") }()
+	for until := time.Now().Add(5 * time.Second); nLines(entered) == before && time.Now().Before(until); {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if o = p.errand("", "run", "-q", "--env", "box", "true"); o.code != 0 || nLines(p.builds()) != 2 {
+		t.Errorf("from another place: exit %d, %q, built %d times", o.code, o.err, nLines(p.builds()))
+	}
+	if len(p.places()) < 2 {
+		t.Errorf("the second run was to go to another place: %v", p.places())
+	}
+	<-held
+}
+
+// sharedBy: where what errand builds into the project is, for the project's path `place` in a place
+func sharedBy(place, rel string) string {
+	return filepath.Join(filepath.Dir(filepath.Dir(place)), "shared", "built", filepath.Base(place), filepath.FromSlash(rel))
 }
 
 // An image no layer names is in errand's cache of the machine, named by what it is made of: built once for every project
@@ -2708,7 +2727,7 @@ errand.envs[ "single" ] = errand.Env( [ errand.Apptainer( image = "images/s.sif"
 	p.write("images/c.def", "Bootstrap: docker\nFrom: alpine\n")
 	inAPlace := func(rel string) error { // the builder and the place it is used share the project's places ( ADR 0046 )
 		for _, place := range p.places() {
-			if _, err := os.Stat(filepath.Join(place, rel)); err == nil {
+			if _, err := os.Stat(sharedBy(place, rel)); err == nil {
 				return nil
 			}
 		}
@@ -2764,7 +2783,7 @@ errand.envs[ "single" ] = errand.Env( [ errand.Apptainer( image = "images/s.sif"
 	if o.code != 0 || o.out != "there in c.sif\n" || nLines(p.builds()) != 2 {
 		t.Fatalf("carried to another machine: exit %d, %q %q, built %d times", o.code, o.out, o.err, nLines(p.builds()))
 	}
-	if placeCopy := p.there(); !strings.Contains(read(t, filepath.Join(placeCopy, "images", "c.sif")), "alpine:3") || !strings.Contains(read(t, entered), filepath.Join(placeCopy, "images", "c.sif")) {
+	if carried := sharedBy(p.there(), "images/c.sif"); !strings.Contains(read(t, carried), "alpine:3") || !strings.Contains(read(t, entered), carried) {
 		t.Errorf("the image over there, entered %q", read(t, entered))
 	}
 	if o = p.errand("", "envs", "there"); !strings.Contains(o.out, " ok ") {

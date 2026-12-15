@@ -121,6 +121,16 @@ func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *rea
 	if err != nil {
 		return l, fmt.Errorf("%s: the environment %s, where it is built: %w", w.Name, w.Builder, err)
 	}
+	// one build and carry of an image at a time: two runs that need it would build it into the same file, and share where
+	// it is staged and where it goes
+	release, _, err := dirlock.Take(filepath.Join(doc.OutputsDir(), "state", "carry", w.Slug+".lock"), dirlock.Me("the carry of "+w.Name, ""), dirlock.How{
+		Waits: func(dirlock.Holder) {
+			say(fmt.Sprintf("  %s: being built or carried by another run: waiting for it", w.Name))
+		}})
+	if err != nil {
+		return l, err
+	}
+	defer release()
 	// is it as it should be there already? a second place that wants the same image is a copy, not a build
 	ask := map[string]any{"op": "elsewhere", "stack": []project.Layer{mine.Layer}, "force": force, "all": true}
 	for _, k := range []string{"root", "outputs", "tags", "environ"} {
@@ -168,13 +178,6 @@ func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *rea
 		return l, nil // one machine, one place: made where it is used
 	}
 	stage := filepath.Join(doc.OutputsDir(), "state", "carry", w.Slug)
-	// one carry of an image at a time: two runs that need it would share where it is staged, and where it goes
-	release, _, err := dirlock.Take(stage+".lock", dirlock.Me("the carry of "+w.Name, ""), dirlock.How{
-		Waits: func(dirlock.Holder) { say(fmt.Sprintf("  %s: being carried by another run: waiting for it", w.Image)) }})
-	if err != nil {
-		return l, err
-	}
-	defer release()
 	if err := os.MkdirAll(stage, 0o755); err != nil { // kept until the image is where it goes: what a cut left is taken up
 		return l, err
 	}
