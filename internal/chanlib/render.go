@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -449,33 +450,116 @@ func aimed(sem *Item) *Item {
 	return sem
 }
 
-// partsDoc is what a value shows of itself: each part with its name, its key or its rank, its text and type -- and, under it, its own
-// parts. One shown before is a reference to it (styles `ref:N`, `id:N`).
+func numberOf(sem *Item, name string) string {
+	if sem == nil {
+		return ""
+	}
+	return val(sem.First(name))
+}
+
+// columnsOf gives the names of the attributes of the items of a list ( or a map ), when they are all objects of the same shape: drawn as a table.
+func columnsOf(sem *Item) []string {
+	var names []string
+	rows, form := sem.Get("part"), numberOf(sem, "form")
+	if len(rows) < 2 || (form != "list" && form != "map") {
+		return nil
+	}
+	for _, r := range rows {
+		var own []string
+		if sub := aimed(r.First("sem")); sub != nil && len(sub.Get("cut")) == 0 {
+			for _, q := range sub.Get("part") {
+				own = append(own, val(q))
+			}
+		}
+		if len(own) == 0 || slices.Contains(own, "") || val(r) != "" || (names != nil && !slices.Equal(names, own)) || val(r.First("type")) != val(rows[0].First("type")) {
+			return nil
+		}
+		names = own
+	}
+	return names
+}
+
+// partsDoc is what a value shows of itself: each part with its name, its key or its rank, its text and type -- and, under it, its own parts
+// ( its text goes when it is open: style `sum` ). One shown before is a reference to it ( styles `ref:N`, `id:N` ).
 func partsDoc(sem *Item, depth int) []DocItem {
+	type cell struct {
+		text string
+		at   *Item
+		cut  bool
+	}
 	var out []DocItem
 	if sem = aimed(sem); sem == nil {
 		return nil
 	}
-	pad := spaces(2 * depth)
-	for i, p := range sem.Get("part") {
+	pad, ps, cols := spaces(2*depth), sem.Get("part"), columnsOf(sem)
+	labels, first := make([]string, len(ps)), 0
+	for i, p := range ps {
+		if key := p.First("key"); key != nil {
+			labels[i] = shownOf(key)
+		} else if labels[i] = val(p); labels[i] == "" {
+			labels[i] = fmt.Sprintf("[%d]", i)
+		}
+		first = max(first, runeLen(labels[i]))
+	}
+	cells, wide := make([][]cell, len(ps)), make([]int, len(cols))
+	if len(cols) > 0 {
+		for k, c := range cols {
+			wide[k] = runeLen(c)
+		}
+		for i, p := range ps {
+			for k, q := range aimed(p.First("sem")).Get("part") {
+				c := cell{shownOf(q), aimed(q.First("sem")), false}
+				if runeLen(c.text) > 40 {
+					c.text, c.cut = string([]rune(c.text)[:39])+"…", true
+				}
+				cells[i] = append(cells[i], c)
+				wide[k] = max(wide[k], runeLen(c.text))
+			}
+		}
+		h := pad + spaces(first)
+		for k, c := range cols {
+			h += "  " + c + spaces(wide[k]-runeLen(c))
+		}
+		if ty := val(ps[0].First("type")); ty != "" {
+			h += "  " + ty
+		}
+		out = append(out, line([]Span{styled(h, "dim")}))
+	}
+	for i, p := range ps {
 		sub, key := aimed(p.First("sem")), p.First("key")
-		label, labelStyle, textStyle := val(p), "b", ""
-		if key != nil {
-			label = shownOf(key)
-		} else if label == "" {
-			label = fmt.Sprintf("[%d]", i)
+		labelStyle := "b"
+		if n := numberOf(sub, "id"); n != "" {
+			labelStyle = "id:" + n
 		}
-		if sub != nil {
-			if n := val(sub.First("id")); n != "" {
-				labelStyle = "id:" + n
+		head, own := []Span{plain(pad), styled(labels[i], labelStyle)}, partsDoc(sub, depth+1)
+		if len(cols) > 0 {
+			end := first - runeLen(labels[i])
+			var more []DocItem // what the row does not say already
+			for k, c := range cells[i] {
+				style := ""
+				if n := numberOf(c.at, "ref"); n != "" {
+					style = "ref:" + n
+				} else if n := numberOf(c.at, "id"); n != "" {
+					style = "id:" + n
+				}
+				head = append(head, plain(spaces(end+2)), styled(c.text, style))
+				end = wide[k] - runeLen(c.text)
+				if c.cut || (c.at != nil && len(c.at.Get("part")) > 0) {
+					more = append(more, own[k])
+				}
 			}
-			if n := val(sub.First("ref")); n != "" {
-				textStyle = "ref:" + n
+			own = more
+		} else {
+			if len(own) > 0 {
+				head = append(head, styled(": "+shownOf(p), "sum"))
+			} else if n := numberOf(sub, "ref"); n != "" {
+				head = append(head, plain(": "), styled(shownOf(p), "ref:"+n))
+			} else {
+				head = append(head, plain(": "+shownOf(p)))
 			}
-		}
-		head := []Span{plain(pad), styled(label, labelStyle), plain(": "), styled(shownOf(p), textStyle)}
-		if ty := val(p.First("type")); ty != "" {
-			head = append(head, styled("  "+ty, "dim"))
+			if ty := val(p.First("type")); ty != "" {
+				head = append(head, styled("  "+ty, "dim"))
+			}
 		}
 		var body []DocItem
 		if key != nil {
@@ -483,7 +567,7 @@ func partsDoc(sem *Item, depth int) []DocItem {
 				body = append(body, fold([]Span{plain(pad + "  "), styled("key", "dim")}, inside, false))
 			}
 		}
-		body = append(body, partsDoc(sub, depth+1)...)
+		body = append(body, own...)
 		if len(body) > 0 {
 			out = append(out, fold(head, body, false))
 		} else {
@@ -896,7 +980,7 @@ func spanHTML(s Span, opts *Opts) string {
 	}
 	h := htmlEscaper.Replace(s.Text)
 	if n, ok := strings.CutPrefix(s.Style, "ref:"); ok { // (a click goes to the value shown before)
-		h = `<button class="ref" type="button" onclick="let d=this.closest('.sem').querySelector('[data-id=&quot;` + htmlEscaper.Replace(n) + `&quot;]');if(d){for(let e=d;e=e.parentElement.closest('.sem details.cfold');)e.open=true;d.scrollIntoView({block:'nearest'});d.classList.add('hit');setTimeout(()=>d.classList.remove('hit'),900)}">` + h + `</button>`
+		h = `<button class="ref" type="button" onclick="let d=this.closest('.panel').querySelector('[data-id=&quot;` + htmlEscaper.Replace(n) + `&quot;]');if(d){for(let e=d;e=e.parentElement.closest('.sem details.cfold');)e.open=true;d.scrollIntoView({block:'nearest'});d.classList.add('hit');setTimeout(()=>d.classList.remove('hit'),900)}">` + h + `</button>`
 	} else if n, ok := strings.CutPrefix(s.Style, "id:"); ok {
 		h = `<span class="s-b" data-id="` + htmlEscaper.Replace(n) + `">` + h + `</span>`
 	} else if s.Style != "" && s.Style != "pop" {
@@ -937,14 +1021,18 @@ func infoHTML(it DocItem, opts *Opts, b *strings.Builder) {
 			continue
 		}
 		p := it.Info.Pops[s.Pop]
-		open(esc(s.Text), `<b>`+esc(p.Title)+`</b> <span class="s-dim">`+esc(p.Type)+`</span>`)
+		id := ""
+		if p.Num != "" {
+			id = ` data-id="` + esc(p.Num) + `"`
+		}
+		open(esc(s.Text), `<b`+id+`>`+esc(p.Title)+`</b> <span class="s-dim">`+esc(p.Type)+`</span>`)
 		if len(p.Raw) > 0 {
 			tab := `<label><input type="radio" name="` + esc(p.Group) + `"`
 			b.WriteString(`<div class="tabs">` + tab + ` checked>sem</label>` + tab + `>raw</label></div>`)
 		}
-		text := esc(p.Shown)
-		if p.Num != "" {
-			text = spanHTML(styled(p.Shown, "id:"+p.Num), opts)
+		text := ""
+		if len(p.Parts) == 0 {
+			text = esc(p.Shown)
 		}
 		b.WriteString(`<div class="view sem">` + text)
 		htmlItems(p.Parts, opts, b)
@@ -1000,11 +1088,11 @@ const CSS = `.chan { font: 13px/1.3 ui-monospace, Menlo, monospace; padding-left
 .chan details.pop { display: inline-block; position: relative; } .chan details.pop > summary { cursor: pointer; list-style: none; border-radius: 3px; background: #8882; } .chan details.pop > summary::-webkit-details-marker { display: none; }
 .chan details.pop > summary:hover, .chan details.pop[open] > summary { background: #8885; }
 .chan .panel { position: absolute; z-index: 20; left: 0; top: 1.5em; min-width: 36ch; max-width: 100ch; max-height: 60vh; overflow: auto; resize: both; white-space: pre; padding: 6px 12px 10px; color: CanvasText; background: Canvas; border: 1px solid #8888; border-radius: 6px; box-shadow: 0 6px 24px #0006; }
-.chan .right .panel { left: auto; right: 0; } .chan .panel .title { padding-bottom: 4px; } .chan .panel .close { float: right; margin: -2px -6px 0 2ch; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; font-size: 1.3em; line-height: 1; opacity: .6; cursor: pointer; } .chan .panel .close:hover { opacity: 1; }
+.chan .right .panel { left: auto; right: 0; } .chan .panel .title { padding: 0 3ch 4px 0; } .chan .panel .close { position: absolute; top: 3px; right: 4px; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; font-size: 1.3em; line-height: 1; opacity: .6; cursor: pointer; } .chan .panel .close:hover { opacity: 1; }
 .chan .ico { width: 1.1em; height: 1.1em; vertical-align: -.2em; margin: 0 3px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; } .chan .tabs { border-bottom: 1px solid #8885; margin-bottom: 6px; }
 .chan .tabs label { display: inline-block; padding: 0 1ch; cursor: pointer; opacity: .6; } .chan .tabs input { position: absolute; opacity: 0; } .chan .tabs label:has(input:checked) { opacity: 1; border-bottom: 2px solid; } .chan .tabs label:has(input:focus-visible) { outline: 1px solid; }
 .chan .panel .data { display: none; padding-left: 1.6ch; } .chan .panel:has(label:last-child input:checked) .data { display: block; } .chan .panel:has(label:last-child input:checked) .sem { display: none; }
-.chan .ref { padding: 0; border: 0; background: none; color: #2aa6c4; font: inherit; cursor: pointer; } .chan .ref:hover { text-decoration: underline; } .chan .hit { outline: 2px solid #2aa6c4; outline-offset: 2px; }
+.chan details.cfold[open] > summary .s-sum { display: none; } .chan .ref { padding: 0; border: 0; background: none; color: #2aa6c4; font: inherit; cursor: pointer; } .chan .ref:hover { text-decoration: underline; } .chan .hit { outline: 2px solid #2aa6c4; outline-offset: 2px; }
 `
 
 // Render serializes a doc. Medium "text": plain, or with opts.Color / opts.Links ANSI and OSC 8; folds are flattened (no final
