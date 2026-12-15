@@ -167,10 +167,10 @@ type Info struct {
 	Pops        []Pop
 }
 
-// Pop is the panel of a value: the value as shown, and its raw data.
+// Pop is the panel of a value: the value as shown, what that is made of, and its raw data.
 type Pop struct {
 	Title, Type, Shown string
-	Raw                []DocItem
+	Parts, Raw         []DocItem
 	Group              string
 }
 
@@ -436,6 +436,35 @@ func framesDoc(frames []*Item, ind string, opts *Opts) []DocItem {
 	return body
 }
 
+// partsDoc is what a display is made of: each value in it with its name (else its rank), its own text and type -- and, under it, its own parts.
+func partsDoc(shown *Item, depth int) []DocItem {
+	var out []DocItem
+	pad := spaces(2 * depth)
+	for i, p := range shown.Get("part") {
+		label := val(p)
+		if label == "" {
+			label = fmt.Sprintf("[%d]", i)
+		}
+		head := []Span{plain(pad), styled(label, "b"), plain(": " + shownOf(p))}
+		if ty := val(p.First("type")); ty != "" {
+			head = append(head, styled("  "+ty, "dim"))
+		}
+		var body []DocItem
+		if sub := p.First("shown"); sub != nil {
+			body = partsDoc(sub, depth+1)
+		}
+		if len(body) > 0 {
+			out = append(out, fold(head, body, false))
+		} else {
+			out = append(out, line(head))
+		}
+	}
+	for _, x := range shown.Get("cut") {
+		out = append(out, line([]Span{styled(pad+"... "+val(x), "dim")}))
+	}
+	return out
+}
+
 // rawDoc is the data of a value as it is in memory: its type, its place, its number -- or its parts, its live variant, what it points at.
 func rawDoc(it *Item, label string, depth int) []DocItem {
 	pad := spaces(2 * depth)
@@ -505,6 +534,9 @@ func infoDoc(r *Record, opts *Opts) []DocItem {
 			}
 			info.Left = append(info.Left, styled(strings.ReplaceAll(val(a), "\n", " ")+" -> ", "dim"), Span{Text: text, Style: "pop", Pop: len(info.Pops)})
 			p := Pop{Title: val(a), Type: val(a.First("type")), Shown: val(a.First("shown")), Group: fmt.Sprintf("%s/%s/%d", hour, val(r.First("elapsed")), i)}
+			if sem := a.First("shown"); sem != nil {
+				p.Parts = partsDoc(sem, 1)
+			}
 			if raw := a.First("raw"); raw != nil {
 				p.Raw = rawDoc(raw, "", 0)
 			}
@@ -850,11 +882,15 @@ func spansHTML(spans []Span, opts *Opts) string {
 	return b.String()
 }
 
-// infoHTML draws the values (a click opens the panel of one, another closes it), then what stays at the right; no script is needed.
+const closeHTML = `<button class="close" type="button" title="close" onclick="this.closest('details').open=false">&#215;</button>`
+
+const stackHTML = `<svg class="ico" viewBox="0 0 16 16" role="img" aria-label="call stack"><path d="M3.2 5.2A5.5 5.5 0 1 1 2.5 8M3 2.2v3.2h3.2M8 5v3.2l2.2 1.4"/></svg>`
+
+// infoHTML draws the values (a click opens the panel of one, another closes it, as its cross does), then what stays at the right.
 func infoHTML(it DocItem, opts *Opts, b *strings.Builder) {
 	esc := htmlEscaper.Replace
 	open := func(what, title string) {
-		b.WriteString(`<details class="pop"><summary>` + what + `</summary><div class="panel"><div class="title">` + title + `</div>`)
+		b.WriteString(`<details class="pop"><summary>` + what + `</summary><div class="panel"><div class="title">` + closeHTML + title + `</div>`)
 	}
 	b.WriteString(`<div class="l info"><span class="vals">`)
 	for _, s := range merge(it.Info.Left) {
@@ -868,7 +904,9 @@ func infoHTML(it DocItem, opts *Opts, b *strings.Builder) {
 			tab := `<label><input type="radio" name="` + esc(p.Group) + `"`
 			b.WriteString(`<div class="tabs">` + tab + ` checked>shown</label>` + tab + `>raw</label></div>`)
 		}
-		b.WriteString(`<div class="view shown">` + esc(p.Shown) + `</div>`)
+		b.WriteString(`<div class="view shown">` + esc(p.Shown))
+		htmlItems(p.Parts, opts, b)
+		b.WriteString(`</div>`)
 		if len(p.Raw) > 0 {
 			b.WriteString(`<div class="view data">`)
 			htmlItems(p.Raw, opts, b)
@@ -878,7 +916,7 @@ func infoHTML(it DocItem, opts *Opts, b *strings.Builder) {
 	}
 	b.WriteString(`</span><span class="right">`)
 	if len(it.Children) > 0 {
-		open("stack", "<b>call stack</b>")
+		open(stackHTML, "<b>call stack</b>")
 		htmlItems(it.Children, opts, b)
 		b.WriteString(`</div></details>  `)
 	}
@@ -920,7 +958,8 @@ const CSS = `.chan { font: 13px/1.3 ui-monospace, Menlo, monospace; padding-left
 .chan details.pop { display: inline-block; position: relative; } .chan details.pop > summary { cursor: pointer; list-style: none; border-radius: 3px; background: #8882; } .chan details.pop > summary::-webkit-details-marker { display: none; }
 .chan details.pop > summary:hover, .chan details.pop[open] > summary { background: #8885; }
 .chan .panel { position: absolute; z-index: 20; left: 0; top: 1.5em; min-width: 36ch; max-width: 100ch; max-height: 60vh; overflow: auto; resize: both; white-space: pre; padding: 6px 12px 10px; color: CanvasText; background: Canvas; border: 1px solid #8888; border-radius: 6px; box-shadow: 0 6px 24px #0006; }
-.chan .right .panel { left: auto; right: 0; } .chan .panel .title { padding-bottom: 4px; } .chan .tabs { border-bottom: 1px solid #8885; margin-bottom: 6px; }
+.chan .right .panel { left: auto; right: 0; } .chan .panel .title { padding-bottom: 4px; } .chan .panel .close { float: right; margin: -2px -6px 0 2ch; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; font-size: 1.3em; line-height: 1; opacity: .6; cursor: pointer; } .chan .panel .close:hover { opacity: 1; }
+.chan .ico { width: 1.1em; height: 1.1em; vertical-align: -.2em; margin: 0 3px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; } .chan .tabs { border-bottom: 1px solid #8885; margin-bottom: 6px; }
 .chan .tabs label { display: inline-block; padding: 0 1ch; cursor: pointer; opacity: .6; } .chan .tabs input { position: absolute; opacity: 0; } .chan .tabs label:has(input:checked) { opacity: 1; border-bottom: 2px solid; } .chan .tabs label:has(input:focus-visible) { outline: 1px solid; }
 .chan .panel .data { display: none; padding-left: 1.6ch; } .chan .panel:has(label:last-child input:checked) .data { display: block; } .chan .panel:has(label:last-child input:checked) .shown { display: none; }
 `
