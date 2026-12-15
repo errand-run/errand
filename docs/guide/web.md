@@ -59,7 +59,8 @@ What it shows, as it happens:
 - **chan lines in the console**: what a program prints as `name | value` lines, nested by indentation, is drawn by its kind
   ( the format and its drawing are chan's, in its own project, not errand's: [ADR 0051](https://github.com/errand-run/errand/blob/main/docs/adr/0051-errand-reads-chan-it-does-not-invent-it.md) ).
   An `error` shows its place, its code and message, the source with the span underlined, its notes, help and call stack under it;
-  a `step` is a bar; a kind errand does not know is a tree; every block folds, and stays as the hand left it while the console
+  a `step` is a bar; an `info` is one line, its place and hour at the right, the values of successive lines under each other, and a
+  click on a value opens its panel ( what it shows, its raw data ), another closes it; a kind errand does not know is a tree; every block folds, and stays as the hand left it while the console
   grows. A line that is not in the format stays text, where it was.
 - **A position opens in your editor**: a click on `file:line:col` opens the file of the project on this machine, at that line,
   also for a run that ran elsewhere. The page compares the file with the lines the record shows: if they moved, the new line

@@ -24,6 +24,7 @@ import (
 // form may emit. Link is the template of the OSC 8 / href target (`{abs} {path} {line} {col} {host}`), default
 // `file://{host}{abs}`. Indent is how far note/help/stack sit under their error (0 = the old n3 form). Base is a path
 // prefix removed from places. Cwd and Host are what relative paths and `{host}` resolve against (empty: the process's).
+// Columns are the widths of the `info` lines drawn so far; keep one from a record to the next to have their values under each other.
 type Opts struct {
 	Width     int
 	Color     bool
@@ -35,10 +36,44 @@ type Opts struct {
 	Base      string
 	Cwd       string
 	Host      string
+	Columns   *Columns
+}
+
+// Columns is the width of each value of the `info` lines that show the same things (the same texts of arguments, in the same order): it
+// only grows. A value wider than maxColumn does not push the others.
+type Columns struct{ widths map[string][]int }
+
+const maxColumn = 40
+
+// See takes the widths of a record into account, and gives those to draw it with (nil when it is not an `info`).
+func (c *Columns) See(r *Record) []int {
+	if r.IsRaw || r.Name != "info" {
+		return nil
+	}
+	args := r.Get("arg")
+	texts := make([]string, len(args))
+	for i, a := range args {
+		texts[i] = val(a)
+	}
+	key := strings.Join(texts, "\n")
+	if c.widths == nil {
+		c.widths = map[string][]int{}
+	}
+	w, ok := c.widths[key]
+	if !ok {
+		w = make([]int, len(args))
+		c.widths[key] = w
+	}
+	for i, a := range args {
+		if n := runeLen(shownOf(a)); n <= maxColumn {
+			w[i] = max(w[i], n)
+		}
+	}
+	return w
 }
 
 // DefaultOpts is what a nil *Opts means.
-func DefaultOpts() *Opts { return &Opts{Indent: 2, Window: 100, MaxFrames: 12} }
+func DefaultOpts() *Opts { return &Opts{Indent: 2, Window: 100, MaxFrames: 12, Columns: &Columns{}} }
 
 // ParseOpts reads `key=value` lines (the vectors' `opts` files) on top of the defaults.
 func ParseOpts(text string) (*Opts, error) {
@@ -99,12 +134,13 @@ func isTrue(v string) bool { return v == "1" || v == "yes" || v == "true" || v =
 // ── the doc ──────────────────────────────────────────────────────────────────
 
 // Span is a piece of text with a style (none, or b dim err warn info ok caret bar) and maybe a link `file:line:col`.
-// A bar span carries its fraction (0..1) in Frac.
+// A bar span carries its fraction (0..1) in Frac; a pop span (a value of an `info`), the number of its panel in Pop.
 type Span struct {
 	Text  string
 	Style string
 	Link  string
 	Frac  float64
+	Pop   int
 }
 
 // Kinds of doc items.
@@ -112,6 +148,7 @@ const (
 	KindLine = "line" // one line of the monospace grid
 	KindFold = "fold" // a summary line and what hides under it (a viewer may fold it; the text form flattens it)
 	KindRaw  = "raw"  // a line that is not in the format, passed through untouched
+	KindInfo = "info" // an `info`: its whole line (Spans) and its stack (Children), as a fold; html draws Info
 )
 
 // DocItem is a line (Spans), a fold (Spans = its summary, Children, Open) or a raw line (Text).
@@ -121,6 +158,20 @@ type DocItem struct {
 	Children []DocItem
 	Open     bool
 	Text     string
+	Info     *Info
+}
+
+// Info is what html draws of an `info`: the values, what goes to the right, and a panel per value.
+type Info struct {
+	Left, Right []Span
+	Pops        []Pop
+}
+
+// Pop is the panel of a value: the value as shown, and its raw data.
+type Pop struct {
+	Title, Type, Shown string
+	Raw                []DocItem
+	Group              string
 }
 
 // Doc is what Layout makes of records.
@@ -168,6 +219,11 @@ func val(it *Item) string {
 	}
 	return it.Value
 }
+
+func oneLine(s string) string { return strings.ReplaceAll(s, "\n", `\n`) }
+
+// shownOf is the value of an argument of `info`, on one line.
+func shownOf(arg *Item) string { return oneLine(val(arg.First("shown"))) }
 
 // At is a place: the end is the column after the last one; with no end the span is one character.
 type At struct {
@@ -343,6 +399,148 @@ func excerpt(rows []srcRow, span *At, pad int, opts *Opts) []DocItem {
 	return out
 }
 
+// framesDoc is the calls, innermost first; past MaxFrames the middle is counted.
+func framesDoc(frames []*Item, ind string, opts *Opts) []DocItem {
+	frame := func(f *Item) []DocItem {
+		fat := ParseAt(val(f.First("at")))
+		spans := []Span{plain(ind + "  ")}
+		if fat != nil {
+			spans = append(spans, Span{Text: where(fat, opts), Link: fat.link()}, plain("  "))
+		}
+		spans = append(spans, styled(f.Value, "dim"))
+		fl := []DocItem{line(spans)}
+		for _, row := range sourceRows(f) {
+			if fat != nil && row.num == fat.Line && strings.Trim(row.text, " \t") != "" {
+				text := []rune(strings.TrimLeft(row.text, " \t"))
+				fl = append(fl, line([]Span{plain(ind + "      "), styled(string(pySlice(text, 0, 100)), "dim")}))
+			}
+		}
+		return fl
+	}
+	n := len(frames)
+	var body []DocItem
+	if n <= opts.MaxFrames {
+		for _, f := range frames {
+			body = append(body, frame(f)...)
+		}
+	} else {
+		headN := opts.MaxFrames / 2
+		for _, f := range frames[:headN] {
+			body = append(body, frame(f)...)
+		}
+		body = append(body, line([]Span{styled(ind+fmt.Sprintf("  ... %d more calls", n-opts.MaxFrames), "dim")}))
+		for _, f := range frames[n-(opts.MaxFrames-headN):] {
+			body = append(body, frame(f)...)
+		}
+	}
+	return body
+}
+
+// rawDoc is the data of a value as it is in memory: its type, its place, its number -- or its parts, its live variant, what it points at.
+func rawDoc(it *Item, label string, depth int) []DocItem {
+	pad := spaces(2 * depth)
+	var meta []string
+	if ty := val(it.First("type")); ty != "" {
+		meta = append(meta, ty)
+	}
+	if bits := val(it.First("bits")); bits != "" {
+		meta = append(meta, bits+" bits")
+	}
+	if off := val(it.First("offset")); off != "" {
+		meta = append(meta, "@"+off)
+	}
+	head := []Span{plain(pad), styled(label, "b")}
+	if len(meta) > 0 {
+		head = append(head, styled("  "+strings.Join(meta, " · "), "dim"))
+	}
+	if value := val(it.First("value")); value != "" {
+		head = append(head, plain(" = "+oneLine(value)))
+	}
+	var body []DocItem
+	for _, x := range it.Get("part") {
+		body = append(body, rawDoc(x, val(x), depth+1)...)
+	}
+	for _, x := range it.Get("variant") {
+		body = append(body, rawDoc(x, "variant "+val(x), depth+1)...)
+	}
+	for _, t := range it.Get("target") {
+		var sub []DocItem
+		for i, x := range t.Get("item") {
+			sub = append(sub, rawDoc(x, fmt.Sprintf("[%d]", i), depth+2)...)
+		}
+		for _, x := range t.Get("cut") {
+			sub = append(sub, line([]Span{styled(pad+"    ... "+val(x), "dim")}))
+		}
+		th := []Span{plain(pad + "  "), styled("-> "+val(t), "dim")}
+		if len(sub) > 0 {
+			body = append(body, fold(th, sub, depth < 1))
+		} else {
+			body = append(body, line(th))
+		}
+	}
+	for _, x := range it.Get("cut") {
+		body = append(body, line([]Span{styled(pad+"  ... "+val(x), "dim")}))
+	}
+	if len(body) > 0 {
+		return []DocItem{fold(head, body, depth < 2)}
+	}
+	return []DocItem{line(head)}
+}
+
+// infoDoc is one line: `a -> 12, b + 1 -> 42`, each value as wide as those of the lines before; the place and the hour at the right end.
+func infoDoc(r *Record, opts *Opts) []DocItem {
+	cols := opts.Columns
+	if cols == nil {
+		cols = &Columns{}
+	}
+	widths, args := cols.See(r), r.Get("arg")
+	hour := val(r.First("time"))
+	info := &Info{}
+	for i, a := range args {
+		shown := shownOf(a)
+		if val(a) != "" {
+			text := shown
+			if text == "" {
+				text = `""`
+			}
+			info.Left = append(info.Left, styled(strings.ReplaceAll(val(a), "\n", " ")+" -> ", "dim"), Span{Text: text, Style: "pop", Pop: len(info.Pops)})
+			p := Pop{Title: val(a), Type: val(a.First("type")), Shown: val(a.First("shown")), Group: fmt.Sprintf("%s/%s/%d", hour, val(r.First("elapsed")), i)}
+			if raw := a.First("raw"); raw != nil {
+				p.Raw = rawDoc(raw, "", 0)
+			}
+			info.Pops = append(info.Pops, p)
+		} else { // (a text written as it is)
+			info.Left = append(info.Left, plain(shown))
+		}
+		if i+1 < len(args) {
+			info.Left = append(info.Left, plain(","+spaces(1+max(0, widths[i]-runeLen(shown)))))
+		}
+	}
+	if at := ParseAt(val(r.First("at"))); at != nil {
+		info.Right = append(info.Right, Span{Text: where(at, opts), Link: at.link()})
+	}
+	if hour != "" {
+		h := string(pySlice([]rune(hour[strings.LastIndexByte(hour, 'T')+1:]), 0, 12))
+		if len(info.Right) > 0 {
+			h = "  " + h
+		}
+		info.Right = append(info.Right, styled(h, "dim"))
+	}
+	whole := info.Left
+	if len(info.Right) > 0 {
+		room := opts.Width
+		if room == 0 {
+			room = opts.Window
+		}
+		whole = concat(concat(whole, plain(spaces(max(2, room-spansLen(info.Left)-spansLen(info.Right))))), info.Right...)
+	}
+	it := DocItem{Kind: KindInfo, Spans: whole, Info: info}
+	if frames := r.Get("frame"); len(frames) > 1 {
+		it.Children = framesDoc(frames, "", opts)
+	}
+	return []DocItem{it}
+}
+
 func errorDoc(r *Record, opts *Opts) []DocItem {
 	sev := severity[r.Name]
 	code, msg, ind := val(&r.Item), val(r.First("message")), spaces(opts.Indent)
@@ -386,39 +584,7 @@ func errorDoc(r *Record, opts *Opts) []DocItem {
 		doc = append(doc, wrap([]Span{plain(ind), styled("help", "ok"), plain(": ")}, val(h), "dim", opts, opts.Indent+6)...)
 	}
 	if frames := r.Get("frame"); len(frames) > 1 { // (one frame is the place already said)
-		frame := func(f *Item) []DocItem {
-			fat := ParseAt(val(f.First("at")))
-			spans := []Span{plain(ind + "  ")}
-			if fat != nil {
-				spans = append(spans, Span{Text: where(fat, opts), Link: fat.link()}, plain("  "))
-			}
-			spans = append(spans, styled(f.Value, "dim"))
-			fl := []DocItem{line(spans)}
-			for _, row := range sourceRows(f) {
-				if fat != nil && row.num == fat.Line && strings.Trim(row.text, " \t") != "" {
-					text := []rune(strings.TrimLeft(row.text, " \t"))
-					fl = append(fl, line([]Span{plain(ind + "      "), styled(string(pySlice(text, 0, 100)), "dim")}))
-				}
-			}
-			return fl
-		}
-		n := len(frames)
-		var body []DocItem
-		if n <= opts.MaxFrames {
-			for _, f := range frames {
-				body = append(body, frame(f)...)
-			}
-		} else {
-			headN := opts.MaxFrames / 2
-			for _, f := range frames[:headN] {
-				body = append(body, frame(f)...)
-			}
-			body = append(body, line([]Span{styled(ind+fmt.Sprintf("  ... %d more calls", n-opts.MaxFrames), "dim")}))
-			for _, f := range frames[n-(opts.MaxFrames-headN):] {
-				body = append(body, frame(f)...)
-			}
-		}
-		doc = append(doc, fold([]Span{plain(ind), styled("call stack (innermost first):", "dim")}, body, false))
+		doc = append(doc, fold([]Span{plain(ind), styled("call stack (innermost first):", "dim")}, framesDoc(frames, ind, opts), false))
 	}
 	if len(doc) > 0 {
 		return []DocItem{fold(first.Spans, doc, true)}
@@ -529,6 +695,9 @@ func Layout(rec Record, opts *Opts) Doc {
 	if rec.Name == "step" {
 		return stepDoc(&rec)
 	}
+	if rec.Name == "info" {
+		return infoDoc(&rec, opts)
+	}
 	if rec.Name == "stdout" && len(rec.Fields) == 0 {
 		var doc Doc
 		for _, l := range strings.Split(rec.Value, "\n") {
@@ -608,11 +777,11 @@ func linkURI(link string, opts *Opts) string {
 	return expand(tpl, map[string]string{"abs": quote(abs), "path": p, "line": m[2], "col": m[3], "host": host})
 }
 
-// merge joins neighbouring spans of the same style and link (a bar never merges) and drops the empty ones.
+// merge joins neighbouring spans of the same style and link (a bar or a pop never merges) and drops the empty ones.
 func merge(spans []Span) []Span {
 	var out []Span
 	for _, s := range spans {
-		if n := len(out); n > 0 && out[n-1].Style == s.Style && out[n-1].Link == s.Link && s.Style != "bar" {
+		if n := len(out); n > 0 && out[n-1].Style == s.Style && out[n-1].Link == s.Link && s.Style != "bar" && s.Style != "pop" {
 			out[n-1].Text += s.Text
 		} else if s.Text != "" {
 			out = append(out, s)
@@ -624,7 +793,7 @@ func merge(spans []Span) []Span {
 // flat turns folds into their summary line followed by what is under them.
 func flat(doc []DocItem, out []DocItem) []DocItem {
 	for _, it := range doc {
-		if it.Kind == KindFold {
+		if it.Kind == KindFold || it.Kind == KindInfo {
 			out = append(out, line(it.Spans))
 			out = flat(it.Children, out)
 		} else {
@@ -660,7 +829,7 @@ func spanHTML(s Span, opts *Opts) string {
 		return `<progress class="bar" value="` + strconv.FormatFloat(s.Frac, 'f', 3, 64) + `" max="1" title="` + htmlEscaper.Replace(s.Text) + `"></progress>`
 	}
 	h := htmlEscaper.Replace(s.Text)
-	if s.Style != "" {
+	if s.Style != "" && s.Style != "pop" {
 		h = `<span class="s-` + s.Style + `">` + h + `</span>`
 	}
 	if s.Link != "" {
@@ -681,6 +850,41 @@ func spansHTML(spans []Span, opts *Opts) string {
 	return b.String()
 }
 
+// infoHTML draws the values (a click opens the panel of one, another closes it), then what stays at the right; no script is needed.
+func infoHTML(it DocItem, opts *Opts, b *strings.Builder) {
+	esc := htmlEscaper.Replace
+	open := func(what, title string) {
+		b.WriteString(`<details class="pop"><summary>` + what + `</summary><div class="panel"><div class="title">` + title + `</div>`)
+	}
+	b.WriteString(`<div class="l info"><span class="vals">`)
+	for _, s := range merge(it.Info.Left) {
+		if s.Style != "pop" {
+			b.WriteString(spanHTML(s, opts))
+			continue
+		}
+		p := it.Info.Pops[s.Pop]
+		open(esc(s.Text), `<b>`+esc(p.Title)+`</b> <span class="s-dim">`+esc(p.Type)+`</span>`)
+		if len(p.Raw) > 0 {
+			tab := `<label><input type="radio" name="` + esc(p.Group) + `"`
+			b.WriteString(`<div class="tabs">` + tab + ` checked>shown</label>` + tab + `>raw</label></div>`)
+		}
+		b.WriteString(`<div class="view shown">` + esc(p.Shown) + `</div>`)
+		if len(p.Raw) > 0 {
+			b.WriteString(`<div class="view data">`)
+			htmlItems(p.Raw, opts, b)
+			b.WriteString(`</div>`)
+		}
+		b.WriteString(`</div></details>`)
+	}
+	b.WriteString(`</span><span class="right">`)
+	if len(it.Children) > 0 {
+		open("stack", "<b>call stack</b>")
+		htmlItems(it.Children, opts, b)
+		b.WriteString(`</div></details>  `)
+	}
+	b.WriteString(spansHTML(it.Info.Right, opts) + `</span></div>`)
+}
+
 func htmlItems(doc []DocItem, opts *Opts, b *strings.Builder) {
 	for _, it := range doc {
 		switch it.Kind {
@@ -688,6 +892,8 @@ func htmlItems(doc []DocItem, opts *Opts, b *strings.Builder) {
 			b.WriteString(`<div class="l">` + spansHTML(it.Spans, opts) + `</div>`)
 		case KindRaw:
 			b.WriteString(`<div class="l raw">` + htmlEscaper.Replace(it.Text) + `</div>`)
+		case KindInfo:
+			infoHTML(it, opts, b)
 		default:
 			open := ""
 			if it.Open {
@@ -710,6 +916,13 @@ const CSS = `.chan { font: 13px/1.3 ui-monospace, Menlo, monospace; padding-left
 .chan .s-b { font-weight: 700; } .chan .s-dim { opacity: .55; } .chan .s-err, .chan .s-caret { color: #e5584a; font-weight: 700; }
 .chan .s-warn { color: #d9a400; font-weight: 700; } .chan .s-info { color: #2aa6c4; font-weight: 700; } .chan .s-ok { color: #3aa86a; font-weight: 700; }
 .chan a.at { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; } .chan a.at:hover { text-decoration-thickness: 2px; } .chan progress.bar { width: 14ch; height: .8em; vertical-align: baseline; }
+.chan .info { display: flex; justify-content: space-between; gap: 2ch; } .chan .info .right { flex: none; opacity: .8; } .chan .info .vals { min-width: 0; white-space: pre-wrap; }
+.chan details.pop { display: inline-block; position: relative; } .chan details.pop > summary { cursor: pointer; list-style: none; border-radius: 3px; background: #8882; } .chan details.pop > summary::-webkit-details-marker { display: none; }
+.chan details.pop > summary:hover, .chan details.pop[open] > summary { background: #8885; }
+.chan .panel { position: absolute; z-index: 20; left: 0; top: 1.5em; min-width: 36ch; max-width: 100ch; max-height: 60vh; overflow: auto; resize: both; white-space: pre; padding: 6px 12px 10px; color: CanvasText; background: Canvas; border: 1px solid #8888; border-radius: 6px; box-shadow: 0 6px 24px #0006; }
+.chan .right .panel { left: auto; right: 0; } .chan .panel .title { padding-bottom: 4px; } .chan .tabs { border-bottom: 1px solid #8885; margin-bottom: 6px; }
+.chan .tabs label { display: inline-block; padding: 0 1ch; cursor: pointer; opacity: .6; } .chan .tabs input { position: absolute; opacity: 0; } .chan .tabs label:has(input:checked) { opacity: 1; border-bottom: 2px solid; } .chan .tabs label:has(input:focus-visible) { outline: 1px solid; }
+.chan .panel .data { display: none; padding-left: 1.6ch; } .chan .panel:has(label:last-child input:checked) .data { display: block; } .chan .panel:has(label:last-child input:checked) .shown { display: none; }
 `
 
 // Render serializes a doc. Medium "text": plain, or with opts.Color / opts.Links ANSI and OSC 8; folds are flattened (no final
@@ -744,6 +957,11 @@ func Render(doc Doc, medium string, opts *Opts) string {
 func RenderRecords(records []Record, medium string, opts *Opts) string {
 	if opts == nil {
 		opts = DefaultOpts()
+	}
+	if opts.Columns != nil { // (all of them first: the widest is known from the first line on)
+		for i := range records {
+			opts.Columns.See(&records[i])
+		}
 	}
 	var doc Doc
 	for _, r := range records {

@@ -154,8 +154,9 @@ type renderer struct {
 	idle     *time.Timer // what is held of them is drawn once the run is quiet
 	width    func() int  // the terminal's width, when this command's output is one that can show what is transient
 	color    bool
-	typing   bool   // what is typed goes to the run: it may be waiting for it
-	cwd      string // where the positions of records are read from, and what they link to ( LinkFiles )
+	typing   bool             // what is typed goes to the run: it may be waiting for it
+	columns  *chanlib.Columns // how wide the values of its `info` lines are, kept from a record to the next: they stay under each other
+	cwd      string           // where the positions of records are read from, and what they link to ( LinkFiles )
 	link     string
 
 	// the place line: where a run goes, drawn before it, with what errand does to get there on its right
@@ -177,7 +178,7 @@ type placeLine struct {
 }
 
 func NewRenderer(out, err io.Writer) *renderer {
-	r := &renderer{out: out, err: err, g: newGutter(out)}
+	r := &renderer{out: out, err: err, g: newGutter(out), columns: &chanlib.Columns{}}
 	r.chans = newChanDraw(r.g, r.chanOpts)
 	return r
 }
@@ -193,7 +194,7 @@ func (r *renderer) LinkFiles(cwd, link string, here func(path string) bool) {
 // chanOpts ( under r.mu ): how chan's records are drawn here
 func (r *renderer) chanOpts() *chanlib.Opts {
 	o := chanlib.DefaultOpts()
-	o.Color = r.mode.Color
+	o.Color, o.Columns = r.mode.Color, r.columns
 	if r.chans.here != nil {
 		o.Links, o.Cwd, o.Link = r.mode.Color, r.cwd, r.link
 	}
@@ -489,6 +490,7 @@ func (r *renderer) Frame(kind byte, payload []byte) (int, bool) {
 				fmt.Fprintf(r.out, "    %s %s\n", r.paint(cyan, "↗"), r.paint("\x1b[2m", link))
 			}
 			r.placed, r.running, r.since = false, true, time.Now()
+			r.columns = &chanlib.Columns{}
 		case e.End != nil:
 			r.before()
 			r.running, r.wait, r.step = false, "", ""

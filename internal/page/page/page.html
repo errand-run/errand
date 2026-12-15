@@ -568,7 +568,11 @@ function consoleHtml(rs) {
 // any other line stays text, with the program's colours. The format and its drawing are chan's ( ~/Projects/chan ), not errand's. ──
 const chanFold = new Map();                             // fold key -> opened ( true ) or closed ( false ) by hand, kept from one drawing to the next
 document.addEventListener("toggle", e => { const k = e.target.dataset && e.target.dataset.cx; if (k) chanFold.set(k, e.target.open); }, true);
+const chanTab = new Set();                              // the panels of an `info` left on their second tab ( raw ), by the name of their tabs
+document.addEventListener("change", e => { const t = e.target; if (t.matches && t.matches(".chan .tabs input")) chanTab[t.closest("label").nextElementSibling ? "delete" : "add"](t.name); });
+const chanColumns = new Map();                          // run -> how wide the values of its `info` lines are: one for all its stretches
 { const st = document.createElement("style"); st.textContent = chan.CSS + `.chan a.at { cursor: pointer; }
+.chan .panel { color: var(--fg); background: var(--bg); border-color: var(--faint); }
 .chan a.at[data-state="moved"]::after { content: " (→ " attr(data-line) ")"; color: var(--wait); display: inline-block; white-space: pre; }
 .chan a.at[data-state="changed"], .chan a.at[data-state="changed"] span { color: var(--wait); }
 .chan a.at[data-state="changed"]::after { content: " ⚠"; display: inline-block; white-space: pre; }
@@ -578,10 +582,12 @@ function chanHtml(lines, n) {                            // the lines of one str
   const flushPlain = () => { if (plain.length) h += `<div class="lines">${plain.join("\n")}</div>`; plain = []; };
   const flushRecs = () => {
     if (!recs.length) return;
-    h += chan.renderRecords(recs, "html", {}).replace(/<details class="cfold"( open)?>/g, (m, o) => {   // each fold has its key, in order
+    if (!chanColumns.has(sel)) chanColumns.set(sel, new chan.Columns());
+    h += chan.renderRecords(recs, "html", {columns: chanColumns.get(sel)}).replace(/<details class="(cfold|pop)"( open)?>/g, (m, kind, o) => {   // each fold, each panel has its key, in order
       const key = `${sel}|${n++}`, open = chanFold.has(key) ? chanFold.get(key) : !!o;
-      return `<details class="cfold" data-cx="${esc(key)}"${open ? " open" : ""}>`;
-    });
+      return `<details class="${kind}" data-cx="${esc(key)}"${open ? " open" : ""}>`;
+    }).replace(/(<label><input type="radio" name="([^"]*)") checked>shown<\/label>(<label><input type="radio" name="[^"]*")>raw/g,
+      (m, a, name, b) => chanTab.has(name) ? `${a}>shown</label>${b} checked>raw` : m);
     recs = [];
   };
   const take = r => { if ("raw" in r) { flushRecs(); plain.push(ansi(r.raw)); } else { flushPlain(); notePlaces(r); recs.push(r); } };
