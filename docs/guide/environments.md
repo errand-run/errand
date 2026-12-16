@@ -52,6 +52,30 @@ errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = errand.value( "clust
 
 See [What only this machine can supply](./configuration#what-only-this-machine-can-supply).
 
+## With nothing declared
+
+Where no environment is declared, the project's own files say it: the nearest `uv.lock`, `environment.yml`, `pyproject.toml` or
+`requirements.txt` above the directory you are in. errand builds that environment once, here or on the machine you name:
+
+```bash
+cd ~/code/waves                              # a pyproject.toml, no errand-*.py
+errand run 'tests/**::*'                     # in the environment `waves`: its dependencies, and its extras and groups dev, test, tests
+errand run --on lmo python train.py          # the same on a machine: `lmo-waves`
+errand run --env local python train.py       # this machine as it is
+```
+
+`errand envs` shows it, and the file it comes from. Below a directory that declares environments, the project's own file is
+nearer and wins, unless the default environment there already installs the project ( `develop` ). A project chooses in its
+`pyproject.toml`:
+
+```toml
+[tool.errand]
+env = "gpu"        # a declared environment, or "local"
+```
+
+What it resolved to is written beside the file, in `errand-envs.lock` ( a `uv.lock` is used as it is ).
+[ADR 0054](/adr/0054-the-project-s-own-files-say-its-environment).
+
 ## The layers
 
 Each layer has its page under [Layers](./layers/):

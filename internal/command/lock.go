@@ -5,6 +5,7 @@
 package command
 
 import (
+	"path"
 	"path/filepath"
 	"time"
 
@@ -23,47 +24,49 @@ func lockTaker(t *reach.Term, doc *project.Document) func(any) {
 		var got struct {
 			Declaration string           `json:"declaration"`
 			Name        string           `json:"name"`
+			Project     string           `json:"project"` // the directory it was deduced from ( ADR 0054 ): its lock is there
 			Resolution  layer.Resolution `json:"resolution"`
 		}
 		if reach.DecodeInto(payload, &got) != nil || got.Declaration == "" || got.Resolution.ID == "" {
 			return
 		}
+		at := filepath.Join(doc.Root, filepath.FromSlash(got.Project))
 		// read, added to and written by one command at a time: two that resolve at once each keep the other's
 		release, _, err := dirlock.Take(filepath.Join(doc.OutputsDir(), "state", "envs-lock.lock"), dirlock.Me("errand-envs.lock", ""), dirlock.How{Wait: time.Minute})
 		if err == nil {
 			defer release()
 		}
-		lock, err := layer.ReadLock(doc.Root)
+		lock, err := layer.ReadLock(at)
 		if err != nil {
 			t.Say("errand: " + err.Error() + ": the resolution of " + got.Name + " is not written down")
 			return
 		}
 		added := lock.Add(got.Declaration, got.Name, got.Resolution)
 		pruned := false
-		if current, ok := mambaDeclared(doc); ok {
+		if current, ok := mambaDeclared(doc, at); ok {
 			pruned = lock.Keep(current)
 		}
 		if !added && !pruned {
 			return
 		}
-		if err := lock.Write(doc.Root); err != nil {
+		if err := lock.Write(at); err != nil {
 			t.Say("errand: " + layer.LockName + " could not be written: " + err.Error())
 			return
 		}
 		if added {
-			t.Say("  " + got.Name + ": resolved on " + got.Resolution.Resolved[len("2006-01-02 on "):] + ", written into " + layer.LockName + " ( to commit )")
+			t.Say("  " + got.Name + ": resolved on " + got.Resolution.Resolved[len("2006-01-02 on "):] + ", written into " + path.Join(got.Project, layer.LockName) + " ( to commit )")
 		}
 	}
 }
 
-// mambaDeclared: the declarations of every environment of errand's the project has -> false when one cannot be read here,
+// mambaDeclared: the declarations of every environment of errand's the project has whose lock is in `at` -> false when one cannot be read here,
 // and nothing is to be taken out of the lock
-func mambaDeclared(doc *project.Document) (map[string]bool, bool) {
+func mambaDeclared(doc *project.Document, at string) (map[string]bool, bool) {
 	out := map[string]bool{}
 	for _, env := range doc.Envs {
 		for _, stack := range [][]project.Layer{env.Stack, env.Prepare} {
 			for _, l := range stack {
-				if _, own := layer.UvLocked(l, doc.Root); !layer.StoreOwned(l) || own {
+				if _, own := layer.UvLocked(l, doc.Root); !layer.StoreOwned(l) || own || layer.LockDir(doc.Root, l) != at {
 					continue
 				}
 				d, err := layer.DeclarationOf(l, doc.Root)

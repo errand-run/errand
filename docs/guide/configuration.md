@@ -36,7 +36,8 @@ return. Three names are the convention:
 | `errand-envs.py` | where you run it: the environments | no, unless it names no machine of yours |
 | `errand-vars.py` | what only this machine knows: hosts, paths, partitions | never |
 
-The root is the nearest directory, walking up from the current one, that holds an `errand-*.py`;
+The root is the nearest directory, walking up from the current one, that holds an `errand-*.py`
+( else the nearest with a `pyproject.toml` or [the like](./environments#with-nothing-declared) );
 `--root` overrides it. These files are never taken for files of entries. They are modules of one
 private package rooted at the project, so `from .helpers import X` reads `helpers.py` beside them.
 

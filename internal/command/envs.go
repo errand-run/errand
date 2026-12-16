@@ -156,6 +156,9 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 			if len(env.Tags) > 0 {
 				line += "  " + runinfo.TagsSaid(env.Tags)
 			}
+			if env.From != "" {
+				line += "  from " + env.From
+			}
 			if name == doc.DefaultEnv {
 				line += "  <- default"
 			}

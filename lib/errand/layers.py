@@ -116,6 +116,8 @@ class Uv( Layer ):
     requirements: str | None = None
     pip         : list = field( default_factory = list )
     develop     : list = field( default_factory = list )    # the packages one works on, `-e` in an overlay
+    # A directory of the project whose `uv.lock` or `pyproject.toml` says the environment, with what its tests take ( ADR 0054 )
+    project     : str | None = None
 
 
 # ── a container ──────────────────────────────────────────────────────────────

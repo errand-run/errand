@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -73,11 +74,14 @@ func UvLocked(l project.Layer, root string) (string, bool) {
 	if l.Type() != "Uv" || l.String("requirements") != "" || len(l.Strings("pip")) > 0 {
 		return "", false
 	}
-	return UvLockHash(root, l.String("python"))
+	return UvLockHash(root, l.String("project"), l.String("python"))
 }
 
-// UvLockHash: what a project's uv.lock and pyproject.toml are, with the python asked -> false without a uv.lock
-func UvLockHash(root, python string) (string, bool) {
+// UvLockHash: what a project's uv.lock and pyproject.toml are, with the python asked -> false without a uv.lock. `sub`: the
+// directory of the root it is in, when the layer names one ( it then holds what its tests take too: another environment )
+func UvLockHash(root, sub, python string) (string, bool) {
+	named := sub != ""
+	root = filepath.Join(root, filepath.FromSlash(sub))
 	lock, err := os.ReadFile(filepath.Join(root, "uv.lock"))
 	if err != nil {
 		return "", false
@@ -85,10 +89,19 @@ func UvLockHash(root, python string) (string, bool) {
 	py, _ := os.ReadFile(filepath.Join(root, "pyproject.toml"))
 	h := sha256.New()
 	fmt.Fprintf(h, "uv.lock\x00%s\x00", python)
+	if named {
+		fmt.Fprint(h, "to work on it\x00")
+	}
 	h.Write(lock)
 	h.Write([]byte{0})
 	h.Write(py)
 	return hex.EncodeToString(h.Sum(nil))[:16], true
+}
+
+// LockDir: where the resolutions of a layer are written down: beside what it was deduced from ( `project`, ADR 0054 ), else at
+// the project's root
+func LockDir(root string, l project.Layer) string {
+	return filepath.Join(root, filepath.FromSlash(l.String("project")))
 }
 
 // MambaStore: where this machine keeps the environments errand builds
@@ -194,30 +207,47 @@ func DeclarationOf(l project.Layer, root string) (Declaration, error) {
 	}
 	mine := map[string]bool{}
 	var needs []string
+	if sub := l.String("project"); sub != "" && l.Type() == "Uv" && l.String("requirements") == "" { // what its pyproject.toml says ( ADR 0054 )
+		py, err := project.ReadPyproject(filepath.Join(root, filepath.FromSlash(sub), "pyproject.toml"))
+		if err != nil {
+			return d, err
+		}
+		if _, locked := UvLocked(l, root); locked { // ( its uv.lock says the rest )
+		} else if dyn := py.DynamicNeeds(); dyn != "" {
+			return d, fmt.Errorf("%s: its %s are dynamic, which errand does not read: declare its environment in an errand-envs.py, or run on this machine as it is with `--env local`",
+				path.Join(sub, "pyproject.toml"), dyn)
+		}
+		if d.Python == "" {
+			d.Python = py.Requires
+		}
+		mine[normalName(py.Name)] = true
+		needs = append(needs, py.ToWorkOnIt()...)
+		if py.Package {
+			d.Develop = append([]Develop{{Path: sub}}, d.Develop...)
+		}
+	}
 	for i, dev := range d.Develop {
-		py, err := readPyproject(filepath.Join(root, dev.Path, "pyproject.toml"))
+		py, err := project.ReadPyproject(filepath.Join(root, dev.Path, "pyproject.toml"))
 		if err != nil {
 			return d, fmt.Errorf("develop %s: %v", dev.Path, err)
 		}
-		if py.name == "" {
+		if py.Name == "" {
 			return d, fmt.Errorf("develop %s: its pyproject.toml has no [project] name", dev.Path)
 		}
-		for _, dyn := range py.dynamic {
-			if dyn == "dependencies" || dyn == "optional-dependencies" {
-				return d, fmt.Errorf("develop %s: its %s are dynamic; declare them in `pip = [ … ]` of the layer", dev.Path, dyn)
-			}
+		if dyn := py.DynamicNeeds(); dyn != "" {
+			return d, fmt.Errorf("develop %s: its %s are dynamic; declare them in `pip = [ … ]` of the layer", dev.Path, dyn)
 		}
-		d.Develop[i].Name = normalName(py.name)
+		d.Develop[i].Name = normalName(py.Name)
 		mine[d.Develop[i].Name] = true
-		needs = append(needs, py.deps...)
+		needs = append(needs, py.Deps...)
 		for _, e := range dev.Extras {
-			got, ok := py.extras[normalName(e)]
+			got, ok := py.Extras[normalName(e)]
 			if !ok {
 				return d, fmt.Errorf("develop %s: no extra %q in its pyproject.toml", dev.Path, e)
 			}
 			needs = append(needs, got...)
 		}
-		needs = append(needs, py.build...)
+		needs = append(needs, py.Build...)
 	}
 	for _, n := range needs { // the packages one works on are not fetched under themselves
 		if !mine[normalName(requirementName(n))] {
@@ -266,12 +296,8 @@ func notARequirement(where, item, next string) error {
 		where, path)
 }
 
-var notNameChar = regexp.MustCompile(`[-_.]+`)
-
 // normalName: a distribution's name as PEP 503 compares them
-func normalName(n string) string {
-	return notNameChar.ReplaceAllString(strings.ToLower(strings.TrimSpace(n)), "-")
-}
+func normalName(n string) string { return project.NormalName(n) }
 
 var requirementHead = regexp.MustCompile(`^\s*([A-Za-z0-9][A-Za-z0-9._-]*)`)
 
@@ -280,116 +306,6 @@ func requirementName(r string) string {
 		return m[1]
 	}
 	return r
-}
-
-// ── pyproject.toml, as much of it as says what a package needs ───────────────
-
-type pyproject struct {
-	name    string
-	deps    []string
-	extras  map[string][]string
-	build   []string
-	dynamic []string
-}
-
-var tomlString = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"|'([^']*)'`)
-
-// readPyproject: the name, the dependencies, the extras and the build's requirements of a package -- a reading of the
-// few keys that say them, strings and arrays of strings, not a whole TOML
-func readPyproject(path string) (pyproject, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return pyproject{}, err
-	}
-	out := pyproject{extras: map[string][]string{}}
-	lines := strings.Split(string(data), "\n")
-	table := ""
-	for i := 0; i < len(lines); i++ {
-		line := stripComment(lines[i])
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" {
-			continue
-		}
-		if strings.HasPrefix(trimmed, "[") && !strings.Contains(trimmed, "=") {
-			table = strings.Trim(trimmed, "[] ")
-			continue
-		}
-		eq := strings.Index(line, "=")
-		if eq < 0 {
-			continue
-		}
-		key := strings.Trim(strings.TrimSpace(line[:eq]), `"'`)
-		value := line[eq+1:]
-		for depth(value) > 0 && i+1 < len(lines) { // an array over several lines
-			i++
-			value += "\n" + stripComment(lines[i])
-		}
-		var strs []string
-		for _, m := range tomlString.FindAllStringSubmatch(value, -1) {
-			if m[1] != "" || strings.HasPrefix(m[0], `"`) {
-				s, err := strconv.Unquote(`"` + m[1] + `"`)
-				if err != nil {
-					s = m[1]
-				}
-				strs = append(strs, s)
-			} else {
-				strs = append(strs, m[2])
-			}
-		}
-		switch {
-		case table == "project" && key == "name" && len(strs) > 0:
-			out.name = strs[0]
-		case table == "project" && key == "dependencies":
-			out.deps = strs
-		case table == "project" && key == "dynamic":
-			out.dynamic = strs
-		case table == "project.optional-dependencies":
-			out.extras[normalName(key)] = strs
-		case table == "build-system" && key == "requires":
-			out.build = strs
-		}
-	}
-	return out, nil
-}
-
-// stripComment: a line without what follows a `#` outside a string
-func stripComment(line string) string {
-	in := byte(0)
-	for i := 0; i < len(line); i++ {
-		c := line[i]
-		switch {
-		case in != 0 && c == '\\' && in == '"':
-			i++
-		case in != 0 && c == in:
-			in = 0
-		case in == 0 && (c == '"' || c == '\''):
-			in = c
-		case in == 0 && c == '#':
-			return line[:i]
-		}
-	}
-	return line
-}
-
-// depth: how many brackets are left open, outside strings
-func depth(s string) int {
-	n, in := 0, byte(0)
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case in != 0 && c == '\\' && in == '"':
-			i++
-		case in != 0 && c == in:
-			in = 0
-		case in == 0 && (c == '"' || c == '\''):
-			in = c
-		case in == 0 && (c == '[' || c == '{'):
-			n++
-		case in == 0 && (c == ']' || c == '}'):
-			n--
-		}
-	}
-	return n
 }
 
 // ── the lock ─────────────────────────────────────────────────────────────────
@@ -749,6 +665,7 @@ type MambaRef struct {
 	Overlay     string        `json:"overlay,omitempty"` // the python of the packages one works on, over the environment
 	Develop     string        `json:"develop,omitempty"` // what the overlay was made of
 	UvLock      bool          `json:"uv_lock,omitempty"` // named by the project's uv.lock, with this python
+	Project     string        `json:"project,omitempty"` // the directory of the root it was deduced from ( ADR 0054 )
 	Python      string        `json:"python,omitempty"`
 	Layer       project.Layer `json:"layer,omitempty"` // for an image of the cache: the layer that makes it
 	Seen        string        `json:"seen"`

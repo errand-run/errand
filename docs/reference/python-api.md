@@ -452,7 +452,7 @@ Every argument is a keyword with a default unless shown otherwise.
 |---|---|---|
 | `Vars` | `Vars( values )`: a dict, or a function of the selected tags returning one | [Vars](/guide/layers/vars) |
 | `Venv` | `Venv( python = "python" )`: an interpreter that is there; errand never builds it | [Venv and Uv](/guide/layers/venv) |
-| `Uv` | `Uv( name = "", python = None, requirements = None, pip = [ ], develop = [ ] )`: a venv errand builds | [Venv and Uv](/guide/layers/venv) |
+| `Uv` | `Uv( name = "", python = None, requirements = None, pip = [ ], develop = [ ], project = None )`: a venv errand builds; `project`: a directory whose `uv.lock` or `pyproject.toml` says it | [Venv and Uv](/guide/layers/venv) |
 | `Micromamba` | `Micromamba( name = "", python = None, channels = [ "conda-forge" ], packages = [ ], requirements = None, pip = [ ], develop = [ ], cuda = None, root_prefix = None, executable = None )` | [Micromamba](/guide/layers/micromamba) |
 | `Conda` | the same arguments as `Micromamba`, through `conda` | [Micromamba](/guide/layers/micromamba) |
 | `Nix` | `Nix( flake = ".", shell = None )` | [Nix and Guix](/guide/layers/nix-guix) |

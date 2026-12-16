@@ -83,7 +83,7 @@ target's: `errand --env gpu run t.py` and `errand run --env gpu t.py` are the sa
 | `--on MACHINE` | the environment on a machine declared in `errand-machines.py` ( [Machines](/guide/environments#machines) ): `--env torch --on lmo` is `lmo-torch`; `--on lmo` alone, the default environment there. Several under `--grid`. `run`, `list`, `setup`, `envs` |
 | `-t`, `--env-tags` | an [expression](./expressions) over environment tags |
 | `--<tag> VALUE` | one flag per tag name used anywhere in the `errand-*.py` files. Several values under `--grid` |
-| `--root PATH` | the project root. Default: found by walking up from the cwd for an `errand-*.py` |
+| `--root PATH` | the project root. Default: found by walking up from the cwd for an `errand-*.py`, else for a `pyproject.toml` or the like |
 | `-h`, `--help` | the help; after a verb, that verb's |
 | `-V`, `--version` | which errand this is |
 | `-v`, `--verbose` | every command errand starts, here and over there, on stderr — [When something breaks](/guide/upkeep#when-something-breaks) |

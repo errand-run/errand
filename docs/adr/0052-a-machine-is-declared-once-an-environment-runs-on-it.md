@@ -64,5 +64,5 @@ starts no Python in a directory that declares nothing.
   path: a machines file that changes, or appears above, makes it again. It is version 7.
 - The migration of `~/.config/errand` into `main/` ( instances ) leaves `errand-machines.py` where it is: it is the user's, for
   every instance.
-- Not done: an environment deduced from the project's files ( `uv.lock`, `pyproject.toml` ), and `--on` for `serve`, `shell`,
+- An environment deduced from the project's files ( `uv.lock`, `pyproject.toml` ): ADR 0054. Not done: `--on` for `serve`, `shell`,
   `python` and `build-dir`, which keep reading a name.

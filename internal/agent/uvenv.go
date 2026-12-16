@@ -13,6 +13,7 @@ import (
 
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
+	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/queue"
 )
 
@@ -85,7 +86,7 @@ func (s setting) resolveUv(d layer.Declaration) (layer.Resolution, error) {
 }
 
 // buildUv: a venv made in the store, for a resolution or for the project's `uv.lock`, under its lock -> its record
-func (s setting) buildUv(r layer.Resolution, name string, sync bool) (storeRecord, error) {
+func (s setting) buildUv(r layer.Resolution, name string, sync bool, sub string) (storeRecord, error) {
 	dirOf := storeDir("uv")
 	release, waited, err := s.holdAt(filepath.Join(dirOf, r.ID+".lock"), name, r.ID)
 	if err != nil {
@@ -109,6 +110,19 @@ func (s setting) buildUv(r layer.Resolution, name string, sync bool) (storeRecor
 		args := []string{"sync", "--frozen", "--no-install-project"}
 		if r.Python != "" {
 			args = append(args, "--python", r.Python)
+		}
+		if sub != "" { // deduced from that directory ( ADR 0054 ): with what its tests take
+			at := filepath.Join(s.root, filepath.FromSlash(sub))
+			args = append(args, "--project", at)
+			if py, err := project.ReadPyproject(filepath.Join(at, "pyproject.toml")); err == nil {
+				extras, groups := py.Working()
+				for _, e := range extras {
+					args = append(args, "--extra", e)
+				}
+				for _, g := range groups {
+					args = append(args, "--group", g)
+				}
+			}
 		}
 		if code, _ := withEnv.uvRun(&log, args...); code != 0 {
 			return fail("uv could not install what uv.lock says", &log)
@@ -177,7 +191,7 @@ func (s setting) ensureUv(a layer.Artefact) error {
 	if sync { // its identity is the project's uv.lock
 		decl, res, found = locked, layer.Resolution{ID: locked, Python: d.Python}, true
 	} else {
-		if lock, err = layer.ReadLock(s.root); err != nil {
+		if lock, err = layer.ReadLock(layer.LockDir(s.root, l)); err != nil {
 			return err
 		}
 		if res, found = lock.Choose(decl, layer.Machine{}); !found {
@@ -223,7 +237,7 @@ func (s setting) ensureUv(a layer.Artefact) error {
 			_ = updateStore("uv", rec.Dir, func(r *storeRecord) { r.Replaced = true })
 		}
 		s.say("  building " + a.Name)
-		if rec, err = s.buildUv(res, a.Name, sync); err != nil {
+		if rec, err = s.buildUv(res, a.Name, sync, l.String("project")); err != nil {
 			return fmt.Errorf("%s: %v", a.Name, err)
 		}
 	}
@@ -231,11 +245,11 @@ func (s setting) ensureUv(a layer.Artefact) error {
 	_ = updateStore("uv", rec.Dir, func(r *storeRecord) { r.Used, r.Stamp = nowSaid(), stamp })
 	prefix := filepath.Join(storeDir("uv"), rec.Dir)
 	ref := layer.MambaRef{Root: filepath.Clean(s.root), Name: a.Name, Declaration: decl, ID: res.ID, Prefix: prefix, Seen: nowSaid(),
-		UvLock: sync, Python: l.String("python")}
+		UvLock: sync, Python: l.String("python"), Project: l.String("project")}
 	if old, err := layer.ReadRef(s.root, l); err == nil {
 		ref.Overlay, ref.Develop = old.Overlay, old.Develop
 	}
-	if sync && projectIsAPackage(s.root) { // the project itself, `-e`, over what its lock installs
+	if sync && l.String("project") == "" && projectIsAPackage(s.root) { // the project itself, `-e`, over what its lock installs
 		d.Develop = append([]layer.Develop{{Path: "."}}, d.Develop...)
 	}
 	if err := s.overlay(a, d, &ref); err != nil {
@@ -248,7 +262,7 @@ func (s setting) ensureUv(a layer.Artefact) error {
 		return err
 	}
 	if !sync && !lock.Has(decl, res.ID) && s.tell != nil {
-		s.tell(map[string]any{"lock": map[string]any{"declaration": decl, "name": a.Name, "resolution": res}})
+		s.tell(map[string]any{"lock": map[string]any{"declaration": decl, "name": a.Name, "project": l.String("project"), "resolution": res}})
 	}
 	return nil
 }

@@ -144,7 +144,7 @@ func (d *Document) On(machines []string) (map[string]Composed, error) {
 			if _, declared := d.Envs[full]; declared {
 				continue
 			}
-			c := Env{Tags: e.Tags, Tools: e.Tools, Needs: e.Needs, Provided: e.Provided}
+			c := Env{Tags: e.Tags, Tools: e.Tools, Needs: e.Needs, Provided: e.Provided, From: e.From}
 			c.Stack = d.folded(append(cloneLayers(layers), e.Stack...))
 			if len(e.Prepare) > 0 {
 				c.Prepare = d.folded(append(cloneLayers(layers), e.Prepare...))

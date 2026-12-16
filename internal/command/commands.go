@@ -99,7 +99,11 @@ func declaredFor(t *reach.Term, root string, machines bool) (*project.Document, 
 		declared, bare = true, true
 	}
 	if !declared {
-		return project.LoadIn(root, false, t.Environ)
+		doc, err := project.LoadIn(root, false, t.Environ)
+		if err != nil {
+			return nil, err
+		}
+		return doc, doc.Deduce(t.Cwd)
 	}
 	t.Event(map[string]any{"declare": root, "bare": bare})
 	select {
@@ -111,7 +115,7 @@ func declaredFor(t *reach.Term, root string, machines bool) (*project.Document, 
 		if err := reach.DecodeInto(got["declared"], &doc); err != nil || doc.V != 1 {
 			return nil, errors.New("the project's declarations, as the command line read them, cannot be read")
 		}
-		return doc.Within(t.Environ), nil
+		return doc.Within(t.Environ), doc.Deduce(t.Cwd)
 	case <-t.Gone:
 		return nil, errors.New("whoever typed the command went")
 	}

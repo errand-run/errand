@@ -123,3 +123,15 @@ func TestSpellingIsNotAChange(t *testing.T) {
 		t.Fatal("PEP 503: lowercase, a run of -_. is one -")
 	}
 }
+
+// a package of another platform is not one somebody took out
+func TestAPinOfAnotherPlatformIsNotAChange(t *testing.T) {
+	r := layer.Resolution{Pip: []layer.PipPin{{Pin: "colorama==0.4.6 ; sys_platform == 'win32'"}}}
+	if said, _ := changedByHand(t.TempDir(), r); len(said) != 0 {
+		t.Errorf("%q", said)
+	}
+	r.Pip = append(r.Pip, layer.PipPin{Pin: "rich==14.0"})
+	if said, _ := changedByHand(t.TempDir(), r); len(said) != 1 {
+		t.Errorf("one taken out: %q", said)
+	}
+}

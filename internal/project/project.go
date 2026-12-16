@@ -46,6 +46,7 @@ type Env struct {
 	Tools    map[string]any `json:"tools"`
 	Needs    map[string]any `json:"needs"`
 	Provided bool           `json:"provided"`
+	From     string         `json:"from,omitempty"` // the file of the project it was deduced from ( ADR 0054 )
 }
 
 type File struct {
@@ -113,7 +114,8 @@ func lookup(environ []string, name string) string {
 }
 
 // FindRoot: the nearest directory, from `start` up, that holds a project file ( `errand-*.py` ); `start` itself, and
-// false, when there is none: a directory nobody declared anything about is a project all the same, with nothing in it.
+// false, when there is none: a directory nobody declared anything about is a project all the same, with nothing in it but
+// the environment its own files say ( a `pyproject.toml`, ADR 0054 ), whose directory is then the root.
 func FindRoot(start string) (string, bool) {
 	here, err := filepath.Abs(start)
 	if err != nil {
@@ -124,6 +126,9 @@ func FindRoot(start string) (string, bool) {
 			return d, true
 		}
 		if d == filepath.Dir(d) {
+			if m, ok := ManifestAbove(here, ""); ok {
+				return m.Dir, false
+			}
 			return here, false
 		}
 	}
@@ -331,7 +336,11 @@ func Python(environ []string) string {
 // LoadMachines: what the directory at `root` declares, though no project file is in it: the machines, which a command
 // that asks for them reads from the user's directory and those above
 func LoadMachines(root string, environ []string) (*Document, error) {
-	return declarations(root, true, environ)
+	d, err := declarations(root, true, environ)
+	if _, deduced := manifestIn(root); err == nil && deduced {
+		err = d.marks()
+	}
+	return d, err
 }
 
 // Load: what the project at `root` declares, read in this process's surroundings
@@ -344,7 +353,8 @@ func LoadIn(root string, declared bool, environ []string) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	if declared { // ( read every time: the cached document does not hold them. Not where nothing is declared: that root may be $HOME )
+	// ( read every time: the cached document does not hold them. Not where nothing is declared: that root may be $HOME )
+	if _, deduced := manifestIn(root); declared || deduced {
 		if err := d.marks(); err != nil {
 			return nil, err
 		}

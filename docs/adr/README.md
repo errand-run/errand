@@ -58,3 +58,4 @@ is in the history of the repository that was errand before this one.
 | [0051](0051-errand-reads-chan-it-does-not-invent-it.md) | errand reads chan, it does not invent it | accepted |
 | [0052](0052-a-machine-is-declared-once-an-environment-runs-on-it.md) | A machine is declared once, and an environment runs on it | accepted |
 | [0053](0053-a-scratch-run-leaves-no-directory-when-nothing-came-of-it.md) | A scratch run leaves no directory when nothing came of it | accepted |
+| [0054](0054-the-project-s-own-files-say-its-environment.md) | Where nobody declared an environment, the project's own files say it | accepted |

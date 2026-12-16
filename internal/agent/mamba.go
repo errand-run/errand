@@ -303,7 +303,8 @@ func changedByHand(prefix string, r layer.Resolution) (said []string, declare []
 		_, version, _ := strings.Cut(head, "==")
 		pin := pipKey(requirementName(head), version)
 		pins[pin] = true
-		if _, ok := pip[pin]; !ok {
+		// ( a resolution for every platform: `colorama==0.4.6 ; sys_platform == 'win32'` is not there on the others )
+		if _, ok := pip[pin]; !ok && !strings.Contains(p.Pin, ";") {
 			said = append(said, "  - "+p.Pin+" ( pip, taken out or changed )")
 			declare = append(declare, "take "+strings.SplitN(p.Pin, "==", 2)[0]+" out of `pip`, or say which version")
 		}
@@ -627,7 +628,7 @@ func (s setting) ensureMamba(a layer.Artefact) error {
 	if d.NoCuda {
 		m = m.WithoutCuda()
 	}
-	lock, err := layer.ReadLock(s.root)
+	lock, err := layer.ReadLock(layer.LockDir(s.root, l))
 	if err != nil {
 		return err
 	}
@@ -683,7 +684,7 @@ func (s setting) ensureMamba(a layer.Artefact) error {
 	stamp := rec.Stamp
 	_ = updateStore("mamba", rec.Dir, func(r *storeRecord) { r.Used, r.Stamp = nowSaid(), stamp })
 	prefix := filepath.Join(mambaDir(), rec.Dir)
-	ref := layer.MambaRef{Root: filepath.Clean(s.root), Name: a.Name, Declaration: decl, ID: res.ID, Prefix: prefix, Exe: exe, Seen: nowSaid()}
+	ref := layer.MambaRef{Root: filepath.Clean(s.root), Name: a.Name, Declaration: decl, ID: res.ID, Prefix: prefix, Exe: exe, Seen: nowSaid(), Project: l.String("project")}
 	if old, err := layer.ReadRef(s.root, l); err == nil {
 		ref.Overlay, ref.Develop = old.Overlay, old.Develop
 	}
@@ -697,7 +698,7 @@ func (s setting) ensureMamba(a layer.Artefact) error {
 		return err
 	}
 	if !lock.Has(decl, res.ID) && s.tell != nil { // for whoever drives, to write into the project's lock
-		s.tell(map[string]any{"lock": map[string]any{"declaration": decl, "name": a.Name, "resolution": res}})
+		s.tell(map[string]any{"lock": map[string]any{"declaration": decl, "name": a.Name, "project": l.String("project"), "resolution": res}})
 	}
 	return nil
 }

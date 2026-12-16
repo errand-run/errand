@@ -69,8 +69,8 @@ func storeEntries(now time.Time, unused float64, drop bool) []StoreEntry {
 			}
 			continue
 		}
-		lock, err := layer.ReadLock(ref.Root)
-		if current, ok := layer.UvLockHash(ref.Root, ref.Python); ref.UvLock && ok && current == ref.ID {
+		lock, err := layer.ReadLock(filepath.Join(ref.Root, filepath.FromSlash(ref.Project)))
+		if current, ok := layer.UvLockHash(ref.Root, ref.Project, ref.Python); ref.UvLock && ok && current == ref.ID {
 			declared[prefix] = true // the project's uv.lock is still that one
 		} else if err == nil && lock.Has(ref.Declaration, ref.ID) {
 			declared[prefix] = true
