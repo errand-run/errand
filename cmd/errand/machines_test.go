@@ -92,3 +92,59 @@ func TestMachinesAloneMakeNoProject(t *testing.T) {
 		t.Errorf("the root: exit %d, %q %q, %s", o.code, o.out, o.err, o.leaf)
 	}
 }
+
+// ADR 0053: a run asked to be scratch leaves no directory when nothing came of it but what it printed
+func TestAScratchRunLeavesNoDirectory(t *testing.T) {
+	p := newPlace(t)
+	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\nerrand.default_env = 'local'\n")
+	over := func() int { // the directories of runs over there
+		n := 0
+		_ = filepath.Walk(p.far, func(path string, info os.FileInfo, err error) error {
+			if err == nil && info.Name() == "launch.json" && strings.Contains(path, "/runs/") {
+				n++
+			}
+			return nil
+		})
+		return n
+	}
+	leaves := func() int {
+		n := 0
+		_ = filepath.Walk(filepath.Join(p.outputs(), "runs"), func(path string, info os.FileInfo, err error) error {
+			if err == nil && info.Name() == "launch.json" {
+				n++
+			}
+			return nil
+		})
+		return n
+	}
+	keep := p.errand("", "run", "sh", "-c", "echo kept")
+	if keep.code != 0 || leaves() != 1 {
+		t.Fatalf("a run: exit %d, %d directories, %q", keep.code, leaves(), keep.err)
+	}
+	// what it printed, and nothing else: no directory, and the code is the run's
+	if o := p.errand("", "run", "--scratch", "sh", "-c", "echo hi"); o.code != 0 || o.out != "hi\n" || leaves() != 1 {
+		t.Errorf("scratch: exit %d, %q %q, %d directories", o.code, o.out, o.err, leaves())
+	}
+	if o := p.errand("", "run", "--scratch", "sh", "-c", "echo bad >&2; exit 3"); o.code != 3 || !strings.Contains(o.err, "bad") || leaves() != 1 {
+		t.Errorf("scratch, failing: exit %d, %q %q, %d directories", o.code, o.out, o.err, leaves())
+	}
+	// elsewhere, the one over there goes too, and one that is not scratch is there on both sides
+	if o := p.errand("", "run", "--env", "box", "sh", "-c", "echo there"); o.code != 0 || o.out != "there\n" || leaves() != 2 || over() != 1 {
+		t.Fatalf("a run on a machine: exit %d, %q %q, %d here, %d there", o.code, o.out, o.err, leaves(), over())
+	}
+	if o := p.errand("", "run", "--scratch", "--env", "box", "sh", "-c", "echo gone"); o.code != 0 || o.out != "gone\n" || leaves() != 2 || over() != 1 {
+		t.Errorf("scratch on a machine: exit %d, %q %q, %d here, %d there", o.code, o.out, o.err, leaves(), over())
+	}
+	// a file in its outputs is something came of it
+	if o := p.errand("", "run", "--scratch", "-o", "sh", "-c", `echo x > "$ERRAND_OUT_DIR/f.txt"`); o.code != 0 || leaves() != 3 {
+		t.Errorf("scratch, with a file: exit %d, %q %q, %d directories", o.code, o.out, o.err, leaves())
+	}
+	// nobody follows a batch run to see that nothing came of it
+	if o := p.errand("", "run", "--scratch", "--batch", "true"); o.code != 2 || !strings.Contains(o.err+o.out, "--scratch with --batch") {
+		t.Errorf("scratch, batch: exit %d, %q %q", o.code, o.out, o.err)
+	}
+	// and the siblings' summary and `latest` say what is left
+	if _, err := os.Stat(keep.leaf); err != nil {
+		t.Errorf("the run before it is still there: %v", err)
+	}
+}

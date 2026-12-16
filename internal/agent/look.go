@@ -84,35 +84,11 @@ func (a *Place) uiOp(req map[string]any, f *reach.FarChan) {
 				kept = append(kept, leaf)
 				continue
 			}
-			if os.RemoveAll(leaf) != nil {
+			if !runinfo.RemoveLeaf(leaf) {
 				kept = append(kept, leaf)
 				continue
 			}
 			removed = append(removed, leaf)
-			dir := filepath.Dir(leaf)
-			if target, err := os.Readlink(filepath.Join(dir, "latest")); err == nil && filepath.Base(target) == filepath.Base(leaf) {
-				_ = os.Remove(filepath.Join(dir, "latest"))
-			}
-			runinfo.Summarize(dir)
-			for d := dir; filepath.Base(d) != "runs"; d = filepath.Dir(d) { // what it leaves empty goes
-				left, err := os.ReadDir(d)
-				if err != nil || len(left) > 2 || d == filepath.Dir(d) {
-					break
-				}
-				other := false
-				for _, e := range left {
-					other = other || (e.Name() != "latest" && !strings.HasPrefix(e.Name(), "summary."))
-				}
-				if other {
-					break
-				}
-				for _, e := range left { // by their names, then the directory if nothing came meanwhile ( a run of it starting )
-					_ = os.Remove(filepath.Join(d, e.Name()))
-				}
-				if os.Remove(d) != nil {
-					break
-				}
-			}
 		}
 		f.Reply(map[string]any{"ok": true, "removed": removed, "kept": kept})
 	case "kill_group": // a process nobody holds: whoever looks at it asked

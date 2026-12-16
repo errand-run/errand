@@ -52,6 +52,7 @@ type runOptions struct {
 	quiet, plain     bool
 	verbose, noQueue bool
 	noSetup          bool
+	scratch          bool           // --scratch: a run's directory goes once nothing came of it but what it printed ( ADR 0053 )
 	force            bool           // --force: what is in the way of a push, and is not errand's, is moved aside
 	keep             *filesync.Keep // --keep-remote[=PATH,…]: what is in the way of a push, and is not errand's, is left there as it is
 	open             bool           // -O: each run's page opened in the browser as it starts
@@ -85,7 +86,7 @@ func (o *runOptions) several(what, value string) ([]string, error) {
 }
 
 // alone: the options that take no value
-var alone = map[string]bool{"-o": true, "-q": true, "-O": true, "--open": true, "-x": true, "--exclusive": true, "--batch": true, "--plain": true, "--no-setup": true,
+var alone = map[string]bool{"-o": true, "-q": true, "-O": true, "--open": true, "-x": true, "--exclusive": true, "--batch": true, "--plain": true, "--no-setup": true, "--scratch": true,
 	"--no-queue": true, "--force": true, "--keep-remote": true, "-v": true, "--verbose": true}
 
 // takesValue: whether the word after an option is its value
@@ -102,7 +103,7 @@ func (o runOptions) belongs(verb string) error {
 		said  bool
 		name  string
 		takes string
-	}{{o.batch, "--batch", ""}, {o.own, "-o", ""}, {o.out != "", "--out", ""}, {o.jobs != 0, "-j", ""}, {o.plain, "--plain", ""}, {o.log != "", "-l", ""},
+	}{{o.batch, "--batch", ""}, {o.scratch, "--scratch", ""}, {o.own, "-o", ""}, {o.out != "", "--out", ""}, {o.jobs != 0, "-j", ""}, {o.plain, "--plain", ""}, {o.log != "", "-l", ""},
 		{o.mem != "", "-m", ""}, {o.time != "", "--time", ""}, {o.runner != "", "-r", "list"}, {o.entryTags != "", "-e", "list"}, {o.noQueue, "--no-queue", "shell"},
 		{o.ranks != 0, "--ranks", "shell"}, {len(o.pull) > 0, "--pull", "shell"}, {len(o.data) > 0, "--data", ""}} {
 		if one.said && one.takes != verb {
@@ -226,6 +227,8 @@ func parseRun(args []string) (runOptions, error) {
 			o.exclusive = true
 		case a == "--batch":
 			o.batch = true
+		case a == "--scratch":
+			o.scratch = true
 		case name == "--out":
 			if o.out, err = take(); err == nil {
 				o.own = true
@@ -519,6 +522,13 @@ func runMain(t *reach.Term, args []string) int {
 		runs[i].when, runs[i].only = when, len(runs) == 1 || (runs[i].as != "" && len(choices) == 1)
 	}
 	leaves, ids, refused := make([]string, len(runs)), make([]string, len(runs)), make([]string, len(runs))
+	if o.scratch {
+		if o.batch {
+			t.Sayln("errand run: --scratch with --batch: nobody follows the run to see that nothing came of it")
+			return 2
+		}
+		defer discardScratch(t, leaves) // ( after the command's code is read from them )
+	}
 	share := newPlaceShare(len(runs))
 	defer share.releaseAll() // ( given back, whatever stopped the command before its last launch )
 	for i := range runs {

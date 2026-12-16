@@ -24,6 +24,7 @@ var verbs = []struct{ name, what, usage, options string }{
   --out PATTERN                the same under another tree, or a pattern ( {path} {name} {when} {place} {env} {params} )
   --plain                      the output as the programs wrote it: no gutter, no colors
   --no-setup                   the environment used as it is
+  --scratch                    the run's directory goes when nothing came of it but what it printed
   --no-queue                   this run does not wait, and does not hold
   --pull DIR                   on another machine: bring DIR back afterwards. Repeatable
   --data ADDRESS               data the run reads ( errand://MACHINE/abs/path, http(s)://… ): copied where it runs while it
