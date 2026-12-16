@@ -62,7 +62,7 @@ class Errand( Runner ):
     def data( self ) -> dict:
         held = [ "{python}", "-m", "errand.held" ]
         return { **super().data(), "python": True,       # ( errand's own Python: the binding is on its path )
-                 "takes": { "suffixes": [ ".py" ], "not_names": [ "errand-*.py" ], "holds": IMPORTS },
+                 "takes": { "suffixes": [ ".py" ], "not_names": [ "errand-conf.py" ], "holds": IMPORTS },
                  "list": { "words": [ *held, "list", "{tags}", "{files}" ],
                            "line": r"^(?P<file>[^:\t]+\.py)::(?P<name>[^\t]+)(?:\t(?P<params>--[^\t]*))?(?:\t#.*)?$" },
                  "run": { "words": [ *held, "run", "--report", "{report}", "{tags}", "{entries}", "--", "{args}" ],

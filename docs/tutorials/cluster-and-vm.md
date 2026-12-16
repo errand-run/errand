@@ -14,7 +14,7 @@ outputs are illustrative: their format is the one errand prints, the names and n
 ## The places
 
 ```python
-# errand-envs.py
+# errand-conf.py
 import errand
 
 errand.envs[ "cluster" ] = errand.Env( [

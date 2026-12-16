@@ -9,7 +9,7 @@ A tag says what an environment *is*. There is nothing to declare: a tag is a key
 `errand.Env`, and every tag name becomes a flag.
 
 ```python
-# errand-envs.py
+# errand-conf.py
 errand.envs[ "gpu" ]     = errand.Env( CUDA, driver = "jax", cuda = True )
 errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( … ), errand.Slurm( … ) ] + CUDA, driver = "jax", cuda = True, fp = "64" )
 ```
@@ -45,7 +45,7 @@ A tag does nothing to the process by itself. What an environment does to it is a
 [`Vars`](./layers/vars) layer, like everything else, and that layer can read the selection back:
 
 ```python
-# errand-envs.py
+# errand-conf.py
 errand.envs[ "gpu" ] = errand.Env( CUDA + [ errand.Vars( lambda t: { "MYPROJ_FTYPE": f"FP{ t.get( 'fp', '64' ) }" } ) ],
                                    driver = "jax", cuda = True )
 ```

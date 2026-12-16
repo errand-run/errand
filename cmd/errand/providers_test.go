@@ -24,7 +24,7 @@ def provide( root ):
 	}
 	p.env = append(p.env, "ERRAND_PROVIDERS=mine:provide", "PYTHONPATH="+site)
 	p.write("places.txt", "one\n")
-	p.write("../errand-envs.py", "import errand\nerrand.envs[ 'above' ] = errand.Env( [ ] )\n")
+	p.write("../errand-conf.py", "import errand\nerrand.envs[ 'above' ] = errand.Env( [ ] )\n")
 	if o := p.errand("", "--root", p.root, "run", "--env", "one", "sh", "-c", "echo at $PLACE"); o.out != "at one\n" {
 		t.Errorf("in a project with no file of errand's: %d %q %q", o.code, o.out, o.err)
 	}

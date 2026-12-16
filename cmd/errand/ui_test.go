@@ -85,7 +85,7 @@ func TestThePage(t *testing.T) {
 	p.env = append(p.env, "ERRAND_NO_BROWSER=1")
 	p.pytest()
 	p.suite()
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
 	p.write("see.sh", `#!/bin/sh
 mkdir -p "$ERRAND_OUT_DIR/scene.sviz"; echo "<p>scene</p>" > "$ERRAND_OUT_DIR/scene.sviz/index.html"; echo data > "$ERRAND_OUT_DIR/scene.sviz/d.txt"
 echo "<p>hello</p>" > "$ERRAND_OUT_DIR/page.html"

@@ -8,7 +8,7 @@ At the end of a stack, it changes how sessions start: each one is a fork of a pr
 already imported what it names, instead of a new Python. The command itself is unchanged.
 
 ```python
-# errand-envs.py
+# errand-conf.py
 import errand
 
 errand.envs[ "gpu" ] = errand.Env( [ errand.Ssh( host = "gpu-box" ),

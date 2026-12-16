@@ -23,7 +23,7 @@ of somebody else's script: the cluster already knows which one is the default, a
 that stays correct when the cluster is rearranged.
 
 ```python
-# errand-envs.py
+# errand-conf.py
 import errand
 
 errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "login.hpc", store = "$WORK/errand" ),   # NOT /tmp

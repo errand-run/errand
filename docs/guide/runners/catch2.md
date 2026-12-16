@@ -9,7 +9,7 @@ A source is **one run of its binary**. `build` runs during the preparation, in t
 will run, and a build that fails stops the command before anything runs.
 
 ```python
-# errand-project.py
+# errand-conf.py
 errand.runners.replace( errand.Catch2( dir = "cpp", build = "make -C cpp" ) )
 # or
 errand.runners.replace( errand.Catch2( dir = "cpp", build = "cmake --build build", binary = "build/{stem}" ) )
@@ -21,7 +21,7 @@ errand.runners.replace( errand.Catch2( dir = "cpp", build = "cmake --build build
 | `pattern` | which of them are suites. Default `test_*.cpp`; a source must also mention catch |
 | `build` | the command **you** already build with, or a list of them, run in order. Runs once, during the preparation |
 | `binary` | where a source's executable lands. `{stem}` is the source's name, `{dir}` the runner's `dir` ( the source's directory when there is none ). Default: beside it, without the extension |
-| `{build_dir}` | in `build` and `binary`: this environment's own [build directory](/guide/caching#build-directories) ( `errand.configure( build = … )` moves it ). The build also gets it as `ERRAND_BUILD_DIR` |
+| `{build_dir}` | in `build` and `binary`: this environment's own [build directory](/guide/caching#build-directories) ( `errand.project( build = … )` moves it ). The build also gets it as `ERRAND_BUILD_DIR` |
 | `args` | extra arguments passed to the binary |
 | `zones` | where its tool writes outside the run's directory: `{ "/htmlcov": "back" }`. See [What a tool writes elsewhere](./#what-a-tool-writes-elsewhere) |
 
@@ -41,7 +41,7 @@ nothing itself.
 suites built by an ordinary `CMakeLists.txt`, one binary per `tests/test_*.cpp`:
 
 ```python
-# errand-project.py
+# errand-conf.py
 errand.runners.replace( errand.Catch2(
     dir     = "tests",
     build   = [ "cmake -S . -B {build_dir} -DCMAKE_BUILD_TYPE=Release",

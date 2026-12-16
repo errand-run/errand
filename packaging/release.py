@@ -130,12 +130,12 @@ def installed( v: str ):
         ( tmp / "q" ).mkdir( mode = 0o700 )
         ( tmp / "p" ).mkdir()
         env = { k: x for k, x in os.environ.items() if not k.startswith( "ERRAND" ) and k != "PYTHONPATH" }
-        env.update( ERRAND_CACHE_DIR = str( tmp / "c" ), XDG_RUNTIME_DIR = str( tmp / "q" ), XDG_CONFIG_HOME = str( tmp / "config" ),
+        env.update( ERRAND_CACHE_DIR = str( tmp / "c" ), XDG_RUNTIME_DIR = str( tmp / "q" ), XDG_CONFIG_HOME = str( tmp / "config" ), ERRAND_CONFIG_DIR = str( tmp / "user" ),
                     ERRAND_NO_ROUNDS = "1", ERRAND_KEEP_ALIVE = "1" )
         run( sys.executable, "-m", "venv", tmp / "v" )
         bin_ = tmp / "v" / ( "Scripts" if os.name == "nt" else "bin" )
         run( bin_ / "python", "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-index", "--find-links", DIST, *NAMES )
-        ( tmp / "p" / "errand-envs.py" ).write_text( "import errand\nerrand.envs[ 'e' ] = errand.Env( [ errand.Vars( { 'E': 'set' } ) ] )\n" )
+        ( tmp / "p" / "errand-conf.py" ).write_text( "import errand\nerrand.envs[ 'e' ] = errand.Env( [ errand.Vars( { 'E': 'set' } ) ] )\n" )
         ( tmp / "p" / "work.py" ).write_text( "import os, errand\nfrom errand import test\nif test( 'one' ):\n    print( 'said', errand.__version__, os.environ[ 'E' ] )\n" )
         for words, wanted in ( ( [ "--version" ], f"errand {v} " ), ( [ "run", "-q", "work.py::one" ], f"said {v} set" ) ):
             done = subprocess.run( [ str( bin_ / "errand" ), *words ], cwd = tmp / "p", env = env, stdin = subprocess.DEVNULL, stdout = subprocess.PIPE, stderr = subprocess.STDOUT, text = True )

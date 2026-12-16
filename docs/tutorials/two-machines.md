@@ -27,23 +27,19 @@ other runs' numbers. `bench` says what the entry is for; `track`, `test` and `ex
 the same way. That these are timings is said on the command line, with `-x`: the run then has the
 machine to itself. → [Writing entries](/guide/declaring-work)
 
-`mypkg` is the project's own code, under `src/`. `errand-project.py`, versioned with it, says so:
+`mypkg` is the project's own code, under `src/`. `errand-conf.py`, versioned with it, says so:
 
 ```python
-# errand-project.py
+# errand-conf.py
 import errand
 
-errand.configure( src = [ "src" ] )          # prepended to every child's PYTHONPATH
+errand.project( src = [ "src" ] )          # prepended to every child's PYTHONPATH
 ```
 
 ## The places
 
 ```python
-# errand-envs.py
-import errand
-
-errand.default_env = "here"
-
+# errand-conf.py, continued
 errand.envs[ "here" ] = errand.Env( [ errand.Uv( requirements = "requirements.txt" ) ],
                                     driver = "cpu" )
 
@@ -60,11 +56,11 @@ Two things to notice:
 **`Ssh` comes first**, and everything after it happens over there. The `Uv` layer is the same in
 both environments: they differ by one layer, not by two configurations. → [Ssh](/guide/layers/ssh)
 
-**The host name is not committed.** `errand.value( "ssh_host", "gpu-box" )` reads a value another
-`errand-*.py` defined, with a default for whoever wrote the file:
+**The host name is not committed.** `errand.value( "ssh_host", "gpu-box" )` reads a value your own
+file defined, with a default for whoever has none:
 
 ```python
-# errand-vars.py -- not tracked: add it to .gitignore. errand reads it before the other files.
+# ~/.errand/errand-conf.py: yours, for every project. errand reads it before the project's.
 ssh_host = "bigbox.lab.example"
 ssh_root = "/home/me/scratch/proj"
 ```

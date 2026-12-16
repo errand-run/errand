@@ -49,7 +49,7 @@ func placeOf(t *reach.Term, doc *project.Document, name string, env project.Env,
 }
 
 func envsMain(t *reach.Term, verb string, args []string) int {
-	root, force, dry, asJSON := "", false, false, false
+	root, force, dry, asJSON, published := "", false, false, false, false
 	var names, on []string
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
@@ -59,6 +59,8 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 			dry = true
 		case a == "--json" && verb == "envs":
 			asJSON = true
+		case a == "--no-checkout":
+			published = true
 		case a == "-v" || a == "--verbose":
 		case strings.HasPrefix(a, "--grid"):
 		case strings.HasPrefix(a, "--env="):
@@ -81,7 +83,7 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 			names = append(names, a)
 		}
 	}
-	doc, err := declaredFor(t, root, len(on) > 0)
+	doc, err := declared(t, root)
 	if err != nil {
 		t.Sayln("errand:", err)
 		return 1
@@ -116,7 +118,8 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 			break
 		}
 	}
-	if len(names) == 0 {
+	all := len(names) == 0
+	if all {
 		for name := range doc.Envs {
 			names = append(names, name)
 		}
@@ -128,12 +131,20 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 			return 1
 		}
 	}
+	checkouts := newCheckouts(t, doc, published, verb == "envs")
 	if verb == "envs" {
-		if len(names) == 0 {
+		var above []string
+		if all && len(on) == 0 { // ( those declared above: by name, and no machine is asked about them )
+			names, above = ownFirst(doc, names)
+		}
+		if len(names) == 0 && len(above) == 0 {
 			t.Println("  no environment is declared: commands run on this machine as it is")
 			return 0
 		}
 		for _, name := range names {
+			if doc.Envs[name].Bound == "" { // ( its state is that of what a run would use )
+				_ = checkouts.ready(name)
+			}
 			env := doc.Envs[name]
 			state := "ok"
 			if st := windowsState(t, env); st != "" {
@@ -159,10 +170,27 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 			if env.From != "" {
 				line += "  from " + env.From
 			}
+			if len(env.Takes) > 0 {
+				var takes []string
+				for _, c := range env.Takes {
+					takes = append(takes, c.Name)
+				}
+				line += "  checkouts " + strings.Join(takes, ", ")
+			}
 			if name == doc.DefaultEnv {
 				line += "  <- default"
 			}
 			t.Printf("  %-16s %-12s %s\n", name, state, line)
+		}
+		for i, name := range above {
+			if i == 0 || doc.Envs[name].Above != doc.Envs[above[i-1]].Above {
+				t.Printf("\n  declared in %s, by name:\n", doc.Envs[name].Above)
+			}
+			line := layer.Describe(doc.Envs[name].Stack)
+			if doc.Envs[name].Bound != "" {
+				line += "  ( runs only from there )"
+			}
+			t.Printf("  %-16s %s\n", name, line)
 		}
 		if len(on) == 0 && len(doc.Machines) > 0 {
 			t.Println("\n  machines, for `--on NAME`:")
@@ -174,6 +202,11 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 	}
 	worst := 0
 	for _, name := range names {
+		if err := checkouts.ready(name); err != nil {
+			t.Sayln("errand:", err)
+			worst = 1
+			continue
+		}
 		env := doc.Envs[name]
 		if len(env.Stack) > 0 && env.Stack[0]["windows"] != nil { // the Windows it leads to, before what is built there
 			// ( forced: what the environment builds inside it, when it builds something -- a Windows is an hour to install, and
@@ -284,4 +317,17 @@ func followSetup(t *reach.Term, l *reach.Link, req map[string]any, lock func(any
 			}
 		}
 	}
+}
+
+// ownFirst: the environments of the project, and those declared above it, by directory
+func ownFirst(doc *project.Document, names []string) (own, above []string) {
+	for _, n := range names {
+		if doc.Envs[n].Above == "" {
+			own = append(own, n)
+		} else {
+			above = append(above, n)
+		}
+	}
+	sort.SliceStable(above, func(i, j int) bool { return doc.Envs[above[i]].Above > doc.Envs[above[j]].Above })
+	return own, above
 }

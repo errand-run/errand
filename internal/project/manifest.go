@@ -44,25 +44,33 @@ func manifestIn(dir string) (Manifest, bool) {
 }
 
 // ManifestAbove: the nearest one from `start` up, as far as `top`; unsaid, short of the user's home directory, where a
-// file left there is nobody's project
+// file left there is nobody's project. A `requirements.txt` only where no other is above it: there is one in many a
+// directory of a project ( its docs' )
 func ManifestAbove(start, top string) (Manifest, bool) {
-	home, _ := os.UserHomeDir()
+	home := lookup(nil, "HOME")
+	var listed *Manifest
 	for d := start; ; d = filepath.Dir(d) {
 		if top == "" && (d == home || d == filepath.Dir(d)) {
-			return Manifest{}, false
+			break
 		}
-		if m, ok := manifestIn(d); ok {
+		if m, ok := manifestIn(d); ok && m.File != "requirements.txt" {
 			return m, true
+		} else if ok && listed == nil {
+			listed = &m
 		}
 		if d == top || d == filepath.Dir(d) {
-			return Manifest{}, false
+			break
 		}
 	}
+	if listed != nil {
+		return *listed, true
+	}
+	return Manifest{}, false
 }
 
 // Deduce: the environment the project's own files say, for a command typed in `cwd`, added to those declared under the name
-// of its directory. It is the default, unless the root that declares environments is the project itself, or its default
-// environment already installs that project ( `develop` ): what is written for it wins.
+// of its directory. It is the default, unless the project's errand-conf.py declares environments or names one: what is
+// written for it wins. One declared above is there by its name.
 func (d *Document) Deduce(cwd string) error {
 	start, err := filepath.Abs(cwd)
 	if err != nil || !within(d.Root, start) {
@@ -72,17 +80,16 @@ func (d *Document) Deduce(cwd string) error {
 	if !ok {
 		return nil
 	}
-	own := m.Dir == d.Root && d.DefaultEnv != "" // its own files declare where it runs
 	if py, err := ReadPyproject(filepath.Join(m.Dir, "pyproject.toml")); err == nil && py.Env != "" {
 		if _, _, err := d.Env(py.Env); err != nil {
 			return fmt.Errorf("%s, [tool.errand] env: %v", filepath.Join(m.Dir, "pyproject.toml"), err)
 		}
-		if !own {
+		if d.DefaultEnv == "" {
 			d.DefaultEnv = py.Env
 		}
 		return nil
 	}
-	if own {
+	if d.DefaultEnv != "" {
 		return nil
 	}
 	rel, err := filepath.Rel(d.Root, m.Dir)
@@ -91,44 +98,27 @@ func (d *Document) Deduce(cwd string) error {
 	}
 	sub := filepath.ToSlash(rel)
 	name := BuildName(filepath.Base(m.Dir))
-	dflt := !d.develops(sub)
-	if _, declared := d.Envs[name]; !declared && name != "local" {
-		e, err := deduced(name, sub, m)
-		if err != nil {
-			return err
-		}
-		if d.Envs == nil {
-			d.Envs = map[string]Env{}
-		}
-		d.Envs[name] = e
-		if d.bare != nil {
-			d.bare[name] = e
-		}
+	if name == "local" {
+		name = "local-project"
 	}
-	if dflt {
-		d.DefaultEnv = name
+	e, err := deduced(name, sub, m)
+	if err != nil {
+		return err
 	}
+	if d.Envs == nil {
+		d.Envs = map[string]Env{}
+	}
+	d.Envs[name] = e
+	if d.bare != nil {
+		d.bare[name] = e
+	}
+	d.DefaultEnv = name
 	return nil
 }
 
 func within(root, at string) bool {
 	rel, err := filepath.Rel(root, at)
 	return err == nil && filepath.IsLocal(rel)
-}
-
-// develops: whether the default environment installs the package in that directory of the root
-func (d *Document) develops(sub string) bool {
-	for _, l := range d.Envs[d.DefaultEnv].Stack {
-		for _, p := range l.Strings("develop") {
-			if i := strings.Index(p, "["); i > 0 {
-				p = p[:i]
-			}
-			if path.Clean(filepath.ToSlash(p)) == sub {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // deduced: the environment a manifest says, `sub` being its directory from the root
@@ -198,7 +188,7 @@ func readCondaEnv(at string) (condaEnv, error) {
 	key, pipAt := "", -1 // the list one is in; where the items of `pip:` are, -1 out of it
 	for n, line := range strings.Split(strings.TrimPrefix(string(data), "\xef\xbb\xbf"), "\n") {
 		refuse := func(why string) (condaEnv, error) {
-			return c, fmt.Errorf("%s:%d: %s ( `%s` ): declare this environment in an errand-envs.py, or run on this machine as it is with `--env local`", at, n+1, why, strings.TrimSpace(line))
+			return c, fmt.Errorf("%s:%d: %s ( `%s` ): declare this environment in an errand-conf.py, or run on this machine as it is with `--env local`", at, n+1, why, strings.TrimSpace(line))
 		}
 		text := yamlLine(line)
 		item := strings.TrimSpace(text)

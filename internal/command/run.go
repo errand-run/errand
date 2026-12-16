@@ -52,6 +52,7 @@ type runOptions struct {
 	quiet, plain     bool
 	verbose, noQueue bool
 	noSetup          bool
+	noCheckout       bool           // --no-checkout: what is published, not the checkouts ( ADR 0056 )
 	scratch          bool           // --scratch: a run's directory goes once nothing came of it but what it printed ( ADR 0053 )
 	force            bool           // --force: what is in the way of a push, and is not errand's, is moved aside
 	keep             *filesync.Keep // --keep-remote[=PATH,…]: what is in the way of a push, and is not errand's, is left there as it is
@@ -65,12 +66,12 @@ type runOptions struct {
 	ranks            int            // --ranks: how many processes of the program
 	exclusive, batch bool
 	needs            queue.Needs
-	pull             []string           // --pull DIR: what else a run elsewhere brings back, from the project's root
-	data             []string           // --data ADDRESS: what the run reads, copied where it runs before it takes its turn ( ADR 0045 )
-	jobs             int                // -j N: how many runs of the command at a time
-	runner           string             // -r NAME: the runner asked, whatever the files say
-	words            []string           // the targets, and what is theirs
-	snap             *filesync.Snapshot // the files every push of the command sends, taken when it is given ( ADR 0046 )
+	pull             []string     // --pull DIR: what else a run elsewhere brings back, from the project's root
+	data             []string     // --data ADDRESS: what the run reads, copied where it runs before it takes its turn ( ADR 0045 )
+	jobs             int          // -j N: how many runs of the command at a time
+	runner           string       // -r NAME: the runner asked, whatever the files say
+	words            []string     // the targets, and what is theirs
+	files            *launchFiles // the files every push of the command sends, taken when it is given ( ADR 0046 )
 }
 
 // several: a value, split into several under `--grid=SEP`. Without a grid a value is one value; a comma where it
@@ -86,7 +87,7 @@ func (o *runOptions) several(what, value string) ([]string, error) {
 }
 
 // alone: the options that take no value
-var alone = map[string]bool{"-o": true, "-q": true, "-O": true, "--open": true, "-x": true, "--exclusive": true, "--batch": true, "--plain": true, "--no-setup": true, "--scratch": true,
+var alone = map[string]bool{"-o": true, "-q": true, "-O": true, "--open": true, "-x": true, "--exclusive": true, "--batch": true, "--plain": true, "--no-setup": true, "--no-checkout": true, "--scratch": true,
 	"--no-queue": true, "--force": true, "--keep-remote": true, "-v": true, "--verbose": true}
 
 // takesValue: whether the word after an option is its value
@@ -251,6 +252,8 @@ func parseRun(args []string) (runOptions, error) {
 			o.noQueue = true
 		case a == "--no-setup":
 			o.noSetup = true
+		case a == "--no-checkout":
+			o.noCheckout = true
 		case a == "--force":
 			o.force = true
 		case name == "--keep-remote":
@@ -368,7 +371,7 @@ func runMain(t *reach.Term, args []string) int {
 			}
 		}
 	}
-	doc, err := declaredFor(t, o.root, len(o.on) > 0)
+	doc, err := declared(t, o.root)
 	if err != nil {
 		t.Sayln("errand:", err)
 		return 1
@@ -382,7 +385,7 @@ func runMain(t *reach.Term, args []string) int {
 	if len(o.words) == 0 { // a bare `errand run`: what the project says it runs, written from its root
 		dflt := kit.Strs(doc.DefaultRun)
 		if len(dflt) == 0 {
-			t.Sayln("errand run: nothing to run. `errand run TARGET [ARGS…]`: a file of the project, a command, or `FILE::NAME` for what a file holds; `errand.default_run` says what a bare `errand run` runs")
+			t.Sayln("errand run: nothing to run. `errand run TARGET [ARGS…]`: a file of the project, a command, or `FILE::NAME` for what a file holds; `errand.project( default_run = [ … ] )` says what a bare `errand run` runs")
 			return 2
 		}
 		for _, target := range dflt {
@@ -436,6 +439,13 @@ func runMain(t *reach.Term, args []string) int {
 		t.Sayln("errand:", err)
 		return 1
 	}
+	checkouts := newCheckouts(t, doc, o.noCheckout, o.quiet)
+	for _, c := range choices {
+		if err := checkouts.ready(c.Env); err != nil {
+			t.Sayln("errand:", err)
+			return 1
+		}
+	}
 	// what the first word asks: `x::y` is what a file holds, for an entry runner; anything else is a file run whole,
 	// or a command ( read from the command line alone, never guessed from the project )
 	var whole, held []string
@@ -461,16 +471,20 @@ func runMain(t *reach.Term, args []string) int {
 	}
 	when := time.Now()
 	// what goes elsewhere is what the person had when they typed the command, whenever each run's turn to push comes
+	var far [][]project.Layer
 	for _, c := range choices {
-		if isElsewhere(doc.Envs[c.Env].Stack) && o.snap == nil {
-			snap, err := snapshotOf(doc)
-			if err != nil {
-				t.Sayln("errand: the files of the command could not be taken:", err)
-				return 1
+		for _, stack := range [][]project.Layer{doc.Envs[c.Env].Stack, doc.Envs[c.Env].Prepare} {
+			if isElsewhere(stack) {
+				far = append(far, stack)
 			}
-			o.snap = snap
-			defer snap.Release()
 		}
+	}
+	if len(far) > 0 {
+		if o.files, err = takeFiles(t, doc, far); err != nil {
+			t.Sayln("errand: the files of the command could not be taken:", err)
+			return 1
+		}
+		defer o.files.release()
 	}
 	var runs []aRun
 	for _, name := range names {
@@ -715,7 +729,7 @@ func (r aRun) run() int {
 	project.MarkOutputs(doc.OutputsDir(), doc.Root) // ( a run found in the store leads back to its project )
 	spec := runinfo.LaunchSpec{V: 1, Root: root, Outputs: doc.OutputsDir(), Cwd: cwd, Words: r.words, Env: r.envName,
 		Stack: r.env.Stack, Tags: r.tags, Params: params, When: kit.Seconds(r.when), Label: label, Own: o.own, Needs: o.needs,
-		Exclusive: o.exclusive, NoQueue: o.noQueue, Keep: o.batch, Batch: o.batch, NoSetup: o.noSetup, Verbose: o.verbose, Time: o.time, Ranks: o.ranks}
+		Exclusive: o.exclusive, NoQueue: o.noQueue, Keep: o.batch, Batch: o.batch, NoSetup: o.noSetup, Verbose: o.verbose, Time: o.time, Ranks: o.ranks, Checkouts: r.env.Takes}
 	if !o.batch { // nobody types to a run that is launched and left: pipes, its input ended
 		spec.Tty = ttyOf(t, o.plain)
 	}
@@ -728,6 +742,7 @@ func (r aRun) run() int {
 		spec.Tty.One, spec.Tty.Gutter, spec.Tty.Colors = true, 0, false
 	}
 	spec.BuildDir, spec.Src, spec.Requires, spec.Missing, spec.Tools = r.buildDir(), doc.Settings.Src, r.requires, r.missing, r.env.Tools
+	spec.Values = valuesFor(t, doc)
 	for _, address := range o.data { // what the run reads: copied where it runs, by the agent there, before its turn is taken
 		ask := runinfo.DataAsk{Address: address}
 		if a, err := data.Parse(address); err != nil {
@@ -1219,16 +1234,24 @@ func envsToChoose(doc *project.Document, o *runOptions) (map[string]map[string]a
 	out := map[string]map[string]any{}
 	if len(o.on) == 0 {
 		for name, e := range doc.Envs {
-			out[name] = e.Tags
+			if len(o.envs) > 0 || doc.ByTags(name) {
+				out[name] = e.Tags
+			}
 		}
 		return out, nil
+	}
+	byTags := map[string]bool{}
+	for name := range doc.Envs {
+		byTags[name] = doc.ByTags(name)
 	}
 	composed, err := doc.On(o.on)
 	if err != nil {
 		return nil, err
 	}
-	for name := range composed {
-		out[name] = doc.Envs[name].Tags
+	for name, c := range composed {
+		if by, known := byTags[c.Env]; len(o.envs) > 0 || by || !known {
+			out[name] = doc.Envs[name].Tags
+		}
 	}
 	dflt := doc.DefaultEnv
 	if dflt == "" {
@@ -1271,4 +1294,14 @@ func envNames(doc *project.Document) []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// valuesFor: the plain values the declarations offer a run ( ADR 0055 ), none when they do not fit in a variable
+func valuesFor(t *reach.Term, doc *project.Document) map[string]any {
+	if b, err := json.Marshal(doc.Values); err == nil && len(b) > runinfo.ValuesMost {
+		t.Sayf("  the values of the errand-conf.py files are %d KB, more than the %d a run is given: errand.value and errand.need find none. "+
+			"A large table goes in a file the run reads\n", len(b)>>10, runinfo.ValuesMost>>10)
+		return nil
+	}
+	return doc.Values
 }

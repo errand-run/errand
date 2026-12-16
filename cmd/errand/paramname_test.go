@@ -9,7 +9,7 @@ import (
 func TestAParameterAsItIsDeclared(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", "import errand\n")
+	p.write("errand-conf.py", "import errand\n")
 	p.write("e.py", `import errand
 if p := errand.experiment( "e", alpha_all = errand.Param( 0 ) ):
     print( "alpha_all", p.alpha_all )

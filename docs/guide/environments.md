@@ -4,7 +4,7 @@ An environment is a name for a place to run: a stack of **layers**, read outside
 command from "run this" to the process that actually runs it.
 
 ```python
-# errand-envs.py
+# errand-conf.py
 import errand
 
 errand.envs[ "local" ] = errand.Env( [ errand.Micromamba( "myenv", python = "3.13", requirements = "requirements.txt" ) ] )
@@ -35,18 +35,16 @@ you into the same place to look around.
 
 ## Where they are declared
 
-Environments go in the project's `errand-*.py` files, at its root, conventionally
-**`errand-envs.py`**. That file can be committed as long as it names no machine. What only this
-machine knows — a host name, a scratch path — goes in an untracked **`errand-vars.py`**, read first,
-and the other files ask for it with `errand.value`:
+In an **`errand-conf.py`**: the project's, at its root, or one above it, for all the projects below. What only you know — a
+host name, a scratch path — goes in your own, `~/.errand/errand-conf.py`, read first, and the others ask for it with `errand.value`:
 
 ```python
-# errand-vars.py -- not tracked
+# ~/.errand/errand-conf.py
 cluster_host = "login.hpc"
 ```
 
 ```python
-# errand-envs.py -- tracked
+# errand-conf.py of the project
 errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = errand.value( "cluster_host", "login.hpc" ) ), … ] )
 ```
 
@@ -54,19 +52,18 @@ See [What only this machine can supply](./configuration#what-only-this-machine-c
 
 ## With nothing declared
 
-Where no environment is declared, the project's own files say it: the nearest `uv.lock`, `environment.yml`, `pyproject.toml` or
-`requirements.txt` above the directory you are in. errand builds that environment once, here or on the machine you name:
+Where the project declares no environment, its own files say it: the nearest `uv.lock`, `environment.yml`, `pyproject.toml` or
+`requirements.txt` from the directory you are in up to the root. errand builds that environment once, here or on the machine you name:
 
 ```bash
-cd ~/code/waves                              # a pyproject.toml, no errand-*.py
+cd ~/code/waves                              # a pyproject.toml, no errand-conf.py
 errand run 'tests/**::*'                     # in the environment `waves`: its dependencies, and its extras and groups dev, test, tests
 errand run --on lmo python train.py          # the same on a machine: `lmo-waves`
 errand run --env local python train.py       # this machine as it is
 ```
 
-`errand envs` shows it, and the file it comes from. Below a directory that declares environments, the project's own file is
-nearer and wins, unless the default environment there already installs the project ( `develop` ). A project chooses in its
-`pyproject.toml`:
+`errand envs` shows it, and the file it comes from. The environments declared in a directory above are there by their names. To run
+in one of them, a project says so in its `errand-conf.py` ( `errand.project( default_env = "gpu" )` ), or in its `pyproject.toml`:
 
 ```toml
 [tool.errand]
@@ -102,7 +99,7 @@ errand envs
 ```
 
 One line per environment, by name: its state, its stack, then its [tags](./tags) when it has some,
-and `<- default` on the one `errand.default_env` names.
+and `<- default` on the one `default_env` names.
 
 `stale` and `not built` need no action from you: the next command that uses the environment builds
 it first. The state of an environment on another machine is asked of that machine; `unreachable`
@@ -116,18 +113,18 @@ errand run --grid=, --env local,gpu python train.py   # several: one run in each
 errand run python train.py                       # the default
 ```
 
-With no `--env`, `errand.default_env = "name"` decides; without it, the first environment the
-project declared ( never one a [package provides](#environments-a-package-provides) ); with no
-environment at all, this machine as it is: a `.py` runs on the `python` of its `PATH`.
+With no `--env`, `errand.project( default_env = "name" )` decides; without it, the first environment the
+project's own file declared ( never one a [package provides](#environments-a-package-provides) ); then
+what [its files say](#with-nothing-declared); with nothing at all, this machine as it is: a `.py` runs on the `python` of its `PATH`.
 [Several runs: grids](./matrices) covers `--grid`. Environments can also carry tags and be chosen by them: see
 [Choosing among environments (tags)](./tags).
 
 ## Share pieces with plain Python
 
-Project files are ordinary Python, and a stack is an ordinary list:
+The file is ordinary Python, and a stack is an ordinary list:
 
 ```python
-# errand-envs.py
+# errand-conf.py
 import errand
 
 CUDA = [ errand.Apptainer( image = "containers/cuda.sif", recipe = "containers/cuda.def",
@@ -141,11 +138,10 @@ errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "gpu-box" ) ] + CUDA
 
 ## Machines
 
-Where work runs is written once, for whoever uses the machine, in an `errand-machines.py` in your configuration directory
-( `~/.config/errand`, or `$ERRAND_CONFIG_DIR` ) or in any directory above the project, the nearest saying last:
+Where work runs is written once, for whoever uses the machine, in your own file:
 
 ```python
-# ~/.config/errand/errand-machines.py
+# ~/.errand/errand-conf.py
 import errand
 
 errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]
@@ -162,10 +158,51 @@ errand run --on lmo,jz --grid=, python train.py     # the default environment, o
 errand envs                                          # lists the machines too; `errand envs --on lmo` what is on it
 ```
 
-The pair is named `<machine>-<env>`; an environment the project declared under that name is used as written. Only
-`errand-machines.py` is read from above: the environments of a directory above are not merged into the projects below it, and a
-directory with only that file is not a project. In a project's own files `errand.machines[ "lmo" ]` is there to build on:
+The pair is named `<machine>-<env>`; an environment the project declared under that name is used as written. In any
+`errand-conf.py` read after it, `errand.machines[ "lmo" ]` is there to build on:
 `[ *errand.machines[ "lmo" ], errand.Micromamba( … ) ]`. [ADR 0052](/adr/0052-a-machine-is-declared-once-an-environment-runs-on-it).
+
+## The packages you work on
+
+You work on `waves` and on `loom`, which it needs: its `pyproject.toml` asks for `loom-ffi`, published, and you want the one
+beside it, as it is on your disk. Say where your copies are, once, above them both:
+
+```python
+# ~/code/errand-conf.py
+import errand
+
+errand.checkout( "./loom" )
+errand.checkout( "./kit" )
+```
+
+Every environment errand builds that needs one of them takes it from there, in place of the published one, declared or deduced,
+here and on a machine. What the checkouts themselves need follows, as do the other checkouts they need, and their extras
+( `loom-ffi[cuda]` ). Nothing is written in the projects, whose `pyproject.toml` still says what is true for others.
+
+```text
+  checkout loom-ffi: ../loom ( 1a2b3c4, changed since )
+```
+
+On a machine, **the copy holds the project and the checkouts it takes, all as they were when you launched, and nothing else**: a
+run never reads a neighbour from an earlier push. The run's `result.json` says which it took, each with its commit.
+`errand run --no-checkout` takes what is published.
+
+A checkout is known by the name in its `pyproject.toml`, `Cargo.toml` or `package.json`, by that of its directory, or by the one you
+give: `errand.checkout( "./v2", name = "loom" )`.
+
+**For another language, or files**, nothing tells errand that the project needs it: the project says so.
+
+```python
+# errand-conf.py of the project
+errand.project( )
+errand.uses( "meshes", "solver" )
+```
+
+They go with the project, and their paths are in `$ERRAND_CHECKOUT_MESHES` and `$ERRAND_CHECKOUT_SOLVER`, here and over there. For
+cargo, a `[patch]` or a `path` dependency that names `../solver` finds it at the same place.
+[ADR 0056](/adr/0056-checkouts-are-said-once-and-go-with-the-project).
+
+Not done: an environment of yours ( a `Venv`, a `Micromamba` that is only named ) is used as it is, and nothing is installed in an image.
 
 ## What goes where
 
@@ -191,7 +228,7 @@ prepare in one allocation ( CPUs to compile ) and run in another ( a GPU ), writ
 copy what they share:
 
 ```python
-# errand-envs.py
+# errand-conf.py
 login = [ errand.Ssh( host = "login.hpc" ), errand.Store( "$WORK/errand" ) ]
 image = errand.Apptainer( image = "containers/cuda.sif" )   # both phases: same compiler, same libraries
 
@@ -270,10 +307,10 @@ installed. A provider answers the paths of the files it read: errand reads the p
   [`Missing`](./layers/missing) that says what to write where.
 - A layer must be complete where it is written: an `Apptainer` with neither `image` nor `recipe`, a
   `Micromamba` with neither a `name` nor contents, is an error of the file that declares it.
-- Providers run after `errand-vars.py`, so they can read `errand.value`, and before the project's
-  other files, which have the last word: they can redefine an environment, or change it in place
+- Providers run after your file and those above the project, so they can read `errand.value`, and before the project's
+  own, which has the last word: it can redefine an environment, or change it in place
   ( `errand.envs[ "mylib-linux" ].stack.append( … )` ).
-- They run only for a project, a directory with an `errand-*.py` ( or `--root DIR` with
+- They run only where an `errand-conf.py` is read ( or `--root DIR` with
   `ERRAND_PROVIDERS` set ): elsewhere no Python is read. A provider that fails is reported and skipped.
 
 ## Next

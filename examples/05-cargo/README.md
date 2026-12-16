@@ -1,13 +1,13 @@
 # 05 — a cargo crate
 
 An ordinary crate, with unit tests in `src/lib.rs` and an integration test in `tests/coverage.rs`.
-Nothing in it knows about errand; `errand-project.py` only puts the cargo runner in place.
+Nothing in it knows about errand; `errand-conf.py` only puts the cargo runner in place.
 
 ```
 Cargo.toml          an ordinary crate, no dependencies
 src/lib.rs          the library and its unit tests: one test target
 tests/coverage.rs   an integration test: another test target
-errand-project.py   errand.runners.replace( errand.Cargo( ) ), and a default_run
+errand-conf.py      errand.runners.replace( errand.Cargo( ) ), and a default_run
 ```
 
 It needs `cargo`.

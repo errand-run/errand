@@ -12,33 +12,40 @@ import (
 	"github.com/errand-run/errand/internal/reach"
 )
 
+// ValuesMost: how much the values of a run may be, written down: they go in a variable, which has a size
+const ValuesMost = 100 << 10
+
 // LaunchSpec is what a run is, said before it exists.
 type LaunchSpec struct {
-	V         int             `json:"v"`
-	Root      string          `json:"root"`    // the project, where it runs ( as ssh's `cd` reads it: from the home folder )
-	Outputs   string          `json:"outputs"` // where errand writes for it; "": `errand-outputs` in the root
-	Cwd       string          `json:"cwd"`     // where the command starts: from the root, unless absolute
-	File      string          `json:"file"`    // the target, from the root, when it is a file of the project
-	Words     []string        `json:"words"`   // the target, and what is the target's
-	Env       string          `json:"env"`
-	Stack     []project.Layer `json:"stack"` // what is left of the environment's, on this machine
-	Tags      map[string]any  `json:"tags"`
-	Params    map[string]any  `json:"params"` // what tells this run from its siblings: the tags chosen
-	When      float64         `json:"when"`   // one stamp for the whole command
-	Label     string          `json:"label"`
-	Own       bool            `json:"own"`
-	Needs     queue.Needs     `json:"needs"`
-	Exclusive bool            `json:"exclusive"`
-	NoQueue   bool            `json:"no_queue"`
-	Keep      bool            `json:"keep"`     // it goes on when nobody follows it
-	Batch     bool            `json:"batch"`    // nobody follows it yet
-	Python    string          `json:"python"`   // the interpreter to try first, when no layer chose one
-	NoSetup   bool            `json:"no_setup"` // the environment used as it is: nothing built, nothing brought up to date
-	Verbose   bool            `json:"verbose"`
-	Version   string          `json:"version,omitempty"` // the version of the copy's files it reads, made by the push of its command ( ADR 0046 )
-	Time      string          `json:"time,omitempty"`    // how long it may take, for a batch system ( `--time` )
-	Ranks     int             `json:"ranks,omitempty"`   // how many processes of the program ( `--ranks` ): what it needs is one rank's
-	MPI       string          `json:"mpi,omitempty"`     // what the batch system's launcher speaks to the ranks, when its layer says
+	V       int      `json:"v"`
+	Root    string   `json:"root"`    // the project, where it runs ( as ssh's `cd` reads it: from the home folder )
+	Outputs string   `json:"outputs"` // where errand writes for it; "": `errand-outputs` in the root
+	Cwd     string   `json:"cwd"`     // where the command starts: from the root, unless absolute
+	File    string   `json:"file"`    // the target, from the root, when it is a file of the project
+	Words   []string `json:"words"`   // the target, and what is the target's
+	Env     string   `json:"env"`
+	// the checkouts it takes ( ADR 0056 ); and what the project is, for a run elsewhere: its copy there has no git
+	Checkouts []project.Checkout `json:"checkouts,omitempty"`
+	Commit    *string            `json:"commit,omitempty"`
+	Dirty     bool               `json:"dirty,omitempty"`
+	Stack     []project.Layer    `json:"stack"` // what is left of the environment's, on this machine
+	Tags      map[string]any     `json:"tags"`
+	Params    map[string]any     `json:"params"` // what tells this run from its siblings: the tags chosen
+	When      float64            `json:"when"`   // one stamp for the whole command
+	Label     string             `json:"label"`
+	Own       bool               `json:"own"`
+	Needs     queue.Needs        `json:"needs"`
+	Exclusive bool               `json:"exclusive"`
+	NoQueue   bool               `json:"no_queue"`
+	Keep      bool               `json:"keep"`     // it goes on when nobody follows it
+	Batch     bool               `json:"batch"`    // nobody follows it yet
+	Python    string             `json:"python"`   // the interpreter to try first, when no layer chose one
+	NoSetup   bool               `json:"no_setup"` // the environment used as it is: nothing built, nothing brought up to date
+	Verbose   bool               `json:"verbose"`
+	Version   string             `json:"version,omitempty"` // the version of the copy's files it reads, made by the push of its command ( ADR 0046 )
+	Time      string             `json:"time,omitempty"`    // how long it may take, for a batch system ( `--time` )
+	Ranks     int                `json:"ranks,omitempty"`   // how many processes of the program ( `--ranks` ): what it needs is one rank's
+	MPI       string             `json:"mpi,omitempty"`     // what the batch system's launcher speaks to the ranks, when its layer says
 	// what a run that asks for what it does not have is made again with ( agent/rerun.go ): how many times it was already, the
 	// words that tell its tool which entries, and -- inside a container -- the spec as the machine's agent was given it,
 	// which routes a run made again as it routed the first
@@ -63,6 +70,7 @@ type LaunchSpec struct {
 	// what a run is handed of its project: its own sources, and where its environment's builds go, from the root
 	Tools    map[string]any    `json:"tools,omitempty"` // the environment's own names for its tools
 	Src      []string          `json:"src,omitempty"`
+	Values   map[string]any    `json:"values,omitempty"` // the plain values of the errand-conf.py files ( ADR 0055 )
 	BuildDir string            `json:"build_dir,omitempty"`
 	Requires *project.Requires `json:"requires,omitempty"`
 	Missing  string            `json:"missing,omitempty"` // what to say when its program is not there

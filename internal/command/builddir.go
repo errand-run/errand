@@ -44,9 +44,15 @@ func buildDirMain(t *reach.Term, args []string) int {
 		return 1
 	}
 	envName, e, err := doc.Env(env)
+	if err == nil {
+		err = newCheckouts(t, doc, false, true).ready(envName)
+	}
 	if err != nil {
 		t.Sayln("errand:", err)
 		return 1
+	}
+	if its, ok := doc.Envs[envName]; ok {
+		e = its
 	}
 	if doc.Settings.Build != "" && name == project.MainBuild { // the project's to choose, and to tidy
 		at := filepath.FromSlash(doc.BuildHere(envName))

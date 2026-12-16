@@ -290,6 +290,7 @@ func (a *Place) inside(stack []project.Layer, root string, tags map[string]any, 
 	if st, err := os.Stat(kit.ShortDir()); err == nil && st.IsDir() {
 		binds = append(binds, kit.ShortDir())
 	}
+	binds = append(binds, layer.CheckoutsNamed(stack[at+1:], root)...)
 	cmd, err := layer.Enter(stack[at], ctx, binds, []string{kit.SelfPath(), "place", "--dir", dir, "--inside", "--parent", a.Dir})
 	if err == nil {
 		cmd, err = layer.Wrap(stack[:at], cmd, ctx)

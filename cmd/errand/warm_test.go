@@ -12,11 +12,11 @@ import (
 func TestWarmStarts(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "warm" ] = errand.Env( [ errand.Vars( { "V": "1" } ), errand.Preload( "slowlib" ) ] )
 errand.envs[ "not" ] = errand.Env( [ errand.Missing( "a Mac reachable by ssh", hint = "name one in hosts.py" ) ] )
 errand.envs[ "nix" ] = errand.Env( [ errand.Nix( shell = "dev" ) ] )
-errand.default_env = "warm"
+errand.project( default_env = "warm" )
 `)
 	libs := filepath.Join(filepath.Dir(p.root), "libs")
 	imported := filepath.Join(libs, "imported")

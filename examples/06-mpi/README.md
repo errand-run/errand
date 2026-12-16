@@ -5,7 +5,7 @@ An MPI program that exchanges data between its ranks, run here and on a cluster 
 ```
 heat.py               the heat equation on [0, 1], split over the ranks: halo swaps, an allreduce
 test_heat.py          two entries whose bodies are the program of one rank: a test, a benchmark
-errand-envs.py        `here` ( micromamba, MPICH ) and `cluster` ( ssh, Slurm, Apptainer )
+errand-conf.py        `here` ( micromamba, MPICH ) and `cluster` ( ssh, Slurm, Apptainer )
 containers/mpi.def    the image: Ubuntu, Open MPI with PMIx, mpi4py
 ```
 
@@ -23,7 +23,7 @@ errand run --ranks 2 'test_heat.py::heat' --n 2000000
 
 ## On a cluster
 
-Change the host, the root and, if needed, the partition in `errand-envs.py`, then:
+Change the host, the root and, if needed, the partition in `errand-conf.py`, then:
 
 ```bash
 errand setup --env cluster              # the image, built over there

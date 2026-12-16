@@ -12,7 +12,7 @@ import (
 
 func TestAManifestThatDoesNotSayWhose(t *testing.T) {
 	p := newPlace(t)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\" ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\" ) ] )\n")
 	p.write("job.sh", "#!/bin/sh\necho ran\n")
 	p.write("a.txt", "a\n")
 	if o := p.errand("", "run", "--env", "box", "./job.sh"); o.code != 0 {
@@ -36,7 +36,7 @@ func TestACopyRemovedByHand(t *testing.T) {
 	for _, alive := range []bool{true, false} {
 		t.Run(fmt.Sprint("agent alive ", alive), func(t *testing.T) {
 			p := newPlace(t)
-			p.write("errand-envs.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\" ) ] )\n")
+			p.write("errand-conf.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\" ) ] )\n")
 			p.write("job.sh", "#!/bin/sh\necho ran\n")
 			if o := p.errand("", "run", "--env", "box", "./job.sh"); o.code != 0 {
 				t.Fatalf("exit %d %q", o.code, o.err)

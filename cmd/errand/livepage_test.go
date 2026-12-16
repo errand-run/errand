@@ -21,7 +21,7 @@ func TestThePageOfARunThatGoesElsewhere(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.env = append(p.env, "ERRAND_NO_BROWSER=1")
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
 	p.write("see.sh", `#!/bin/sh
 cd "$ERRAND_OUT_DIR"; mkdir -p scene.sviz/frames deep/er; echo '{"a": 1}' > deep/er/x.json; echo "<p>scene</p>" > scene.sviz/index.html
 name() {

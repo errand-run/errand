@@ -26,14 +26,14 @@ lists every run. → [Every run, live in the browser](./web)
 ## 2. Declare a place
 
 ```bash
-errand init      # writes a commented errand-envs.py
+errand init      # writes a commented errand-conf.py
 ```
 
 Uncomment and adapt it. Each environment is a stack of [layers](./environments), read from the
 outside in: *that machine, an allocation on it, a container, your command*.
 
 ```python
-# errand-envs.py
+# errand-conf.py
 import errand
 
 errand.envs[ "local" ]   = errand.Env( [ errand.Micromamba( "myproject", python = "3.13",

@@ -11,6 +11,7 @@ import dataclasses
 import hashlib
 import itertools
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -18,7 +19,7 @@ from . import config, layers as L, local, runner
 
 V = 1
 # What writes the document: raised when it says more than it did, so that a document kept by an older writer is made again.
-REV = 7
+REV = 8
 
 
 class Writer:
@@ -162,37 +163,87 @@ def local_store( w: Writer, said ) -> str | None:
     return said.path
 
 
+# the fields of a layer that name a file of the project that declares it
+PATHS = ( "recipe", "requirements", "flake", "manifest", "project", "also" )
+
+
+def bound( env, root: Path ) -> str | None:
+    """Why an environment declared above the project can only run from where it is declared: it names files of that directory, which a
+    run of this project does not bring. `develop` is not one of them: what it names goes with the project."""
+    for layer in ( *env.stack, *( env.prepare or ( ) ) ):
+        for k in PATHS:
+            if getattr( layer, k, None ):
+                return f"{type( layer ).__name__}( {k} = … )"
+        image = getattr( layer, "image", None )
+        if isinstance( image, str ) and isinstance( layer, L.Apptainer ) and image and not image.startswith( ( "/", "~", "$" ) ) and "://" not in image:
+            return f"{type( layer ).__name__}( image = … )"
+        if "{root}" in repr( layer ):
+            return "`{root}`"
+    return None
+
+
+def moved( stack: list, where: Path, root: Path ) -> list:
+    """a stack declared above the project, its `develop` said from the project's root"""
+    out = [ ]
+    for l in stack:
+        if getattr( l, "develop", None ):
+            l = dataclasses.replace( l, develop = [ Path( os.path.relpath( where / p, root ) ).as_posix() for p in l.develop ] )
+        out.append( l )
+    return out
+
+
+def seen( p: Path, root: Path ) -> dict:
+    st = p.stat()
+    return { "path": p.name if p.parent == root else str( p ), "size": st.st_size, "mtime": st.st_mtime, "sha256": hashlib.sha256( p.read_bytes() ).hexdigest() }
+
+
+def plain( v ):
+    """a value that can be written down whole, or None"""
+    if isinstance( v, ( list, tuple ) ):
+        return [ plain( x ) for x in v ]
+    if isinstance( v, dict ):
+        return { k: plain( x ) for k, x in v.items() if isinstance( k, str ) }
+    if isinstance( v, Path ):
+        return str( v )
+    return v if isinstance( v, ( str, int, float, bool ) ) else None
+
+
 def document( root: Path ) -> dict:
     import errand
-    files = [ ]
-    for p in config.config_files( root ):
-        st = p.stat()
-        files.append( { "path": p.name, "size": st.st_size, "mtime": st.st_mtime, "sha256": hashlib.sha256( p.read_bytes() ).hexdigest() } )
+    root = Path( root ).resolve()
+    files = [ seen( p, root ) for p in config.conf_files( root ) ]
     config.load( root )
-    for p in config.machine_files( root ):             # what declares machines, from above the root: said by its whole path
-        if p.resolve().parent != Path( root ).resolve():
-            st = p.stat()
-            files.append( { "path": str( p ), "size": st.st_size, "mtime": st.st_mtime, "sha256": hashlib.sha256( p.read_bytes() ).hexdigest() } )
+    files += [ seen( p, root ) for p in dict.fromkeys( config.imported ) if p.is_file() ]
     for p in dict.fromkeys( config.read_too ):          # what the providers read: said by its whole path
-        p = p if p.is_absolute() else Path( root ) / p
+        p = p if p.is_absolute() else root / p
         if p.is_file():
-            st = p.stat()
-            files.append( { "path": str( p ), "size": st.st_size, "mtime": st.st_mtime, "sha256": hashlib.sha256( p.read_bytes() ).hexdigest() } )
-    w = Writer()
-    envs = { name: w.env( name, env ) for name, env in config.envs.items() }
+            files.append( { **seen( p, root ), "path": str( p ) } )
+    w, envs, own = Writer(), { }, [ ]
+    for name, env in config.envs.items():
+        above = env.where is not None and env.where != root and id( env ) not in config.provided
+        if above and not bound( env, root ):
+            env.stack, env.prepare = moved( env.stack, env.where, root ), env.prepare and moved( env.prepare, env.where, root )
+        envs[ name ] = w.env( name, env )
+        if above:
+            envs[ name ][ "above" ] = str( env.where )
+            envs[ name ][ "bound" ] = bound( env, root )
+        elif not envs[ name ][ "provided" ]:
+            own.append( name )
     machines = { name: w.stack( layers, f"machines.{name}", None )[ 0 ] for name, layers in config.machines.items() }
     return { "v": V, "rev": REV, "errand": errand.__version__, "root": str( root ),
              "files": files, "settings": w.value( dataclasses.asdict( config.settings ), "settings" ),
-             "default_env": errand.default_env, "default_run": w.value( errand.default_run, "default_run" ),
+             "default_env": errand._default_env, "default_run": errand._default_run,
              "local_store": local_store( w, errand.local_store ),
-             "first_env": next( ( n for n, e in envs.items() if not e[ "provided" ] ), None ),      # the default, when none is named
-             "envs": envs, "machines": machines, "runners": { name: w.runner( name, r ) for name, r in runner.runners.items() }, "not_data": w.not_data }
+             "first_env": own[ 0 ] if own else None,      # the default, when none is named: the project's own first
+             "envs": envs, "machines": machines, "checkouts": [ { "path": p, "name": n } for p, n in config.checkouts.items() ],
+             "uses": list( config.used ), "values": { k: plain( v ) for k, v in local.values().items() if plain( v ) is not None },
+             "runners": { name: w.runner( name, r ) for name, r in runner.runners.items() }, "not_data": w.not_data }
 
 
 def main( argv = None ) -> int:
     argv = list( sys.argv[ 1 : ] if argv is None else argv )
     out, sys.stdout = sys.stdout, sys.stderr                # ( what a project's file prints is not the document )
-    doc = document( Path( argv[ 0 ] ).resolve() if argv else local.project_root() )
+    doc = document( Path( argv[ 0 ] ) if argv else local.project_root() )
     print( json.dumps( doc, indent = 1 ), file = out )
     return 0
 

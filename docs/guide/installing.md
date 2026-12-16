@@ -23,7 +23,7 @@ Linux, macOS or Windows. What pip puts in place is the program itself: one file,
 other systems, and nothing needs installing on a machine reached over [`Ssh`](./layers/ssh#nothing-to-install-over-there), in a
 container, in a Windows guest: errand sends itself.
 
-A Python, 3.8 or later, reads a project's `errand-*.py`: the one of the environment errand is installed in, else the `python3` on the
+A Python, 3.8 or later, reads a project's `errand-conf.py`: the one of the environment errand is installed in, else the `python3` on the
 path; `ERRAND_DECLARE_PYTHON` names another. It needs nothing installed. A package that declares environments for its users
 (`errand.providers`) is found when it is installed in that Python.
 

@@ -11,8 +11,8 @@ import (
 // next command ( ADR 0046 )
 func TestARunPushesTheFilesOfItsCommand(t *testing.T) {
 	p := newPlace(t)
-	p.write("errand-envs.py", `import errand
-errand.configure( exclude = [ "/.here" ] )
+	p.write("errand-conf.py", `import errand
+errand.project( exclude = [ "/.here" ] )
 errand.envs[ "local" ] = errand.Env( [ ] )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)

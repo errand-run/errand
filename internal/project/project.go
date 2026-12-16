@@ -1,4 +1,4 @@
-// Package project reads what a project declares ( ADR 0031 ): its `errand-*.py`, evaluated by errand's Python where
+// Package project reads what a project declares ( ADR 0031 ): the `errand-conf.py` files, evaluated by errand's Python where
 // a command is typed, as one JSON document. This program never reads a project's file itself; a command that changes
 // nothing starts no Python: the document is kept beside the project's state, with what it was made from.
 package project
@@ -47,6 +47,12 @@ type Env struct {
 	Needs    map[string]any `json:"needs"`
 	Provided bool           `json:"provided"`
 	From     string         `json:"from,omitempty"` // the file of the project it was deduced from ( ADR 0054 )
+	// declared above the project ( ADR 0055 ): in which directory; and what of that directory it names, which a run of
+	// this project does not bring: it runs only from there
+	Above string `json:"above,omitempty"`
+	Bound string `json:"bound,omitempty"`
+	// the checkouts it takes, for the command that chose it ( ADR 0056 )
+	Takes []Checkout `json:"takes,omitempty"`
 }
 
 type File struct {
@@ -71,6 +77,14 @@ type NotData struct {
 	Why   string `json:"why"`
 }
 
+// Checkout: a working copy, and its name: the one it was given, if any. Of one a run took: what it was then
+type Checkout struct {
+	Path   string  `json:"path"`
+	Name   string  `json:"name"`
+	Commit *string `json:"commit,omitempty"`
+	Dirty  bool    `json:"dirty,omitempty"`
+}
+
 // Document is everything a project declares.
 type Document struct {
 	V          int                `json:"v"`
@@ -84,7 +98,10 @@ type Document struct {
 	DefaultRun any                `json:"default_run"`
 	LocalStore string             `json:"local_store"` // `errand.local_store`, as said ( ADR 0050 ); "": ~/.cache/errand
 	Envs       map[string]Env     `json:"envs"`
-	Machines   map[string][]Layer `json:"machines"` // where work can run, by name ( ADR 0052 )
+	Machines   map[string][]Layer `json:"machines"`  // where work can run, by name ( ADR 0052 )
+	Checkouts  []Checkout         `json:"checkouts"` // where one's working copies are ( ADR 0056 )
+	Uses       []string           `json:"uses"`      // those the project says it needs
+	Values     map[string]any     `json:"values"`    // the plain values of the files, which a run is given
 	Runners    map[string]Runner  `json:"runners"`
 	NotData    []NotData          `json:"not_data"`
 	// the surroundings it was read in: those of whoever typed the command ( nil: this process's )
@@ -113,25 +130,36 @@ func lookup(environ []string, name string) string {
 	return out
 }
 
-// FindRoot: the nearest directory, from `start` up, that holds a project file ( `errand-*.py` ); `start` itself, and
-// false, when there is none: a directory nobody declared anything about is a project all the same, with nothing in it but
-// the environment its own files say ( a `pyproject.toml`, ADR 0054 ), whose directory is then the root.
+// FindRoot: the project a directory is in: the nearest one from it up ( IsProject ), short of the user's home directory for
+// one nobody said; else the nearest with a `requirements.txt`; else the directory itself, which is a project all the same,
+// with nothing in it. And whether some file declares something for it.
 func FindRoot(start string) (string, bool) {
 	here, err := filepath.Abs(start)
 	if err != nil {
 		return start, false
 	}
-	for d := here; ; d = filepath.Dir(d) {
-		if HasFiles(d) {
-			return d, true
+	root, home := "", lookup(nil, "HOME")
+	for d := here; root == ""; d = filepath.Dir(d) {
+		if SaysProject(d) || d != home && d != filepath.Dir(d) && IsProject(d) {
+			root = d
 		}
 		if d == filepath.Dir(d) {
-			if m, ok := ManifestAbove(here, ""); ok {
-				return m.Dir, false
-			}
-			return here, false
+			break
 		}
 	}
+	if root == "" {
+		root = here
+		if m, ok := ManifestAbove(here, ""); ok {
+			root = m.Dir
+		}
+	}
+	return root, Declared(root, nil)
+}
+
+// Declared: whether some file declares something for the project at `root` -- or one that is not read any more is there,
+// which reading them says
+func Declared(root string, environ []string) bool {
+	return len(ConfFiles(root, environ)) > 0 || len(formerFiles(root, environ)) > 0
 }
 
 // OutputsDir: where everything errand writes for the project goes -- in the store here, by project ( ADR 0050 ):
@@ -262,7 +290,7 @@ func (d *Document) Env(name string) (string, Env, error) {
 }
 
 func empty(root string) *Document {
-	return &Document{V: 1, Rev: 7, Root: root, Envs: map[string]Env{}, Runners: Builtin()}
+	return &Document{V: 1, Rev: 8, Root: root, Envs: map[string]Env{}, Runners: Builtin()}
 }
 
 // kept: the document as last read, in errand's directory here ( not the store: the store is said in it )
@@ -284,7 +312,7 @@ func hashOf(path string) string {
 // fresh: the document still says what the files say -- the same project files, each as it was ( its size and date,
 // or, its date having moved, its contents )
 func fresh(d *Document, root string, environ []string) bool {
-	if d.V != 1 || d.Rev < 7 || d.Root != root || len(d.NotData) > 0 { // ( an older writer said less: asked again )
+	if d.V != 1 || d.Rev < 8 || d.Root != root || len(d.NotData) > 0 { // ( an older writer said less: asked again )
 		return false
 	}
 	known := map[string]bool{}
@@ -302,13 +330,7 @@ func fresh(d *Document, root string, environ []string) bool {
 			return false
 		}
 	}
-	here, _ := filepath.Glob(filepath.Join(root, "errand-*.py"))
-	for _, p := range here {
-		if !known[p] {
-			return false
-		}
-	}
-	for _, p := range MachineFiles(root, environ) { // ( one that was not there when the document was made )
+	for _, p := range ConfFiles(root, environ) { // ( one that was not there when the document was made )
 		if !known[p] {
 			return false
 		}
@@ -331,16 +353,6 @@ func Python(environ []string) string {
 		}
 	}
 	return "python3"
-}
-
-// LoadMachines: what the directory at `root` declares, though no project file is in it: the machines, which a command
-// that asks for them reads from the user's directory and those above
-func LoadMachines(root string, environ []string) (*Document, error) {
-	d, err := declarations(root, true, environ)
-	if _, deduced := manifestIn(root); err == nil && deduced {
-		err = d.marks()
-	}
-	return d, err
 }
 
 // Load: what the project at `root` declares, read in this process's surroundings
@@ -368,6 +380,9 @@ func declarations(root string, declared bool, environ []string) (*Document, erro
 		d := empty(root)
 		d.environ = environ
 		return d, nil
+	}
+	if err := refuseFormer(root, environ); err != nil {
+		return nil, err
 	}
 	guess := empty(root)
 	guess.environ = environ

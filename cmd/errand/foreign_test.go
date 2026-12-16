@@ -14,7 +14,7 @@ import (
 // never stops on it -- the run's own files went into its record ( ADR 0048 )
 func TestWhatARunChangesInItsPlaceGoesWithTheNextPush(t *testing.T) {
 	p := newPlace(t)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.write("job.sh", "#!/bin/sh\ncat data.txt\n")
@@ -46,7 +46,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 // What errand wrote, changed over there and brought back, is no change behind its back any more
 func TestWhatIsBroughtBackIsNoObstacle(t *testing.T) {
 	p := newPlace(t)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", ) ] )\n")
 	p.write("job.sh", "#!/bin/sh\n[ -n \"$1\" ] && echo \"$1\" > data/a.txt; echo ran\n")
 	p.write("data/a.txt", "one\n")
 	run := func(pull bool, arg string) outcome {
@@ -76,7 +76,7 @@ func TestWhatIsBroughtBackIsNoObstacle(t *testing.T) {
 // A push that is cut, its agent killed, leaves what it wrote errand's
 func TestAPushThatIsCut(t *testing.T) {
 	p := newPlace(t)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", ) ] )\n")
 	p.write("job.sh", "#!/bin/sh\necho ran\n")
 	big := strings.Repeat("0123456789abcdef", 1<<12)
 	for i := 0; i < 3000; i++ {
@@ -119,7 +119,7 @@ func TestWhatARunLeavesGoesIntoItsRecord(t *testing.T) {
 	// ADR 0048: what a run leaves beside the sources, over there, is moved into its record, under left/, and comes back
 	// with it; the run ends WARN, its code kept, and the next push finds nothing that is not errand's
 	p := newPlace(t)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.write("job.sh", "#!/bin/sh\necho ran\n")

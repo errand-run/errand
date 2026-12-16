@@ -5,44 +5,53 @@ named, on this machine as it is: a `.py` with the `python` of its `PATH`. Config
 else to run, and what the project's tests are.
 
 ```python
-# errand-project.py: what the project does. Versioned.
+# errand-conf.py
 import errand
 
-errand.configure( src = [ "src" ] )
+errand.project( src = [ "src" ], default_run = [ "tests/**::*" ] )     # this directory is a project
+
 errand.runners.replace( errand.Catch2( dir = "tests/cpp", build = "make -C tests/cpp" ) )
-errand.default_run = [ "tests/**::*" ]          # what a bare `errand run` runs
-```
-
-```python
-# errand-envs.py: where you run it.
-import errand
 
 errand.envs[ "local" ] = errand.Env( [ errand.Micromamba( "myenv", python = "3.13", requirements = "requirements.txt" ) ] )
-errand.envs[ "gpu" ]   = errand.Env( [ errand.Ssh( host = "gpu-box" ),
-                                       errand.Apptainer( image = "containers/cuda.sif", recipe = "containers/cuda.def" ) ],
+errand.envs[ "gpu" ]   = errand.Env( [ errand.Apptainer( image = "containers/cuda.sif", recipe = "containers/cuda.def" ) ],
                                      cuda = True )
-errand.default_env = "local"
 ```
 
-## The files
+## The file
 
-Every **`errand-*.py`** at the root of the project is read, `errand-vars.py` first, then the others
-in name order. They are ordinary Python, loaded by path, with nothing to call and nothing to
-return. Three names are the convention:
+There is one name to know, **`errand-conf.py`**, and one file per directory. It is ordinary Python, with nothing to call and
+nothing to return, and **it speaks for all that is under its directory**. For a project, errand reads, in this order:
 
-| file | holds | in git |
+| file | speaks for | holds, usually |
 |---|---|---|
-| `errand-project.py` | what the project does: runners, `default_run`, `configure` | yes |
-| `errand-envs.py` | where you run it: the environments | no, unless it names no machine of yours |
-| `errand-vars.py` | what only this machine knows: hosts, paths, partitions | never |
+| `~/.errand/errand-conf.py` ( or in `$ERRAND_CONFIG_DIR` ) | everything you run, from anywhere | your [machines](./environments#machines), your accounts, [values](#what-only-this-machine-can-supply) only you know |
+| one in each directory above the project, the farthest first | the projects below it | what they share |
+| the project's own | the project | how its work is run, its environments |
 
-The root is the nearest directory, walking up from the current one, that holds an `errand-*.py`
-( else the nearest with a `pyproject.toml` or [the like](./environments#with-nothing-declared) );
-`--root` overrides it. These files are never taken for files of entries. They are modules of one
-private package rooted at the project, so `from .helpers import X` reads `helpers.py` beside them.
+The nearest speaks last: it redefines an environment, a machine or a value of the same name, and can build on what was said
+before it ( `errand.machines[ "lmo" ]`, `errand.envs[ "jax" ]`, `errand.value( "host" )` ). To cut a long one in pieces, import
+them: `from .helpers import X` reads `helpers.py` beside it, under any name you like.
 
-A directory holding an `errand-*.py` of its own is **another project**, and discovery does not walk
-into it: its entries would run with this project's settings, which is to say wrongly.
+An environment declared above the project is there by its name ( `--env jax` ). It is never its default, and one that names files
+of the directory that declares it ( a recipe, a `requirements.txt`, `{root}` ) runs only from there: errand says so.
+
+## A project
+
+A directory is a project when its `errand-conf.py` says so:
+
+```python
+errand.project( )
+```
+
+or when it holds a `pyproject.toml`, a `uv.lock` or an `environment.yml` ( [With nothing declared](./environments#with-nothing-declared) ).
+The root is the nearest such directory, walking up from the current one; `--root` overrides it. With none, it is the directory you
+are in. The root is what is copied to another machine, and what the runs are kept under.
+
+A project inside another is **another project**: discovery does not walk into a directory whose file says `errand.project( … )`,
+whose entries would run with the wrong settings.
+
+`errand.project( … )` is written at the start of a line, in `errand-conf.py` itself: errand finds the root by reading the text,
+without starting a Python.
 
 ## Starting from errand init
 
@@ -50,18 +59,18 @@ into it: its entries would run with this project's settings, which is to say wro
 errand init
 ```
 
-It reads the directory and writes an `errand-project.py` holding, in comments, the runner lines
-that fit the suites it found and a `default_run` to start from, and an `errand-envs.py` holding a
-commented stack of layers to adapt. Nothing is active until you uncomment it. In a git checkout it
-adds `errand-envs.py` and `errand-vars.py` to `.gitignore`: what errand writes for the project is in its store, not in the tree.
+It reads the directory and writes an `errand-conf.py` with `errand.project( … )` in it and, in comments, the runner lines that fit
+the suites it found, a `default_run` to start from and stacks of layers to adapt. It can be committed: what is yours rather than
+the project's goes in `~/.errand/errand-conf.py`.
 
-It does nothing where an `errand-*.py` already exists; `errand init --force` rewrites
-`errand-project.py` ( an existing `errand-envs.py` is kept either way ).
+It does nothing where an `errand-conf.py` already exists; `errand init --force` replaces it.
 
-## configure
+## project
 
 ```python
-errand.configure(
+errand.project(
+    default_env       = None,              # the environment its work runs in; None: the first one it declares
+    default_run       = [ ],               # what a bare `errand run` runs
     builds_directory  = None,              # what errand builds, elsewhere: another disk, a shared directory
     build             = None,              # where what is built goes; None: in errand's caches for the project
     src               = [ ],               # paths prepended to every child's PYTHONPATH
@@ -71,8 +80,11 @@ errand.configure(
 )
 ```
 
+What it says is true of this directory alone: a project below does not get it.
+
 | | |
 |---|---|
+| `default_env`, `default_run` | [below](#default-run) |
 | `builds_directory` | where the disk of a [`Windows`](/guide/layers/windows) virtual machine is kept, elsewhere than the project's `builds/` in the store: another disk, a shared directory. Relative to the root, or absolute: then the same path on every machine |
 | `build` | where what is built goes, `<build>/<env>/`, from the root: the project's to tidy then. None: [a build directory](/guide/caching#build-directories) errand keeps, the `{build_dir}` of [Catch2](/guide/runners/catch2) |
 | `src` | your package layout, so a child process imports your code without an install |
@@ -95,7 +107,7 @@ local          # 2 GB of renders: kept on this machine
 | `cache`, `back`, `build` | a zone of that kind ( `zones` above ) |
 
 One word, alone on its line; `#` starts a comment. A word errand does not know stops the command, naming the file and the line.
-The file travels with its directory, makes no project root ( an `errand-*.py` does ), and is read at every command, in a
+The file travels with its directory, makes no project root, and is read at every command, in a
 project. One at the root of the project being read is ignored: it speaks for the project above.
 
 An unknown setting is a `TypeError` listing the ones that exist ( the `out` and `state` of an older
@@ -105,7 +117,7 @@ errand among them: what they named is in errand's store now, by project ).
 ## default_run
 
 ```python
-errand.default_run = [ "tests/**::*", "bench/solvers.py::*", "make" ]
+errand.project( default_run = [ "tests/**::*", "bench/solvers.py::*", "make" ] )
 ```
 
 What a bare `errand run` runs: targets written from the project root, as on the command line, and
@@ -126,7 +138,7 @@ Another machine's store is a [`Store`](/guide/layers/ssh#the-store-layer) layer 
 
 ```python
 errand.envs[ "name" ] = errand.Env( [ layers… ], **tags )
-errand.default_env = "name"
+errand.project( default_env = "name" )
 ```
 
 `errand.envs[ name ] = errand.Env( … )` declares an [environment](/guide/environments): a stack of
@@ -134,8 +146,8 @@ errand.default_env = "name"
 be the first layer; `Windows` and `WindowsBox` are first or right after an `Ssh`. A name or a tag
 value cannot hold a comma, which means several values on the command line.
 
-The default environment is `errand.default_env`, else the first one declared, else this machine as
-it is. Naming one that does not exist is an error.
+The default environment is `default_env`, else the first one the project's own file declares, else what
+its [own files say](./environments#with-nothing-declared), else this machine as it is. Naming one that does not exist is an error.
 
 `errand.runners` says what runs which file; `errand.runners.replace( … )` puts a configured runner
 in place of a default one. See [Running a suite](/guide/runners/).
@@ -143,26 +155,25 @@ in place of a default one. See [Running a suite](/guide/runners/).
 ## What only this machine can supply
 
 A host name, the disk errand keeps its store on over there, a partition you may submit to: none of
-it can be committed, and none of it can be invented. It goes in an untracked **`errand-vars.py`**,
-read before the other files:
+it can be committed, and none of it can be invented. It goes in your own file, read before the project's:
 
 ```python
-# errand-vars.py -- not tracked
+# ~/.errand/errand-conf.py
 ssh_host  = "gpu-box"
 ssh_store = "/data/errand"
 slurm     = { "partition": "gpu", "time": "00:10:00" }
 ```
 
-Every plain value a project file defines ( not its imports, functions or classes ) is readable by
-the files read after it, and by entries.
+Every plain value a file defines ( not its imports, functions or classes ) is readable by the files read after it, and by
+entries, here and on another machine.
 
-### Project files read it with value
+### A file reads it with value
 
-A project file is read once, before anything, and must do without what it does not find, so it
+A file is read once, before anything, and must do without what it does not find, so it
 asks with a default:
 
 ```python
-# errand-envs.py
+# errand-conf.py of the project
 import errand
 
 store = errand.value( "ssh_store", None )
@@ -197,7 +208,7 @@ suite that passed. Use `need` only for what genuinely cannot be defaulted.
 
 `errand.providers` is a list of functions that declare environments before the project does: each
 takes the project root and fills `errand.envs`. An installed package can declare one under the
-entry point group `errand.envs`. They run after `errand-vars.py`, so they can read its values, and
-before the other files, which can redefine what they declared. An environment a provider declared
+entry point group `errand.envs`. They run after your file and those above the project, so they
+can read their values, and before the project's own, which can redefine what they declared. An environment a provider declared
 is never the default. One that cannot be reached from here is declared with
 [`Missing`](/guide/layers/missing).

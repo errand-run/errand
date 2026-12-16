@@ -1,10 +1,17 @@
-"""Where this project runs, for whoever runs it. Not versioned in a real project -- the
-environments depend on the user and the machine -- but committed here, because they ARE the example.
+"""What errand knows of this project: where it runs, and the little it needs to be told of how.
 
-Ordinary Python, loaded once, with every other `errand-*.py`. There is no entry point to call and
-nothing to return: `errand.envs` holds what you put in it.
+Ordinary Python. There is no entry point to call and nothing to return: `errand.envs` holds what
+you put in it. What is yours rather than the project's -- your machines, your accounts -- goes in
+`~/.errand/errand-conf.py`, read before this file; it is all here because this IS the example.
 """
 import errand
+
+# This directory is a project. What is said here is true of it only, whereas the environments
+# below are known, by their names, to whatever is under this directory.
+
+errand.project(
+    src = [ "src" ],           # prepended to every child's PYTHONPATH
+)
 
 # Shared pieces are shared with plain Python. There is no second mechanism for
 # this, and none is wanted: a list is a list.
@@ -29,7 +36,7 @@ FTYPE = [ errand.Vars( lambda t: { "DEMO_FTYPE": f"FP{ t.get( 'fp', '64' ) }" } 
 
 # --- the environments -------------------------------------------------------
 #
-# The first one declared is the default; `errand.default_env = "gpu"` says otherwise.
+# The first one declared is the default; `default_env = "gpu"` in `errand.project` says otherwise.
 #
 # Keyword arguments are TAGS: what this environment is. Nothing declares them
 # in advance -- every name used here becomes a flag of its own (--driver,

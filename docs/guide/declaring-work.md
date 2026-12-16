@@ -90,7 +90,7 @@ They behave the same. What differed between them is the command's to say:
 
 - **Which ones run.** A target names them, by file and by name. Keep tests, benchmarks and
   experiments in files or directories of their own ( `tests/`, `bench/`, `experiments/` ), and
-  [`errand.default_run`](/guide/configuration#default-run) names what a bare `errand run` runs.
+  [`default_run`](/guide/configuration#default-run) names what a bare `errand run` runs.
 - **The machine to itself.** A timing taken while something else ran is not a timing: `-x` asks
   for the machine alone, for every run of the command ( [Sharing a machine](/guide/machine) ).
 - **Numbers kept.** Every recorded result is kept and comparable, whatever declared it.

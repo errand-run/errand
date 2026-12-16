@@ -27,7 +27,7 @@ were skipped, and the names of the failed ones with the first failure's message.
 | `spec` | what to install, when it installs. `"pytest"`, or a pinned spec |
 
 ```python
-# errand-project.py
+# errand-conf.py
 errand.runners.replace( errand.Pytest( dirs = [ "tests" ] ) )
 ```
 

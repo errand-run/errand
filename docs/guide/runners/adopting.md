@@ -1,7 +1,7 @@
 # Adopting a suite
 
 A pytest suite, a Catch2 suite and a cargo one, none of them modified, put under errand by three
-lines of `errand-project.py`. The project is
+lines of `errand-conf.py`. The project is
 [`examples/02-existing-suite`](https://github.com/errand-run/errand/tree/main/examples/02-existing-suite):
 
 ```bash
@@ -9,7 +9,7 @@ cd examples/02-existing-suite
 ```
 
 ```
-errand-project.py        three runners, and nothing else
+errand-conf.py           three runners, and nothing else
 tests/test_api.py        ordinary pytest, still runs under `pytest`
 cpp/test_geometry.cpp    ordinary Catch2, still runs on its own
 cpp/Makefile             whatever you already build with
@@ -22,10 +22,10 @@ environment on your machine. Environments are [the first tutorial](/tutorials/en
 ## The three lines
 
 ```python
-# errand-project.py
+# errand-conf.py
 import errand
 
-errand.configure( src = [ "src" ] )
+errand.project( src = [ "src" ] )
 
 errand.runners.replace( errand.Pytest( dirs = [ "tests" ] ) )
 errand.runners.replace( errand.Catch2( dir = "cpp", build = "make -C cpp" ) )
@@ -47,10 +47,10 @@ errand list '**::*'                       # what is there, and which runner took
 ```
 
 The `::` is what sends a target to the suites' runners; without it, `pytest` is just a command. To
-make a bare `errand run` mean all three, add to `errand-project.py`:
+make a bare `errand run` mean all three, add to `errand-conf.py`:
 
 ```python
-errand.default_run = [ "**::*" ]
+errand.project( default_run = [ "**::*" ] )
 ```
 
 With environments declared, the same targets run in several of them at once:
@@ -71,12 +71,12 @@ cat $( errand runs path cpp/test_geometry.cpp/area_is_cheap/latest )/result.json
 Move the file aside and have errand suggest one from the bare directory:
 
 ```bash
-mv errand-project.py errand-project.bak
-errand init      # errand-project.py again, the runner lines in comments, and an errand-envs.py
+mv errand-conf.py errand-conf.bak
+errand init      # errand-conf.py again, the runner lines in comments
 ```
 
 What it found is written **in comments**, with a `default_run` to start from: nothing is active
-until you uncomment it. The `errand.configure( src = … )` line is not in it: where your package
+until you uncomment it. The `src = …` is not in it: where your package
 lives is not something a directory can tell, so it is yours to add.
 
 ## Building, and finding the binary

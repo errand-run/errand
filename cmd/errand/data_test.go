@@ -30,7 +30,7 @@ export HOME=`+far+`/$host/home ERRAND_CACHE_DIR=`+far+`/$host/cache XDG_RUNTIME_
 cd "$HOME" && exec /bin/sh -c "$*"
 `), 0o755)
 	p.env = append(p.env, "ERRAND_SSH="+ssh)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ 'local' ] = errand.Env( [ ] )
 for h in ( 'box', 'other', 'twin' ):
     errand.envs[ h ] = errand.Env( [ errand.Ssh( host = h ) ] )

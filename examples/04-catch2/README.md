@@ -8,7 +8,7 @@ CMakeLists.txt         your build: one binary per tests/test_*.cpp, Catch2 found
 include/stats.hpp      the library under test
 tests/test_stats.cpp   ordinary Catch2, with a benchmark
 tests/test_edges.cpp   a second suite, a second binary
-errand-project.py      where the sources are, how to build, where the binaries land
+errand-conf.py         where the sources are, how to build, where the binaries land
 ```
 
 It needs CMake and a C++17 compiler. Catch2 v3 is used when installed, otherwise CMake fetches it

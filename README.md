@@ -4,7 +4,7 @@
 machines, and takes care of the rest: files synced both ways, runs you watch and talk with, caches on every machine.
 
 ```python
-# errand-envs.py: a place, declared once
+# errand-conf.py: a place, declared once
 import errand
 
 errand.envs[ "cluster-jax" ] = errand.Env( [
@@ -32,7 +32,7 @@ uv tool install errand-run      # or as a tool ( pipx install errand-run )
 ```
 
 One program, with no dependency, for Linux, macOS and Windows; the distribution is `errand-run` (`errand` on PyPI is another
-project), the command is `errand`. A Python, 3.8 or later, reads a project's `errand-*.py`; nothing has to be installed in it. For
+project), the command is `errand`. A Python, 3.8 or later, reads the `errand-conf.py` files; nothing has to be installed in it. For
 `import errand` in a file run by hand or in an editor: `pip install errand-lib`.
 
 From a checkout: `make install` (compiled by Go; `make` says what else there is).

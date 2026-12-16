@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -29,7 +30,7 @@ import (
 //
 // On the disk, in errand's directory of the machine:
 //
-//	places/<key>/<n>/<layout>   a place: the project at <layout>, its neighbours ( `also` ) beside it, as here
+//	places/<key>/<n>/<layout>   a place: the project at <layout>, its neighbours ( `also` ) beside it, as here, and nothing else
 //	places/<key>/<n>/.errand-place   which place it is, for whoever only has the project's path
 //	places/<key>/<n>.holds/<id>      who holds it: a launch on its way, a run waiting or running
 //	places/<key>/<n>.json            when it was last pushed to
@@ -50,9 +51,14 @@ const (
 // PlacesRoot: where the places of this machine are
 func PlacesRoot() string { return filepath.Join(kit.LocalCache(), PlacesName) }
 
-// PlaceKey: how a project is named among the places of a machine -- its name, and a hash of where it comes from
-func PlaceKey(machine, root, layout string) string {
-	sum := sha256.Sum256([]byte(machine + "\x00" + root + "\x00" + layout))
+// PlaceKey: how a project is named among the places of a machine -- its name, and a hash of where it comes from. With
+// neighbours, other places than those that did not keep which they had ( before ADR 0056 )
+func PlaceKey(machine, root, layout string, beside []string) string {
+	from := machine + "\x00" + root + "\x00" + layout
+	if len(beside) > 0 {
+		from += "\x00beside"
+	}
+	sum := sha256.Sum256([]byte(from))
 	base := strings.Map(func(r rune) rune {
 		if r == '/' || r == '\\' || r == ':' || r == ' ' {
 			return '-'
@@ -89,6 +95,7 @@ func PlaceLayout(root string, also []string) string {
 type PlaceAsk struct {
 	Key     string   `json:"key"`
 	Layout  string   `json:"layout"`
+	Beside  []string `json:"beside,omitempty"`  // the neighbours pushed with it, from the project: what the place holds of others goes
 	ID      string   `json:"id"`                // the launch's: its hold, until its runs hold the place
 	Outputs string   `json:"outputs,omitempty"` // errand's outputs elsewhere than in the places ( a scratch disk )
 	Zones   []string `json:"zones,omitempty"`   // the cache zones that name one path: shared by the places
@@ -100,6 +107,8 @@ type placeMeta struct {
 	Layout string  `json:"layout"`
 	Pushed float64 `json:"pushed,omitempty"` // seconds
 	From   int     `json:"from,omitempty"`   // the place it was filled from
+	// the neighbours it holds, from the project
+	Beside []string `json:"beside,omitempty"`
 }
 
 // placeHold: who holds a place
@@ -273,18 +282,18 @@ func TakePlace(ask PlaceAsk) (string, error) {
 		return "", err
 	}
 	n, fresh := freePlace(keyDir)
-	from := 0
+	from, meta := 0, placeMeta{}
 	if fresh {
 		from = latestPlace(keyDir, n)
 	}
 	err = hold(keyDir, n, ask.ID, placeHold{Kind: "launch", Host: system.Hostname(), Began: now()})
 	if err == nil {
-		m := metaOf(keyDir, n)
-		m.Key, m.N, m.Layout, m.Pushed = ask.Key, n, ask.Layout, now()
+		meta = metaOf(keyDir, n)
+		meta.Key, meta.N, meta.Layout, meta.Pushed = ask.Key, n, ask.Layout, now()
 		if fresh {
-			m.From = from
+			meta.From, meta.Beside = from, metaOf(keyDir, from).Beside
 		}
-		err = writeMeta(keyDir, m)
+		err = writeMeta(keyDir, meta)
 	}
 	unlock()
 	if err != nil {
@@ -295,7 +304,14 @@ func TakePlace(ask PlaceAsk) (string, error) {
 		if err := syncTree(filepath.Join(keyDir, strconv.Itoa(from)), filepath.Join(keyDir, strconv.Itoa(n))); err != nil {
 			return "", fmt.Errorf("the place %d filled from %d: %w", n, from, err)
 		}
-		_ = writeMeta(keyDir, placeMeta{Key: ask.Key, N: n, Layout: ask.Layout, Pushed: now(), From: from}) // ( its mark, copied over )
+	}
+	// what the last push had beside the project and this one has not: a run would read it as it was then ( ADR 0056 )
+	if err := dropBeside(filepath.Join(keyDir, strconv.Itoa(n)), ask.Layout, meta.Beside, ask.Beside); err != nil {
+		return "", err
+	}
+	meta.Beside = ask.Beside
+	if err := writeMeta(keyDir, meta); err != nil { // ( and its mark, which was copied over )
+		return "", err
 	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return "", err
@@ -304,6 +320,26 @@ func TakePlace(ask PlaceAsk) (string, error) {
 		return "", err
 	}
 	return root, nil
+}
+
+// dropBeside: the neighbours a place held ( `was` ) that are not asked for any more, removed from it. Only what is beside the
+// project in that place: neither the project, nor what holds it.
+func dropBeside(place, layout string, was, asked []string) error {
+	in := func(rel string) string { return path.Join(layout, filepath.ToSlash(rel)) }
+	kept := map[string]bool{}
+	for _, a := range asked {
+		kept[in(a)] = true
+	}
+	for _, b := range was {
+		at := in(b)
+		if kept[at] || at == "." || !filepath.IsLocal(filepath.FromSlash(at)) || at == layout || strings.HasPrefix(layout, at+"/") || strings.HasPrefix(at, layout+"/") {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(place, filepath.FromSlash(at))); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // shareIn: what the places of a project share, linked in one of them -- errand's outputs, the cache zones. What a
@@ -391,7 +427,7 @@ func RunInPlace(root, id, job string) (string, error) {
 	to, _ := freePlace(keyDir)
 	err = hold(keyDir, to, id, me)
 	if err == nil {
-		err = writeMeta(keyDir, placeMeta{Key: m.Key, N: to, Layout: layout, Pushed: m.Pushed, From: n})
+		err = writeMeta(keyDir, placeMeta{Key: m.Key, N: to, Layout: layout, Pushed: m.Pushed, From: n, Beside: m.Beside})
 	}
 	unlock()
 	// the place copied from is held until it is copied: let go of before, the last run of the launch took it and wrote in
@@ -404,7 +440,7 @@ func RunInPlace(root, id, job string) (string, error) {
 		LeavePlace(filepath.Join(keyDir, strconv.Itoa(to), filepath.FromSlash(layout)), id)
 		return root, fmt.Errorf("a place of its own, filled from %d: %w", n, err)
 	}
-	_ = writeMeta(keyDir, placeMeta{Key: m.Key, N: to, Layout: layout, Pushed: m.Pushed, From: n})
+	_ = writeMeta(keyDir, placeMeta{Key: m.Key, N: to, Layout: layout, Pushed: m.Pushed, From: n, Beside: m.Beside})
 	return filepath.Join(keyDir, strconv.Itoa(to), filepath.FromSlash(layout)), nil
 }
 

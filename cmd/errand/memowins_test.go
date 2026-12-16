@@ -13,7 +13,7 @@ import (
 // wins, on both sides, and the other is set aside in the memo zone's `.errand-work` ( Hugo, 2026-12-08 )
 func TestTheMemoComputedFirstWins(t *testing.T) {
 	p := newPlace(t)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\" ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\" ) ] )\n")
 	memo := func(key, value string, at time.Time) {
 		dir := filepath.Join(p.root, "errand-cache", "memo", "bench.reference", key)
 		_ = os.MkdirAll(dir, 0o755)
@@ -72,7 +72,7 @@ func TestTheMemoComputedFirstWins(t *testing.T) {
 func TestARunSaysTheMemosItUsed(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", "import errand\n")
+	p.write("errand-conf.py", "import errand\nerrand.project( )\n")
 	p.write("ref.py", `import errand
 @errand.memo
 def reference( n ): return n * 2

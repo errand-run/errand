@@ -63,8 +63,8 @@ errand run -j 8 'tests/**::*'             # eight files at a time
 ## What a bare `errand run` runs: `default_run`
 
 ```python
-# errand-project.py
-errand.default_run = [ "tests/**::*", "cpp/**::*" ]
+# errand-conf.py
+errand.project( default_run = [ "tests/**::*", "cpp/**::*" ] )
 ```
 
 `errand run` alone runs these targets, written from the project root. Without `default_run`, it
@@ -72,7 +72,7 @@ says there is nothing to run, and how to name a target: errand does not guess wh
 means for your project.
 
 `errand init` reads the directory and writes the runner lines and a `default_run` that fit it into
-`errand-project.py`, in comments: nothing is active until you uncomment it, and `errand run` itself
+`errand-conf.py`, in comments: nothing is active until you uncomment it, and `errand run` itself
 never guesses.
 
 ## The list of runners
@@ -88,10 +88,10 @@ never guesses.
 | `python` | [`Python()`](./scripts) | a `.py`, named without `::` | file |
 | `executable` | [`Executable()`](./scripts) | anything else named without `::`: a file, or a command on the place's `PATH` | file |
 
-A project edits it in [`errand-project.py`](/guide/configuration):
+A project edits it in [`errand-conf.py`](/guide/configuration):
 
 ```python
-# errand-project.py
+# errand-conf.py
 import errand
 
 errand.runners.replace( errand.Pytest( dirs = [ "tests" ] ) )            # in place of the default one
@@ -136,7 +136,7 @@ errand.runners.replace( errand.Cargo( target_dir = None, zones = { "/target/crit
 - `back`: written over there, **brought back** here after every command, `-o` or not.
 - `build`: written over there and left there, never overwritten by a push.
 
-A runner's zones join the project's ( `errand.configure( zones = … )` ), which has the last word on
+A runner's zones join the project's ( `errand.project( zones = … )` ), which has the last word on
 a path both name. `build/`, `target/` and the like are build zones already. A path may name the
 environment: `{env}`, and `{build_dir}`, its [build directory](/guide/caching#build-directories) —
 `Cargo( zones = { "/{build_dir}/target/criterion": "back" } )` brings back criterion's reports

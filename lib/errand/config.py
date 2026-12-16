@@ -1,7 +1,7 @@
-"""`errand-*.py`: what a project declares, held as it is read.
+"""`errand-conf.py`: what a directory declares for all that is under it, held as it is read ( ADR 0055 ).
 
 Ordinary Python, loaded once BY PATH, under private names: loading one can never be what shadows the package it imports from.
-There is no entry point to call and nothing to return: `configure`, `envs` and `runners` hold what they are given.
+There is no entry point to call and nothing to return: `project`, `envs`, `machines` and `runners` hold what they are given.
 """
 from __future__ import annotations
 
@@ -19,34 +19,22 @@ from pathlib import Path
 from . import layers as L, local, runner
 from .runner import check_zones
 
-CONFIG_GLOB = "errand-*.py"            # every one at the root is read; the root is the nearest directory that has one
-MACHINES_FILE = "errand-machines.py"   # the machines: read from the user's directory and every one above the root ( ADR 0052 )
-CONFIG_DIR = "ERRAND_CONFIG_DIR"       # the user's directory, `~/.config/errand` unless said
+CONF_FILE  = "errand-conf.py"
+CONFIG_DIR = "ERRAND_CONFIG_DIR"       # the user's directory, `~/.errand` unless said
 
 
-def config_files( directory: Path ) -> list:
-    """The project files in `directory`, in the order they are read: `errand-vars.py` first, so that the files declaring
-    environments can ask it for the hosts and paths of this machine; then `errand-machines.py`, which they can build on."""
-    return sorted( ( p for p in directory.glob( CONFIG_GLOB ) if p.is_file() ),
-                   key = lambda p: ( p.name != local.VARS_FILE, p.name != MACHINES_FILE, p.name ) )
-
-
-def user_config_dir( environ = None ) -> Path:
-    """Where the user's own declarations are: `$ERRAND_CONFIG_DIR`, else `$XDG_CONFIG_HOME/errand`, else `~/.config/errand`."""
+def user_dir( environ = None ) -> Path:
+    """Where the user's own file is, read for every project: `$ERRAND_CONFIG_DIR`, else `~/.errand`."""
     environ = os.environ if environ is None else environ
-    if environ.get( CONFIG_DIR ):
-        return Path( environ[ CONFIG_DIR ] ).expanduser()
-    base = environ.get( "XDG_CONFIG_HOME" )
-    return ( Path( base ) if base else Path.home() / ".config" ) / "errand"
+    return Path( environ[ CONFIG_DIR ] ).expanduser() if environ.get( CONFIG_DIR ) else Path.home() / ".errand"
 
 
-def machine_files( root: Path ) -> list:
-    """The files that declare machines, in the order they are read: the user's, then those of the directories above the root,
-    the farthest first -- so that the nearest says last, and wins. The root's own is a project file, read with them."""
+def conf_files( root: Path ) -> list:
+    """The files read for a project, in order: the user's, then those of the directories above it, the farthest first, then its
+    own -- so that the nearest says last, and wins."""
     root = Path( root ).resolve()
-    found = [ user_config_dir() / MACHINES_FILE ]
-    found += [ d / MACHINES_FILE for d in reversed( root.parents ) ]
-    return [ p for p in dict.fromkeys( q.resolve() for q in found ) if p.is_file() ]
+    found = [ d / CONF_FILE for d in ( user_dir().resolve(), *reversed( ( root, *root.parents ) ) ) ]
+    return [ p for p in dict.fromkeys( found ) if p.is_file() ]
 
 
 # ── an environment ───────────────────────────────────────────────────────────
@@ -87,6 +75,7 @@ class Env:
             if isinstance( v, str ) and "," in v:
                 raise ValueError( f"tag {k} = {v!r}: a tag value cannot hold a comma, which means several values on the command line" )
         self.name    = ""
+        self.where   = _reading              # the directory of the file that says it: its paths are from there
         self.stack   = list( stack )
         self.prepare = None if prepare is None else list( prepare )
         self.tags    = dict( tags )
@@ -208,27 +197,70 @@ class Settings:
     open             : bool = False
 
 
-def configure( **kw ):
-    """Project-wide settings: the fields of `Settings`."""
+def project( **kw ):
+    """This directory is a project: where its runs are kept, and what a run brings to another machine. With what is true of it alone:
+    the fields of `Settings`, `default_env` ( the environment its work runs in ), `default_run` ( what a bare `errand run` runs ).
+
+    It is said for its own directory: read from a project below, it says nothing. A directory with a `pyproject.toml` is a
+    project without it."""
+    import errand
+    said = _reading is not None and _said.setdefault( _reading, True )
+    if said and _root is not None and _reading != _root:
+        return
     for k, v in kw.items():
+        if k in ( "default_env", "default_run" ):
+            if v is not None and not isinstance( v, str if k == "default_env" else ( list, tuple ) ):
+                raise TypeError( f"project( {k} = {v!r} ): " + ( "the name of an environment" if k == "default_env" else "a list of targets" ) )
+            setattr( errand, "_" + k, v if v is None or isinstance( v, str ) else list( v ) )
+            continue
         if k == "outputs_directory":
-            raise TypeError( f"configure( outputs_directory = {v!r} ) is gone: what errand writes for a project ( runs, "
+            raise TypeError( f"project( outputs_directory = {v!r} ) is gone: what errand writes for a project ( runs, "
                              f"snapshots ) is in the store here, `errand.local_store` ( ADR 0050 ); `errand runs path` says where" )
         if not hasattr( settings, k ):
-            raise TypeError( f"configure(): unknown setting {k!r}; expected one of {', '.join( vars( settings ) )}" )
+            raise TypeError( f"project(): unknown setting {k!r}; expected one of {', '.join( [ 'default_env', 'default_run', *vars( settings ) ] )}" )
         if k == "zones":
-            check_zones( v, "configure( zones = ... )" )
+            check_zones( v, "project( zones = ... )" )
         if k == "output" and v not in ( "bar", "spaces", "off", "plain" ):
-            raise ValueError( f"configure( output = {v!r} ): bar, spaces, off or plain" )
+            raise ValueError( f"project( output = {v!r} ): bar, spaces, off or plain" )
         setattr( settings, k, v )
 
 
+def configure( **kw ):
+    raise TypeError( "errand.configure( … ) is now errand.project( … ), which also says that the directory is a project ( ADR 0055 )" )
+
+
+# ── the checkouts ────────────────────────────────────────────────────────────
+
+def checkout( path, name: str | None = None ):
+    """Where one's working copy of something is, from this file: `errand.checkout( "./loom" )`. An environment errand builds that
+    needs it takes it from there, in place of the published one. `name`: what it is called, when no `pyproject.toml`,
+    `Cargo.toml` or `package.json` in it says it."""
+    at = Path( path ).expanduser()
+    at = at if at.is_absolute() or _reading is None else _reading / at
+    checkouts[ os.path.normpath( at ) ] = name
+
+
+def uses( *names: str ):
+    """What the project under this file needs of the checkouts, where no file of its own says it: it goes with the project, and its
+    path is in `$ERRAND_CHECKOUT_<NAME>`."""
+    for n in names:
+        if not isinstance( n, str ) or not n:
+            raise TypeError( f"uses( {n!r} ): the name of a checkout" )
+        if n not in used:
+            used.append( n )
+
+
+checkouts: dict = { }          # path -> the name said, or None
+used: list      = [ ]
+_reading: Path | None = None   # the directory of the file being read
+_root: Path | None    = None   # that of the project it is read for
+_said: dict = { }              # the directories whose file calls `project`
 settings = Settings()
 envs     = Envs()
 machines = Machines()
 # What declares environments before the project does: functions of the project's root that fill `envs`. An installed package
-# declares one under the entry point group `errand.envs`. They run after `errand-vars.py`, and before the project's other
-# files, which can then redefine what they declared. One that reads files of its own answers their paths: a document kept of
+# declares one under the entry point group `errand.envs`. They run before the project's own file, which can then redefine what they
+# declared, and after the user's and those above, whose values they may read. One that reads files of its own answers their paths: a document kept of
 # the project is made again when one changes. `$ERRAND_PROVIDERS` ( `module:function`, separated by commas ) names more, for a
 # package that is on the path without being installed.
 providers = [ ]
@@ -242,58 +274,66 @@ def reset( ):
     for f in dataclasses.fields( Settings ):
         setattr( settings, f.name, getattr( Settings(), f.name ) )
     errand = sys.modules[ "errand" ]
-    errand.default_env = errand.default_run = errand.local_store = None
+    errand._default_env = errand._default_run = errand.local_store = None
+    vars( errand ).pop( "default_env", None ), vars( errand ).pop( "default_run", None )
     envs.clear()
     machines.clear()
+    checkouts.clear()
+    used.clear()
+    _said.clear()
+    imported.clear()
     provided.clear()
     read_too.clear()
     runner.reset()
 
 
-def load( root: Path, provide: bool = True ) -> bool:
-    """Read the project's files, if there are any -> were there? Each one's plain values are offered to the files after it,
-    and to entries ( `errand.value`, `errand.need` ).
-
-    `provide = False`: without the environments installed packages declare ( `errand.envs` entry points ). A run reads the
-    files for their values only, and a provider is a package imported: loom's would be, before the entry's own code, which
-    could then no longer set what loom reads at import ( `LOOM_DEVICE` )."""
-    root = Path( root )
+def load( root: Path ) -> bool:
+    """Read the files there are for the project at `root` -> were there any? Each one's plain values are offered to the files after
+    it, and to entries ( `errand.value`, `errand.need` )."""
+    global _reading, _root
+    root = Path( root ).resolve()
     reset()
-    files = config_files( root )
+    files = conf_files( root )
     local.reset( files, root )
-    package, asked, known = _package( root ), not provide, False
-    for path in files:
-        if path.name != local.VARS_FILE:
-            if not known:
-                _machines( root )
-                known = True
-            if not asked:
+    _root = root
+    try:
+        own = root / CONF_FILE
+        for path in ( *( f for f in files if f != own ), None, *( f for f in files if f == own ) ):
+            if path is None:            # ( after what the user and the directories above say, which a provider may read )
+                _reading = None
                 _provide( root )
-                asked = True
-        _read( path, f"{package}._errand_" + re.sub( r"\W", "_", path.stem ) )
-    if not known:
-        _machines( root )
-    if not asked:
-        _provide( root )
+                continue
+            _reading = path.parent
+            package = _package( path.parent )
+            _read( path, f"{package}._errand_conf" )
+            imported.extend( Path( m.__file__ ) for n, m in list( sys.modules.items() ) if n.startswith( package + "." ) and getattr( m, "__file__", None )
+                             and Path( m.__file__ ) != path )
+    finally:
+        _reading = None
+    import errand
+    for k in ( "default_env", "default_run" ):
+        if vars( errand ).get( k ) is not None:
+            raise TypeError( f"errand.{k} = … is now errand.project( {k} = … ), in the project's own {CONF_FILE} ( ADR 0055 )" )
+    for d in _said:         # errand's program finds the projects without starting a Python: it looks for the call in the file
+        if not PROJECT_CALL.search( ( d / CONF_FILE ).read_text( encoding = "utf-8" ) ):
+            raise ValueError( f"{d / CONF_FILE}: `errand.project( … )` is called from another file: write it in this one, at the start of a line" )
     return bool( files )
+
+
+PROJECT_CALL = re.compile( r"^errand\.project\s*\(", re.M )
+imported: list = [ ]           # what the files import of beside them
 
 
 def _read( path: Path, name: str ):
     spec = importlib.util.spec_from_file_location( name, path )
     module = importlib.util.module_from_spec( spec )
+    sys.modules[ name ] = module
     spec.loader.exec_module( module )
     local.offer( module )
 
 
-def _machines( root: Path ):
-    """The files that declare machines, before the project's own ( which can use what they say, `errand.machines[ "lmo" ]` )"""
-    for path in machine_files( root ):
-        if path.resolve().parent != root.resolve():           # ( the root's own is read with the project's )
-            _read( path, "_errand_machines_" + hashlib.sha1( str( path ).encode() ).hexdigest()[ :12 ] )
-
-
 def _package( root: Path ) -> str:
-    """A private package whose directory is the root: `from .helpers import X` in a project file reads `helpers.py` beside it,
+    """A private package whose directory is the root: `from .helpers import X` in an `errand-conf.py` reads `helpers.py` beside it,
     and nothing is put on `sys.path`."""
     name = "_errand_root_" + hashlib.sha1( str( root.resolve() ).encode() ).hexdigest()[ :12 ]
     for key in [ k for k in sys.modules if k == name or k.startswith( name + "." ) ]:

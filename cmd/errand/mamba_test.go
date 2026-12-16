@@ -20,11 +20,11 @@ func TestAnEnvironmentOfErrands(t *testing.T) {
 	}
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 demo = errand.Micromamba( name = "demo", python = "3.12", packages = [ "numpy" ], pip = [ "rich" ], develop = [ "libs/mylib" ] )
 errand.envs[ "here" ] = errand.Env( [ demo ] )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), demo ] )
-errand.default_env = "here"
+errand.project( default_env = "here" )
 `)
 	p.write("libs/mylib/pyproject.toml", "[build-system]\nrequires = [ \"setuptools\" ]\nbuild-backend = \"setuptools.build_meta\"\n\n"+
 		"[project]\nname = \"mylib\"\nversion = \"0.1\"\ndependencies = [ \"tomli-w\" ]\n")
@@ -103,8 +103,8 @@ errand.default_env = "here"
 	time.Sleep(3 * time.Second) // ( in its overlay by then )
 	p.write("libs/other/pyproject.toml", "[build-system]\nrequires = [ \"setuptools\" ]\nbuild-backend = \"setuptools.build_meta\"\n\n[project]\nname = \"other\"\nversion = \"0.1\"\n")
 	p.write("libs/other/other/__init__.py", "WHO = 'other'\n")
-	envs := read(t, filepath.Join(p.root, "errand-envs.py"))
-	p.write("errand-envs.py", strings.Replace(envs, `develop = [ "libs/mylib" ]`, `develop = [ "libs/mylib", "libs/other" ]`, 1))
+	envs := read(t, filepath.Join(p.root, "errand-conf.py"))
+	p.write("errand-conf.py", strings.Replace(envs, `develop = [ "libs/mylib" ]`, `develop = [ "libs/mylib", "libs/other" ]`, 1))
 	o = must(p.errand("", "run", "-q", "python", "-c", "import mylib, other; print( other.WHO )"), "another set of packages one works on")
 	if !strings.Contains(o.out, "other") {
 		t.Errorf("the other package: %q", o.out)
@@ -112,7 +112,7 @@ errand.default_env = "here"
 	if o := <-running; o.code != 0 || !strings.Contains(o.out, "kept True") {
 		t.Errorf("the run already in the overlay: exit %d\n%s", o.code, all(o))
 	}
-	p.write("errand-envs.py", envs)
+	p.write("errand-conf.py", envs)
 
 	// changed by hand: refused, and said what to declare
 	if out, err := exec.Command(filepath.Join(store, "bin", "python"), "-m", "pip", "install", "-q", "six").CombinedOutput(); err != nil {
@@ -139,7 +139,7 @@ errand.default_env = "here"
 	}
 
 	// another declaration: another environment, and the old one out of the lock
-	p.write("errand-envs.py", strings.Replace(read(t, filepath.Join(p.root, "errand-envs.py")), `pip = [ "rich" ]`, `pip = [ "rich", "six" ]`, 1))
+	p.write("errand-conf.py", strings.Replace(read(t, filepath.Join(p.root, "errand-conf.py")), `pip = [ "rich" ]`, `pip = [ "rich", "six" ]`, 1))
 	must(p.errand("", "run", "-q", "python", "-c", "import six"), "another declaration")
 	lock, _ = layer.ReadLock(p.root)
 	if len(lock.Envs) != 1 {

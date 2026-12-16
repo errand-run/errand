@@ -52,7 +52,7 @@ func TestWhatDeclaresEntries(t *testing.T) {
 func TestErrandsOwnEntries(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-project.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ 'local' ] = errand.Env( [ ] )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
@@ -136,7 +136,7 @@ if test( "elsewhere" ):
 func TestACatch2Suite(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-project.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ 'local' ] = errand.Env( [ ] )
 errand.runners.replace( errand.Catch2( dir = "cpp", build = [ "sh cpp/make.sh {build_dir}" ], binary = "{build_dir}/{stem}", args = [ "--durations=no" ] ) )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
@@ -208,7 +208,7 @@ chmod +x "$1/test_geo"
 		t.Errorf("a build that fails: exit %d\n%s", o.code, o.err)
 	}
 	// no binary: what to say to the runner
-	p.write("errand-project.py", "import errand\nerrand.runners.replace( errand.Catch2( dir = 'cpp' ) )\n")
+	p.write("errand-conf.py", "import errand\nerrand.runners.replace( errand.Catch2( dir = 'cpp' ) )\n")
 	if o = p.errand("", "run", "cpp/test_geo.cpp::volume"); o.code == 0 || !strings.Contains(o.out+o.err, "no binary at cpp/test_geo: tell Catch2 how to build it") {
 		t.Errorf("no binary: exit %d\n%s%s", o.code, o.out, o.err)
 	}
@@ -261,7 +261,7 @@ case "$*" in
 esac
 `), 0o755)
 	_ = os.WriteFile(filepath.Join(dir, "own"), []byte("False\n"), 0o644)
-	p.write("errand-project.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.runners.replace( errand.Pytest( python = "`+filepath.Join(dir, "snake")+`", spec = "pytest<9" ) )
 `)
 	p.write("test_a.py", "def test_x(): pass\n")

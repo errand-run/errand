@@ -121,7 +121,7 @@ func (d *Document) marks() error {
 		}
 		kind := markWords[m.word]
 		if was, ok := d.Settings.Zones[key]; ok && was != kind {
-			return fmt.Errorf("%s says %s, and errand.configure( zones = … ) says %s: one of them is to go", filepath.Join(d.Root, m.rel, MarkName), m.word, was)
+			return fmt.Errorf("%s says %s, and errand.project( zones = … ) says %s: one of them is to go", filepath.Join(d.Root, m.rel, MarkName), m.word, was)
 		}
 		if d.Settings.Zones == nil {
 			d.Settings.Zones = map[string]string{}

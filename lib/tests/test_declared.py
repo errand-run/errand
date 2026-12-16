@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,20 +13,29 @@ from errand import config as C, declared as D, layers as L, local, runner as R
 
 
 @contextlib.contextmanager
-def project( **files ):
-    """a project's files, in a directory -> its root; what they declare, and what is read here of the suite's own, put back"""
-    kept = dict( local._values ), list( local._files ), local._root
+def project( text = None, /, user = None, above = None, **beside ):
+    """a project whose own file is `text`, under a directory whose file is `above`, with the user's -> its root; `beside`: modules
+    next to its file. What they declare, and what is read here of the suite's own, is put back"""
+    kept = dict( local._values ), list( local._files ), local._root, os.environ.get( C.CONFIG_DIR )
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path( tmp ).resolve()
-        for name, text in files.items():
-            ( root / f"errand-{name}.py" ).write_text( text )
+        tmp = Path( tmp ).resolve()
+        root = tmp / "up" / "proj"
+        for d in ( root, tmp / "user" ):
+            d.mkdir( parents = True )
+        for at, said in ( ( tmp / "user", user ), ( tmp / "up", above ), ( root, text ) ):
+            if said is not None:
+                ( at / C.CONF_FILE ).write_text( said )
+        for name, said in beside.items():
+            ( root / f"{name}.py" ).write_text( said )
+        os.environ[ C.CONFIG_DIR ] = str( tmp / "user" )
         try:
             yield root
         finally:
+            os.environ.pop( C.CONFIG_DIR, None ) if kept[ 3 ] is None else os.environ.__setitem__( C.CONFIG_DIR, kept[ 3 ] )
             C.reset()
             local._values.clear()
             local._values.update( kept[ 0 ] )
-            local._files, local._root = kept[ 1 : ]
+            local._files, local._root = kept[ 1 : 3 ]
 
 
 def refused( fn, *said, kind = ValueError ):
@@ -49,18 +59,18 @@ base = [ errand.Ssh( host = "login", user = "me", jump = [ "a", "b" ] ) ]
 errand.envs[ "hpc" ] = errand.Env( base + [ errand.Module( "gcc", "openmpi" ), errand.Slurm( gpus = 1, qos = [ ( "2:00:00", "dev" ), ( None, "long" ) ] ),
                                             errand.Apptainer( image = "c/x.sif", build_on = errand.envs[ "gpu" ], flags = [ "--nv" ] ) ],
                                    prepare = base + [ errand.Slurm( cpus = 16 ) ] )
-errand.default_run = [ "tests/**::*" ]
+errand.project( default_run = [ "tests/**::*" ] )
 errand.local_store = "~/big/errand"
-errand.configure( src = [ "lib" ], zones = { "/results": "back" } )
+errand.project( src = [ "lib" ], zones = { "/results": "back" } )
 '''
 
 if test( "a project's declarations are one document: every environment, its layers field by field, nothing but data" ):
-    with project( envs = ENVS ) as root:
+    with project( ENVS ) as root:
         doc = json.loads( json.dumps( D.document( root ) ) )
         assert doc[ "not_data" ] == [ ] and doc[ "v" ] == D.V and list( doc[ "envs" ] ) == [ "plain", "gpu", "hpc" ], doc[ "not_data" ]
         assert doc[ "first_env" ] == "plain" and doc[ "default_env" ] is None and doc[ "default_run" ] == [ "tests/**::*" ]
         assert doc[ "settings" ][ "src" ] == [ "lib" ] and doc[ "settings" ][ "zones" ] == { "/results": "back" }
-        assert [ f[ "path" ] for f in doc[ "files" ] ] == [ "errand-envs.py" ]
+        assert [ f[ "path" ] for f in doc[ "files" ] ] == [ "errand-conf.py" ]
         gpu = doc[ "envs" ][ "gpu" ]
         assert gpu[ "stack" ][ 0 ] == { "type": "Ssh", "host": "lmo", "options": [ "-o", "ConnectTimeout=5" ], "store": "/data/errand",
                                          "store_dirs": [ { "path": "/data/errand", "fast": True } ] }, \
@@ -81,7 +91,7 @@ if test( "a project's declarations are one document: every environment, its laye
 
 
 if test( "what is not data is said, where and why; a class that only gives other defaults is data" ):
-    with project( envs = '''
+    with project( '''
 import errand
 from dataclasses import dataclass
 class Mine( errand.Venv ):
@@ -112,7 +122,7 @@ errand.runners[ "said" ] = Said()
 
 
 if test( "a Store layer is said to the machine the layers before it reach: the Ssh before it, never here" ):
-    with project( envs = '''
+    with project( '''
 import errand
 errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "c" ), errand.Store( "/w/$USER/errand" ), errand.Slurm( gpus = 1 ) ] )
 errand.envs[ "twice" ] = errand.Env( [ errand.Ssh( host = "c" ), errand.Store( "/a" ), errand.Store( "/b" ) ] )
@@ -140,7 +150,7 @@ if test( "a declaration that cannot be right is refused where it is written" ):
     refused( lambda: L.Store( "/a", "/b" ), "one for now" )
     refused( lambda: env( [ L.Store( "~/x" ), L.Vars( { } ) ] ), "errand.local_store = errand.Store( '~/x' )" )
     env( [ ssh, L.Store( "/w" ), L.Windows() ] )                # ( a Store takes no place: Windows still follows its Ssh )
-    refused( lambda: C.configure( outputs_directory = "out" ), "errand.local_store", kind = TypeError )
+    refused( lambda: C.project( outputs_directory = "out" ), "errand.local_store", kind = TypeError )
     refused( lambda: env( [ L.WindowsBox() ] ), "must follow" )
     refused( lambda: env( [ L.Vars( { } ), L.Windows() ] ), "first layer" )
     refused( lambda: env( [ L.Slurm(), L.Slurm() ] ), "several schedulers" )
@@ -155,13 +165,15 @@ if test( "a declaration that cannot be right is refused where it is written" ):
     refused( lambda: L.Slurm( extra = [ "--ntasks=4" ] ), "--ranks" )
     refused( lambda: env( [ ], tools = { "cmake": "" } ), "a command" )
     refused( lambda: env( [ ssh, L.Windows() ], prepare = [ ssh, L.Windows( cpus = 2 ) ] ), "different machines" )
-    refused( lambda: C.configure( outt = "runs" ), "outt", kind = TypeError )
-    refused( lambda: C.configure( zones = { "../x": "back" } ), "not a path" )
+    refused( lambda: C.project( outt = "runs" ), "outt", kind = TypeError )
+    refused( lambda: C.project( default_env = [ "a" ] ), "the name of an environment", kind = TypeError )
+    refused( lambda: errand.configure( src = [ "lib" ] ), "errand.project", kind = TypeError )
+    refused( lambda: C.project( zones = { "../x": "back" } ), "not a path" )
     refused( lambda: errand.runners.__setitem__( "x", 3 ), "must be a runner", kind = TypeError )
     refused( lambda: C.envs.__setitem__( "y", "not an env" ), kind = TypeError )
 
 
-if test( "this machine's values come first, then the providers, then the project's files, in their order" ):
+if test( "the user's file comes first, then those above, then the providers, then the project's own" ):
     seen = { }
 
     def provider( root ):
@@ -175,14 +187,16 @@ if test( "this machine's values come first, then the providers, then the project
     said = io.StringIO()
     C.providers.extend( [ broken, provider ] )
     try:
-        with project( vars = "far_host = 'over-there'\n", b = "import errand\nfrom .helpers import NAME\nerrand.envs[ NAME ] = errand.Env( [ ] )\n",
-                      a = "import errand\nerrand.envs[ 'kit-a' ] = errand.Env( [ errand.Vars( { 'FROM': 'project' } ) ] )\n"
-                          "errand.envs[ 'kit-b' ].stack.append( errand.Vars( { 'MORE': '1' } ) )\n" ) as root, contextlib.redirect_stderr( said ):
-            ( root / "helpers.py" ).write_text( "NAME = 'one'\n" )
+        with project( "import errand\nfrom .helpers import NAME\nerrand.envs[ NAME ] = errand.Env( [ ] )\n"
+                      "errand.envs[ 'kit-a' ] = errand.Env( [ errand.Vars( { 'FROM': 'project' } ) ] )\n"
+                      "errand.envs[ 'kit-b' ].stack.append( errand.Vars( { 'MORE': '1' } ) )\n",
+                      user = "far_host = 'nowhere'\n", above = "far_host = 'over-there'\n", helpers = "NAME = 'one'\n" ) as root, \
+             contextlib.redirect_stderr( said ):
             doc = D.document( root )
             assert seen == { "root": root, "host": "over-there" } and list( doc[ "envs" ] ) == [ "kit-a", "kit-b", "one" ], doc[ "envs" ]
             assert doc[ "envs" ][ "kit-a" ][ "stack" ][ 0 ][ "values" ] == { "FROM": "project" } and len( doc[ "envs" ][ "kit-b" ][ "stack" ] ) == 2
             assert doc[ "first_env" ] == "kit-a" and doc[ "envs" ][ "kit-b" ][ "provided" ], "one a provider declared is never the default"
+            assert "helpers.py" in [ f[ "path" ] for f in doc[ "files" ] ], "a module beside is one of what it was made from"
             ( root / "helpers.py" ).write_text( "NAME = 'another'\n" )          # ( of another size: Python tells a file that changed by it, and by the second )
             assert "another" in D.document( root )[ "envs" ], "a module beside is read again"
         assert "no toolchain here" in said.getvalue()
@@ -190,21 +204,60 @@ if test( "this machine's values come first, then the providers, then the project
         C.providers.clear()
 
 
-if test( "a run reads the project's values without the providers: their packages are not imported before its code" ):
-    called = [ ]
-    C.providers.append( lambda root: called.append( root ) )
-    try:
-        with project( vars = "far_host = 'over-there'\n", a = "import errand\nerrand.envs[ 'a' ] = errand.Env( [ ] )\n" ) as root:
-            C.load( root, provide = False )
-            assert called == [ ] and errand.value( "far_host" ) == "over-there" and "a" in C.envs
-            C.load( root )
-            assert called == [ root ], "declaring the environments asks them"
-    finally:
-        C.providers.clear()
+if test( "what a directory above declares is known by its name; what `project` says is true of its own directory ( ADR 0055 )" ):
+    above = '''
+import errand
+errand.project( default_env = "jax", default_run = [ "x" ], src = [ "up" ], zones = { "/r": "back" } )
+errand.envs[ "jax" ]  = errand.Env( [ errand.Micromamba( "jax", python = "3.12", develop = [ "./lib" ] ) ] )
+errand.envs[ "img" ]  = errand.Env( [ errand.Apptainer( image = "c/x.sif" ) ] )
+errand.envs[ "far" ]  = errand.Env( [ errand.Apptainer( image = "/data/x.sif" ) ] )
+errand.envs[ "here" ] = errand.Env( [ errand.Vars( { "P": "{root}/src" } ) ] )
+errand.envs[ "both" ] = errand.Env( [ errand.Vars( { "A": "above" } ) ] )
+errand.checkout( "./lib" )
+seeds = [ 1, 2 ]
+'''
+    with project( '''
+import errand
+errand.envs[ "both" ] = errand.Env( [ errand.Vars( { "A": "own" } ) ] )
+errand.uses( "lib" )
+''', user = "import errand\nerrand.checkout( '~/kit', name = 'kit' )\nseeds = [ 0 ]\nname = 'me'\n", above = above ) as root:
+        doc = json.loads( json.dumps( D.document( root ) ) )
+        envs = doc[ "envs" ]
+        assert doc[ "first_env" ] == "both" and doc[ "default_env" ] is None and doc[ "default_run" ] is None, doc
+        assert doc[ "settings" ][ "src" ] == [ ] and doc[ "settings" ][ "zones" ] == { }, doc[ "settings" ]
+        assert envs[ "jax" ][ "above" ] == str( root.parent ) and envs[ "jax" ][ "bound" ] is None
+        assert envs[ "jax" ][ "stack" ][ 0 ][ "develop" ] == [ "../lib" ], "said from the project's root"
+        assert "image" in envs[ "img" ][ "bound" ] and envs[ "far" ][ "bound" ] is None and "{root}" in envs[ "here" ][ "bound" ], envs
+        assert envs[ "both" ][ "stack" ][ 0 ][ "values" ] == { "A": "own" } and "above" not in envs[ "both" ], "the nearest says last"
+        assert doc[ "checkouts" ] == [ { "path": str( Path.home() / "kit" ), "name": "kit" }, { "path": str( root.parent / "lib" ), "name": None } ]
+        assert doc[ "uses" ] == [ "lib" ] and doc[ "values" ] == { "seeds": [ 1, 2 ], "name": "me" }, doc[ "values" ]
+        # read from where it is declared, it is the project's
+        doc = D.document( root.parent )
+        assert doc[ "default_env" ] == "jax" and doc[ "settings" ][ "src" ] == [ "up" ] and "above" not in doc[ "envs" ][ "img" ]
+
+
+if test( "what makes a directory a project is found without reading Python: the call is held to the start of a line" ):
+    with project( "from .more import x\n", more = "import errand\nerrand.project( src = [ 'a' ] )\nx = 1\n" ) as root:
+        refused( lambda: D.document( root ), "at the start of a line" )
+    with project( "import errand\nerrand.default_env = 'x'\n" ) as root:
+        refused( lambda: D.document( root ), "errand.project( default_env = … )", kind = TypeError )
+    with project( "import errand\nerrand.project( )\n" ) as root:
+        ( root / "a" / "b" ).mkdir( parents = True )
+        assert local.project_root( root / "a" / "b" ) == root
+        ( root / "a" / "pyproject.toml" ).write_text( "[tool.ruff]\n" )
+        assert local.project_root( root / "a" / "b" ) == root, "a file that only configures tools"
+        ( root / "a" / "pyproject.toml" ).write_text( "[project]\nname = 'a'\n" )
+        assert local.project_root( root / "a" / "b" ) == root / "a"
+
+
+if test( "a run is given its values: it reads no declaration" ):
+    with project( "raise RuntimeError( 'read' )\n" ):
+        assert not local.given( { } )
+        assert local.given( { local.GIVEN: '{ "far_host": "over-there" }' } ) and errand.value( "far_host" ) == "over-there"
 
 
 if test( "the runners: added, replaced by kind, removed" ):
-    with project( project = '''
+    with project( '''
 import errand
 errand.runners[ "bench" ] = errand.Pytest( dirs = [ "bench" ], zones = { "/htmlcov": "back" } )
 errand.runners.replace( errand.Catch2( dir = "cpp", build = "make" ) )
@@ -272,31 +325,19 @@ if test( "tags, parameters, steps: what a run reads and says" ):
 
 
 if test( "machines are declared once: by the user, above the project, and in its own files, the nearest saying last ( ADR 0052 )" ):
-    import os
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp = Path( tmp ).resolve()
-        ( tmp / "cfg" ).mkdir()
-        ( tmp / "cfg" / "errand-machines.py" ).write_text(
-            'import errand\n'
-            'errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]\n'
-            'errand.machines[ "box" ] = [ errand.Ssh( host = "user-box" ) ]\n' )
-        ( tmp / "up" / "proj" ).mkdir( parents = True )
-        ( tmp / "up" / "errand-machines.py" ).write_text( 'import errand\nerrand.machines[ "box" ] = [ errand.Ssh( host = "up-box" ) ]\n' )
-        ( tmp / "up" / "proj" / "errand-envs.py" ).write_text(
-            'import errand\n'
-            'errand.envs[ "py" ] = errand.Env( [ errand.Micromamba( "x", python = "3.12" ) ] )\n'
-            'errand.envs[ "mine" ] = errand.Env( [ *errand.machines[ "lmo" ], errand.Vars( { "A": "1" } ) ] )\n' )
-        os.environ[ C.CONFIG_DIR ] = str( tmp / "cfg" )
-        try:
-            doc = json.loads( json.dumps( D.document( tmp / "up" / "proj" ) ) )
-        finally:
-            del os.environ[ C.CONFIG_DIR ]
-            C.reset()
+    with project( 'import errand\n'
+                  'errand.envs[ "py" ] = errand.Env( [ errand.Micromamba( "x", python = "3.12" ) ] )\n'
+                  'errand.envs[ "mine" ] = errand.Env( [ *errand.machines[ "lmo" ], errand.Vars( { "A": "1" } ) ] )\n',
+                  user = 'import errand\n'
+                         'errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]\n'
+                         'errand.machines[ "box" ] = [ errand.Ssh( host = "user-box" ) ]\n',
+                  above = 'import errand\nerrand.machines[ "box" ] = [ errand.Ssh( host = "up-box" ) ]\n' ) as root:
+        doc = json.loads( json.dumps( D.document( root ) ) )
         assert list( doc[ "machines" ] ) == [ "lmo", "box" ], doc[ "machines" ]
         assert doc[ "machines" ][ "box" ][ 0 ][ "host" ] == "up-box", "the directory above says last"
         assert doc[ "machines" ][ "lmo" ][ 0 ][ "store" ] == "/data/errand", "a Store is folded into its Ssh"
         assert doc[ "envs" ][ "mine" ][ "stack" ][ 0 ][ "host" ] == "lmo", "a project file can build on a machine"
-        assert str( tmp / "cfg" / "errand-machines.py" ) in [ f[ "path" ] for f in doc[ "files" ] ], "what it was made from, for the cache"
+        assert str( C.user_dir() / "errand-conf.py" ) in [ f[ "path" ] for f in doc[ "files" ] ], "what it was made from, for the cache"
         assert doc[ "not_data" ] == [ ], doc[ "not_data" ]
 
 if test( "a machine is how it is reached: an Ssh first, and nothing that says what runs there" ):

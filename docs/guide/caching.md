@@ -96,8 +96,8 @@ A library that already downloads or memoizes into a directory of its own only ne
 to be a cache zone, and to be told where it is:
 
 ```python
-# errand-project.py
-errand.configure( zones = { "/data-cache": "cache" } )
+# errand-conf.py
+errand.project( zones = { "/data-cache": "cache" } )
 
 # in the run
 loader = Dataset( cache = errand.cache_dir( "/data-cache" ) )
@@ -125,7 +125,7 @@ What is costly stays longer than what is not. A build directory no run used for 
 headers and cargo's `incremental/`; its libraries and programs stay, and go when you say so ( `errand caches --unused DAYS`, or the tab ). The
 same holds for a library's cache: what it declares as `intermediate` goes first.
 
-`errand.configure( build = "build" )` puts them in the project instead, `build/<env>/`: nothing is tidied then.
+`errand.project( build = "build" )` puts them in the project instead, `build/<env>/`: nothing is tidied then.
 
 ## A library's caches, kept tidy
 

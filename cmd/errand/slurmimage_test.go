@@ -24,7 +24,7 @@ func TestAnImageAfterABatchSystemIsEnteredOnItsNode(t *testing.T) {
 	_ = os.MkdirAll(installed, 0o755)
 	_ = os.WriteFile(filepath.Join(installed, "a.sif"), []byte("an image\n"), 0o644)
 	p.write("images/a.sif", "an image\n")
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "jz" ] = errand.Env( [ errand.Slurm( keep_alive = 0 ),
     errand.Apptainer( image = "images/a.sif", exe = "singularity", run_from = "`+installed+`/a.sif" ),
     errand.Vars( { "IN": "the node" } ) ] )

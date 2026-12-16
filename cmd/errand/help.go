@@ -24,6 +24,7 @@ var verbs = []struct{ name, what, usage, options string }{
   --out PATTERN                the same under another tree, or a pattern ( {path} {name} {when} {place} {env} {params} )
   --plain                      the output as the programs wrote it: no gutter, no colors
   --no-setup                   the environment used as it is
+  --no-checkout                what is published, not the checkouts ( errand.checkout )
   --scratch                    the run's directory goes when nothing came of it but what it printed
   --no-queue                   this run does not wait, and does not hold
   --pull DIR                   on another machine: bring DIR back afterwards. Repeatable
@@ -45,18 +46,21 @@ var verbs = []struct{ name, what, usage, options string }{
 	{"list", "what a target designates, with its parameters", "errand list [options] [target]", `
   -r, --runner NAME            the runner that takes every target
   -e, --entry-tags EXPR        an expression over the tags written on errand's own entries
-  --no-setup                   the environment used as it is`},
+  --no-setup                   the environment used as it is
+  --no-checkout                what is published, not the checkouts ( errand.checkout )`},
 	{"shell", "an interactive shell in an environment", "errand shell [--env NAME]", `
   --pull DIR                   on another machine: bring DIR back afterwards. Repeatable
   --force                      on another machine: what is in the way there and is not errand's is moved aside
   --keep-remote[=PATH,…]       on another machine: what is in the way there and is not errand's is left as it is, not pushed
-  --no-setup                   the environment used as it is`},
+  --no-setup                   the environment used as it is
+  --no-checkout                what is published, not the checkouts ( errand.checkout )`},
 	{"envs", "the declared environments, and the state they are in", "errand envs [--json]", `
   --json                       everything the project declares, as one document`},
 	{"setup", "build or update environments now, and nothing else", "errand setup [NAME,…] [--env NAME] [--force] [--dry-run]", `
   --force                      rebuild from scratch
-  --dry-run                    say what it would run, and run nothing`},
-	{"init", "write a starting errand-envs.py, and suggest runners for what is here", "errand init [--force]", ""},
+  --dry-run                    say what it would run, and run nothing
+  --no-checkout                what is published, not the checkouts ( errand.checkout )`},
+	{"init", "write a starting errand-conf.py, and suggest runners for what is here", "errand init [--force]", ""},
 	{"tui", "the screen: what runs where, since when, and what waits", "errand tui", ""},
 	{"web", "the same, as a page in the browser, served by this machine's agent", "errand web [token|keep|unkeep|stop]", ""},
 	{"open", "a directory opened as it is ( its index.html ), served beside errand web", "errand open [--app NAME] DIR", `
@@ -128,7 +132,7 @@ var verbs = []struct{ name, what, usage, options string }{
 const everybodys = `
 options, before or after the verb ( before the target, for run and list ):
   --env NAME                   the environment by name; several under --grid=SEP
-  --on MACHINE                 run it on a machine of errand-machines.py ( --env torch --on lmo is lmo-torch ); several under --grid=SEP
+  --on MACHINE                 run it on a machine of errand-conf.py ( --env torch --on lmo is lmo-torch ); several under --grid=SEP
   -t, --env-tags EXPR          choose environments by tag expression
   --<tag> VALUE                one flag per tag name used in the errand-*.py files
   --root PATH                  project root ( default: found from the cwd )

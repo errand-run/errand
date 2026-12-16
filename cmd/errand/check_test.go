@@ -13,7 +13,7 @@ import (
 func TestCheck(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 errand.envs[ "same" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Vars( { "A": "1" } ) ] )
 `)

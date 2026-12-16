@@ -444,6 +444,11 @@ func (j *job) run() {
 	set("ERRAND_TAGS", runinfo.TagsSaid(j.rec.Tags))
 	set("ERRAND_PROC_DIR", j.dir)
 	set("ERRAND_ROOT", j.rec.Project)
+	if len(j.spec.Values) > 0 { // what only the machine it was launched from can say ( ADR 0055 )
+		if b, err := json.Marshal(j.spec.Values); err == nil {
+			set("ERRAND_VALUES", string(b))
+		}
+	}
 	set(data.EnvAgent, j.a.Dir)                            // what it asks of its data, asked of this agent
 	set(data.EnvServed, filepath.Join(j.leaf, servedName)) // and what it was given, kept in its record
 	// every run is told where it writes, `-o` or not: a script never falls back to "." and leaves its files in the

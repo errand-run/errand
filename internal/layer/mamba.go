@@ -35,7 +35,7 @@ import (
 // MambaVersion: the micromamba errand fetches and builds with, everywhere ( a release of mamba-org/micromamba-releases )
 const MambaVersion = "2.10.0-0"
 
-// LockName: the file of the project that holds the resolutions, beside `errand-envs.py`
+// LockName: the file of the project that holds the resolutions, beside `errand-conf.py`
 const LockName = "errand-envs.lock"
 
 const lockFormat = "errand-envs.lock/1"
@@ -214,7 +214,7 @@ func DeclarationOf(l project.Layer, root string) (Declaration, error) {
 		}
 		if _, locked := UvLocked(l, root); locked { // ( its uv.lock says the rest )
 		} else if dyn := py.DynamicNeeds(); dyn != "" {
-			return d, fmt.Errorf("%s: its %s are dynamic, which errand does not read: declare its environment in an errand-envs.py, or run on this machine as it is with `--env local`",
+			return d, fmt.Errorf("%s: its %s are dynamic, which errand does not read: declare its environment in an errand-conf.py, or run on this machine as it is with `--env local`",
 				path.Join(sub, "pyproject.toml"), dyn)
 		}
 		if d.Python == "" {
@@ -249,14 +249,9 @@ func DeclarationOf(l project.Layer, root string) (Declaration, error) {
 		}
 		needs = append(needs, py.Build...)
 	}
-	for _, n := range needs { // the packages one works on are not fetched under themselves
-		if !mine[normalName(requirementName(n))] {
-			pip = append(pip, n)
-		}
-	}
 	seen := map[string]bool{}
-	for _, p := range pip {
-		if !seen[p] {
+	for _, p := range append(pip, needs...) { // the packages one works on are not fetched under themselves
+		if !seen[p] && !mine[normalName(requirementName(p))] {
 			seen[p] = true
 			d.Pip = append(d.Pip, p)
 		}

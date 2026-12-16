@@ -74,7 +74,7 @@ func newPlace(t *testing.T) *scene {
 	})
 	_ = os.MkdirAll(filepath.Join(root, "queue"), 0o700)
 	env := []string{"XDG_RUNTIME_DIR=" + filepath.Join(root, "queue"), "NO_COLOR=1", "ERRAND_CACHE_DIR=" + filepath.Join(root, "cache"),
-		"XDG_CONFIG_HOME=" + filepath.Join(root, "config")} // ( never the configuration of whoever runs this )
+		"XDG_CONFIG_HOME=" + filepath.Join(root, "config"), "ERRAND_CONFIG_DIR=" + filepath.Join(root, "config", "errand")} // ( never the configuration of whoever runs this )
 	for _, kv := range os.Environ() {
 		name := strings.SplitN(kv, "=", 2)[0]
 		if !strings.HasPrefix(name, "ERRAND") && !strings.HasPrefix(name, "SLURM_") && name != "XDG_RUNTIME_DIR" && name != "XDG_CONFIG_HOME" && name != "NO_COLOR" {
@@ -422,12 +422,12 @@ func python(t *testing.T) []string {
 func TestAProjectsEnvironments(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "fast" ] = errand.Env( [ errand.Vars( { "MODE": "fast", "HERE": "{root}/data" } ) ], fp = "32|64", cuda = False )
 errand.envs[ "by-tags" ] = errand.Env( [ errand.Vars( lambda tags: { "FP": "f" + str( tags.get( "fp" ) ) } ) ], fp = "64" )
 errand.envs[ "tool" ] = errand.Env( [ errand.Venv( "tools/py" ), errand.Vars( { "MODE": "outer" } ), errand.Vars( { "MODE": "inner" } ) ] )
 errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "nowhere" ) ] )
-errand.default_env = "fast"
+errand.project( default_env = "fast" )
 `)
 	p.write("tools/py", "#!/bin/sh\necho \"the tool's python: $@\"\n")
 	p.write("sub/job.py", "print( 'never run by a real python here' )\n")
@@ -441,7 +441,7 @@ errand.default_env = "fast"
 	if o = p.errand("", "run", "-q", "--env", "by-tags", "sh", "-c", "echo $FP"); o.code != 0 || o.out != "f64\n" {
 		t.Fatalf("a function of the tags, read from the document kept: exit %d, %q %q", o.code, o.out, o.err)
 	}
-	p.write("errand-envs.py", read(t, filepath.Join(p.root, "errand-envs.py"))+"\n# changed\n")
+	p.write("errand-conf.py", read(t, filepath.Join(p.root, "errand-conf.py"))+"\n# changed\n")
 	if o = p.errand("", "run", "-q", "true"); o.code != 1 || !strings.Contains(o.err, "declarations could not be read") {
 		t.Errorf("a project that changed is read again: exit %d, %q", o.code, o.err)
 	}
@@ -471,12 +471,12 @@ errand.default_env = "fast"
 func TestGrids(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 show = errand.Vars( lambda tags: { "FP": str( tags.get( "fp", "any" ) ), "WHO": str( tags.get( "who", "" ) ) } )
 errand.envs[ "a" ] = errand.Env( [ show ], who = "a", fp = "32|64" )
 errand.envs[ "b" ] = errand.Env( [ show ], who = "b", fp = "64" )
 errand.envs[ "c" ] = errand.Env( [ errand.Vars( { "WHO": "c", "FP": "none" } ) ], who = "c", cuda = True )
-errand.default_env = "a"
+errand.project( default_env = "a" )
 `)
 	p.write("one.sh", "#!/bin/sh\necho one $WHO $FP \"$@\"\n")
 	p.write("two.sh", "#!/bin/sh\necho two $WHO $FP \"$@\"\n")
@@ -608,8 +608,8 @@ func TestLetItRun(t *testing.T) {
 func TestAnotherMachine(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
-errand.configure( zones = { "/results": "back" } )
+	p.write("errand-conf.py", `import errand
+errand.project( zones = { "/results": "back" } )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Vars( { "WHERE": "there" } ) ] )
 `)
 	copyOf := ""
@@ -652,7 +652,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Vars( { 
 	p.write("sub/data.txt", "two\n")
 	_ = os.Remove(filepath.Join(p.root, "job.sh"))
 	o = p.errand("fed\n", "run", "-q", "--env", "box", "sh", "-c", "cat; cat sub/data.txt; ls; exit 3")
-	if o.code != 3 || o.out != "fed\ntwo\nerrand-cache\nerrand-envs.py\nerrand-outputs\nresults\nsub\n" { // ( errand-cache: the places' shared zone, ADR 0046 )
+	if o.code != 3 || o.out != "fed\ntwo\nerrand-cache\nerrand-conf.py\nerrand-outputs\nresults\nsub\n" { // ( errand-cache: the places' shared zone, ADR 0046 )
 		t.Errorf("a second run: exit %d, %q %q", o.code, o.out, o.err)
 	}
 	if strings.Contains(o.err, "sending itself") {
@@ -888,7 +888,14 @@ sync) set -- "$UV_PROJECT_ENVIRONMENT"; echo synced > "$here/synced";;
 esac
 case "$cmd" in
 venv|sync) prefix="$1"; mkdir -p "$prefix/bin" "$prefix/lib/python3.12/site-packages"; echo x > "$prefix/pyvenv.cfg"; : >> "$prefix/installed"
-  printf '#!/bin/sh\necho "the venv'"'"'s python: $*"\n' > "$prefix/bin/python"; chmod +x "$prefix/bin/python"; exit 0;;
+  cat > "$prefix/bin/python" <<'PY'
+#!/bin/sh
+if [ "$1 $2" = "-m venv" ]; then # an overlay
+  for d in "$@"; do :; done; mkdir -p "$d/bin" "$d/lib/python3.12/site-packages"; cp "$0" "$d/bin/python"; exit 0
+fi
+echo "the venv's python: $*"
+PY
+  chmod +x "$prefix/bin/python"; exit 0;;
 pip) sub="$1"; shift; out=""; in=""; py=""
   while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2;; -r) in="$2"; shift 2;; --python) py="$2"; shift 2;; --python-version) shift 2;; -*) shift;; *) in="$1"; shift;; esac; done
   case "$sub" in
@@ -914,9 +921,9 @@ func TestAnEnvironmentIsBuiltInTheStore(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	tools := p.uvTool()
 	declare := func(pip string) {
-		p.write("errand-envs.py", `import errand
+		p.write("errand-conf.py", `import errand
 errand.envs[ "v" ] = errand.Env( [ errand.Uv( name = "v", python = "3.12", requirements = "requirements.txt", pip = [ `+pip+` ] ) ] )
-errand.default_env = "v"
+errand.project( default_env = "v" )
 `)
 	}
 	declare(`"numpy"`)
@@ -1045,7 +1052,7 @@ func TestAUvLockIsTheIdentity(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	tools := p.uvTool()
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'u' ] = errand.Env( [ errand.Uv( python = '3.12' ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ 'u' ] = errand.Env( [ errand.Uv( python = '3.12' ) ] )\n")
 	p.write("pyproject.toml", "[project]\nname = 'proj'\nversion = '0'\n")
 	p.write("uv.lock", "version = 1\n")
 	o := p.errand("", "run", "-q", "python", "-c", "x")
@@ -1068,7 +1075,7 @@ func TestBuiltWhereItRuns(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.uvTool()
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Uv( requirements = "requirements.txt" ) ] )
 `)
 	p.write("requirements.txt", "scipy\n")
@@ -1102,7 +1109,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Uv( requ
 func TestACommandIsCarriedOutByTheAgent(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ 'local' ] = errand.Env( [ ] )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
@@ -1135,7 +1142,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 	}
 	// the project is read by the command line, in the shell it is typed in: its agent starts no Python
 	p.env = append(append([]string{}, was...), "ERRAND_DECLARE_PYTHON=/nonexistent/python")
-	p.write("errand-envs.py", read(t, filepath.Join(p.root, "errand-envs.py"))+"\n# changed\n")
+	p.write("errand-conf.py", read(t, filepath.Join(p.root, "errand-conf.py"))+"\n# changed\n")
 	if o := p.errand("", "run", "-q", "true"); o.code != 1 || !strings.Contains(o.err, "declarations could not be read") {
 		t.Errorf("read with the Python of the shell that typed the command: exit %d, %q", o.code, o.err)
 	}
@@ -1153,7 +1160,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 func TestWhatChangesIsSaid(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	gate := filepath.Join(filepath.Dir(p.root), "gate")
@@ -1241,7 +1248,7 @@ func TestInsideAContainer(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	entered := p.apptainer()
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "c" ] = errand.Env( [ errand.Apptainer( image = "images/a.sif", flags = [ "--nv" ] ), errand.Vars( { "INNER": "set" } ) ] )
 errand.envs[ "gone" ] = errand.Env( [ errand.Apptainer( image = "images/missing.sif" ) ] )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Apptainer( image = "images/a.sif" ) ] )
@@ -1327,7 +1334,7 @@ func TestAFileByItsURL(t *testing.T) {
 		http.NotFound(w, r)
 	}))
 	defer server.Close()
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ 'local' ] = errand.Env( [ ] )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
@@ -1402,7 +1409,7 @@ func TestAgentsGoWhenNothingNeedsThem(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(append(p.env, python(t)...), "ERRAND_KEEP_ALIVE=1")
 	p.apptainer()
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "c" ] = errand.Env( [ errand.Apptainer( image = "images/a.sif" ) ] )
 `)
 	p.write("images/a.sif", "an image\n")
@@ -1473,7 +1480,7 @@ func TestHandedToABatchSystem(t *testing.T) {
 	// a job pending longer than errand keeps what squeue said ( 2 s ): its wait is seen, whatever the machine's load
 	p.env = append(append(p.env, python(t)...), "FAKE_SLURM_WAIT=2.5")
 	slurm := p.slurm()
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "hpc" ] = errand.Env( [ errand.Slurm( partition = "short", time = "00:10:00", keep_alive = 0 ), errand.Vars( { "IN": "the allocation" } ) ] )
 errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Slurm() ] )
 `)
@@ -1590,7 +1597,7 @@ func TestAnAllocationIsKeptAndShared(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	slurm := p.slurm()
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "kept" ] = errand.Env( [ errand.Slurm( cpus = 4, keep_alive = "3s" ) ] )
 errand.envs[ "also" ] = errand.Env( [ errand.Slurm( cpus = 4, keep_alive = "3s" ), errand.Vars( { "MORE": "yes" } ) ] )
 `)
@@ -1706,7 +1713,7 @@ func sortedLines(s string) string {
 func TestSeveralRanks(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ 'local' ] = errand.Env( [ ] )
 errand.envs[ "named" ] = errand.Env( [ errand.Mpi( "mpirun", flags = [ "--oversubscribe" ] ) ] )
 errand.envs[ "hpc" ] = errand.Env( [ errand.Slurm( nodes = 2, ntasks_per_node = 2, keep_alive = 0 ), errand.Vars( { "IN": "alloc" } ) ] )
@@ -2020,7 +2027,7 @@ func TestARunHasTheTerminalOfWhoeverTypedIt(t *testing.T) {
 func TestARunElsewhereHasATerminalToo(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.theTerminalOf("--env", "box")
@@ -2030,7 +2037,7 @@ func TestARunInAContainerHasATerminalToo(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.apptainer()
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "c" ] = errand.Env( [ errand.Apptainer( image = "images/a.sif" ) ] )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Apptainer( image = "images/a.sif" ) ] )
 `)
@@ -2113,7 +2120,7 @@ func TestARunHandedToABatchSystemStaysOnPipes(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.slurm()
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "hpc" ] = errand.Env( [ errand.Slurm( partition = "short", time = "00:10:00", keep_alive = 0 ) ] )
 `)
 	// nothing links the login node to its node: no terminal, and it is said, on a terminal and off one
@@ -2134,7 +2141,7 @@ errand.envs[ "hpc" ] = errand.Env( [ errand.Slurm( partition = "short", time = "
 func TestAPushAndAPullAreWhereTheyBelong(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.write("data.txt", "one\n")
@@ -2220,7 +2227,7 @@ func TestAnApptainerImageIsBuilt(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	entered := p.apptainer()
 	scratch := filepath.Join(filepath.Dir(p.root), "scratch")
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "c" ] = errand.Env( [ errand.Apptainer( image = "images/a.sif", recipe = "images/a.def", fakeroot = True, scratch = "`+scratch+`", build_flags = [ "--sandbox" ] ), errand.Vars( { "INNER": "set" } ) ] )
 errand.envs[ "x" ] = errand.Env( [ errand.Apptainer( image = "images/x.sif", recipe = "images/a.def", exe = "nosuchapptainer" ) ] )
 errand.envs[ "u" ] = errand.Env( [ errand.Apptainer( image = "images/u.sif", recipe = "docker://alpine:3" ) ] )
@@ -2434,7 +2441,7 @@ func TestADockerOrPodmanContainer(t *testing.T) {
 			state := p.engine(name)
 			class := strings.ToUpper(name[:1]) + name[1:]
 			tag := "proj/" + name + ":1"
-			p.write("errand-envs.py", `import errand
+			p.write("errand-conf.py", `import errand
 errand.envs[ "d" ] = errand.Env( [ errand.`+class+`( image = "`+tag+`", recipe = "Dockerfile", flags = [ "--gpus", "all" ], mounts = { "data": "/data" } ), errand.Vars( { "INNER": "set" } ) ] )
 errand.envs[ "pulled" ] = errand.Env( [ errand.`+class+`( image = "base:2" ) ] )
 errand.envs[ "lost" ] = errand.Env( [ errand.`+class+`( image = "nowhere/x:1" ) ] )
@@ -2576,7 +2583,7 @@ func TestAnImageIsBuiltWhereItRuns(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	entered := p.apptainer()
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Apptainer( image = "images/b.sif", recipe = "images/b.def" ), errand.Vars( { "INNER": "set" } ) ] )
 `)
 	p.write("images/b.def", "Bootstrap: docker\nFrom: alpine\n")
@@ -2648,7 +2655,7 @@ errand.envs[ "c" ] = errand.Env( [ errand.Apptainer( recipe = "images/a.def" ) ]
 errand.envs[ "builder" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 errand.envs[ "carried" ] = errand.Env( [ errand.Apptainer( recipe = "images/b.def", build_on = "builder" ) ] )
 `
-	p.write("errand-envs.py", declare)
+	p.write("errand-conf.py", declare)
 	p.write("images/a.def", "Bootstrap: docker\nFrom: alpine\n")
 	p.write("images/b.def", "Bootstrap: docker\nFrom: debian\n")
 	store := filepath.Join(p.cache(), "images")
@@ -2668,7 +2675,7 @@ errand.envs[ "carried" ] = errand.Env( [ errand.Apptainer( recipe = "images/b.de
 	// another project that builds the same: nothing built
 	other := *p
 	other.root = filepath.Join(filepath.Dir(p.root), "other")
-	other.write("errand-envs.py", declare)
+	other.write("errand-conf.py", declare)
 	other.write("images/a.def", "Bootstrap: docker\nFrom: alpine\n")
 	if o = other.errand("", "run", "-q", "--env", "c", "true"); o.code != 0 || builds() != 1 {
 		t.Errorf("another project, the same image: exit %d %q, built %d times", o.code, o.err, builds())
@@ -2714,7 +2721,7 @@ func TestAnImageIsBuiltInAnotherEnvironment(t *testing.T) {
 	entered := p.apptainer()
 	scratch := filepath.Join(filepath.Dir(p.root), "bscratch") // what the builder's own layers say, which a build must see
 	_ = os.MkdirAll(scratch, 0o755)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "builder" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Vars( { "APPTAINER_TMPDIR": "`+scratch+`" } ) ] )
 errand.envs[ "here" ] = errand.Env( [ errand.Apptainer( image = "images/c.sif", recipe = "images/c.def", build_on = "builder", install = "echo {image} >> installed.log" ), errand.Vars( { "INNER": "set" } ) ] )
 errand.envs[ "there" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Apptainer( image = "images/c.sif", recipe = "images/c.def", build_on = "builder" ) ] )

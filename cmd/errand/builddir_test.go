@@ -13,10 +13,10 @@ import (
 func TestBuildDirectories(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "here" ] = errand.Env( [ ] )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
-errand.default_env = "here"
+errand.project( default_env = "here" )
 `)
 	p.write("b.py", "import errand, os, sys\nd = errand.build_dir( *sys.argv[ 1: ] )\n( d / 'made' ).write_text( 'x' )\nprint( d, os.environ[ 'ERRAND_BUILD_DIR' ], sep = '\\n' )\n")
 	builds := filepath.Join(p.outputs(), "caches", "build")

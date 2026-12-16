@@ -1,4 +1,4 @@
-"""errand's Python: what a project declares ( `errand-*.py` ), and what a run written in Python says ( ADR 0032, 0034 ).
+"""errand's Python: what a project declares ( `errand-conf.py` ), and what a run written in Python says ( ADR 0032, 0034 ).
 
 What launches, waits, carries and records is a program ( `cmd/errand` ); this package is what it asks of Python. A file of
 work imports from here and nothing else, and finding the entries of a tree imports every one of them: the names below are
@@ -34,30 +34,26 @@ try:
 except ImportError:
     __version__ = "0+source"
 
-# Read when a default is needed: `errand.default_env = "gpu"` in an `errand-*.py`.
-default_env: str | None = None
-# What a bare `errand run` runs: `errand.default_run = [ "tests/**::*" ]`, targets from the project root.
-default_run: list | None = None
 # The store here ( ADR 0050 ): `errand.local_store = errand.Store( "/Volumes/Data/errand" )`, or a path. It holds what belongs
 # to no environment -- the runs, the snapshots, what `errand web` serves -- under `projects/`. None: `~/.cache/errand`.
 local_store = None
 
 _LAZY = {
     "main": "launcher",
-    **dict.fromkeys( ( "configure", "Env", "envs", "machines", "providers" ), "config" ),
+    **dict.fromkeys( ( "configure", "project", "checkout", "uses", "Env", "envs", "machines", "providers" ), "config" ),
     **dict.fromkeys( ( "serve", "http", "Server", "ServeError" ), "servers" ),
     **dict.fromkeys( ( "runners", "Runner", "Errand", "Pytest", "Catch2", "Cargo", "Python", "Executable" ), "runner" ),
     **dict.fromkeys( ( "Vars", "Venv", "Micromamba", "Conda", "Uv", "Nix", "Guix", "Module", "Apptainer", "Docker", "Podman",
                        "Ssh", "Slurm", "Mpi", "Preload", "Missing", "Windows", "WindowsBox", "Store", "StoreDir" ), "layers" ),
 }
 
-__all__ = [ "Args", "Lin", "Log", "Param", "Skipped", "Static", "bench", "build_dir", "cache_dir", "default_env", "default_run", "local_store", "download", "entry",
+__all__ = [ "Args", "Lin", "Log", "Param", "Skipped", "Static", "bench", "build_dir", "cache_dir", "local_store", "download", "entry",
             "experiment", "has_tag", "have", "library_cache", "local_path", "memo", "need", "out_dir", "require", "result", "row", "skip", "step", "tag",
             "test", "track", "value", "view", *_LAZY ]
 
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:                # the same names, for whoever cannot follow `__getattr__`
-    from .config import Env, configure, envs, machines, providers
+    from .config import Env, checkout, envs, machines, project, providers, uses
     from .launcher import main
     from .layers import (
         Apptainer, Conda, Docker, Guix, Micromamba, Missing, Module, Mpi, Nix, Podman, Preload, Slurm, Ssh, Store, StoreDir, Uv, Vars, Venv,

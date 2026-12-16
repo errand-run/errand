@@ -4,8 +4,7 @@ Four environments over three machines, declared in one file, and one benchmark t
 any of them.
 
 ```
-errand-project.py    what the project does: where its code is
-errand-envs.py       where and how things run
+errand-conf.py       where things run, and where the project's code is
 requirements.txt     what the local environment installs
 containers/cuda.def  what the image is built from
 src/solver.py        the work; knows nothing about errand
@@ -51,7 +50,7 @@ errand run --env gpu nvidia-smi                      # any command, in that plac
 `bench_solver.py::*` is the entries of that file; `bench_solver.py` alone would be run as a plain
 script.
 
-Tags are the keyword arguments on `errand.Env( … )` in `errand-envs.py`. Nothing declares them in advance, and
+Tags are the keyword arguments on `errand.Env( … )` in `errand-conf.py`. Nothing declares them in advance, and
 an environment that omits a name matches any value of it.
 
 ## Running in several places at once

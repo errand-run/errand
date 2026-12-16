@@ -14,7 +14,7 @@ import (
 func TestAPushedFileIsDatedWhenItArrives(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.write("a.h", "int a;\n")

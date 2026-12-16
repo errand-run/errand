@@ -52,7 +52,7 @@ target's: `errand --env gpu run t.py` and `errand run --env gpu t.py` are the sa
 |---|---|
 | `envs [--json]` | the environments, their tags, their stacks and their state; `--json`: everything the project declares, as one document ( what is not data in it is listed, `not_data` ) |
 | `setup [NAME,…]` | build or update environments now, and do nothing else; with no name, the default one |
-| `init` | write a starting `errand-envs.py`, with suggestions in comments |
+| `init` | write a starting `errand-conf.py`, with suggestions in comments |
 
 **Data**
 
@@ -80,10 +80,10 @@ target's: `errand --env gpu run t.py` and `errand run --env gpu t.py` are the sa
 | flag | |
 |---|---|
 | `--env NAME` | the environment by name; several under `--grid` ( `--grid=, --env a,b` ), which is why a name cannot hold a comma |
-| `--on MACHINE` | the environment on a machine declared in `errand-machines.py` ( [Machines](/guide/environments#machines) ): `--env torch --on lmo` is `lmo-torch`; `--on lmo` alone, the default environment there. Several under `--grid`. `run`, `list`, `setup`, `envs` |
+| `--on MACHINE` | the environment on a machine declared in an `errand-conf.py` ( [Machines](/guide/environments#machines) ): `--env torch --on lmo` is `lmo-torch`; `--on lmo` alone, the default environment there. Several under `--grid`. `run`, `list`, `setup`, `envs` |
 | `-t`, `--env-tags` | an [expression](./expressions) over environment tags |
-| `--<tag> VALUE` | one flag per tag name used anywhere in the `errand-*.py` files. Several values under `--grid` |
-| `--root PATH` | the project root. Default: found by walking up from the cwd for an `errand-*.py`, else for a `pyproject.toml` or the like |
+| `--<tag> VALUE` | one flag per tag name used by the environments declared. Several values under `--grid` |
+| `--root PATH` | the project root. Default: the nearest directory, from the cwd up, whose `errand-conf.py` says `errand.project( … )`, or with a `pyproject.toml` or the like |
 | `-h`, `--help` | the help; after a verb, that verb's |
 | `-V`, `--version` | which errand this is |
 | `-v`, `--verbose` | every command errand starts, here and over there, on stderr — [When something breaks](/guide/upkeep#when-something-breaks) |
@@ -102,7 +102,7 @@ The first word after errand's options is the target, read from the command line 
   entries. → [Running a suite](/guide/runners/)
 
 Several targets are separated by commas — see [Running it](/guide/running#the-target). With no
-target, `run` runs `errand.default_run`, the targets the project declares in `errand-project.py`
+target, `run` runs `default_run`, the targets the project declares in `errand-conf.py`
 (from the project root); with none declared it says `errand run: nothing to run.` and how to give one,
 and exits 2.
 
@@ -121,9 +121,10 @@ and exits 2.
 | `--grid SEP` | several values, split on SEP, make a [matrix](/guide/matrices) — of environments, tags and declared parameters: `--grid=+ --env a+b t.py::x --n=1+2` is four runs. Without it a value is one value, commas included. `run` and `list` |
 | `--batch` | launch and give the shell back — [detached](/guide/detached) |
 | `-o` | an output directory of its own for each run — the run's directory under `errand-outputs/runs/` — exported as `$ERRAND_OUT_DIR`, and what it holds brought back. Where a run's files belong |
-| `-O`, `--open` | each run's page opened in the browser as it starts. `ERRAND_OPEN=1` does it for every run, `ERRAND_OPEN=0` not even under `errand.configure( open = True )` |
+| `-O`, `--open` | each run's page opened in the browser as it starts. `ERRAND_OPEN=1` does it for every run, `ERRAND_OPEN=0` not even under `errand.project( open = True )` |
 | `--plain` | the output as the programs wrote it: no gutter before their lines, no colors. `ERRAND_OUTPUT=plain` says the same for every command; `NO_COLOR` keeps the gutter without colors |
 | `--out PATTERN` | the same under another tree, or a pattern: `"results/{env}/{when}"`, with `{path}` `{name}` `{when}` `{place}` `{env}` `{params}`; `{params:a,b}` keeps only those parameters, in that order ( a hash of all of them on the end when some are left out ) |
+| `--no-checkout` | the published packages, not the [checkouts](/guide/environments#the-packages-you-work-on). `run`, `list`, `shell`, `setup`, `envs` |
 | `--no-setup` | skip the freshness check for this run |
 | `--scratch` | the run's directory is removed once the command is over, if nothing is in it but what the run printed ( no file in its outputs, no result, no curve ), here and on the machine it ran on; the code is the run's, `--batch` refuses it ( [ADR 0053](/adr/0053-a-scratch-run-leaves-no-directory-when-nothing-came-of-it) ). `run` only |
 | `--force` | on another machine: what is in the way of the push and is not errand's is moved aside, where the push stops otherwise ( [Smart sync](/guide/sync#the-copy-follows-the-project-carefully) ) |
@@ -177,11 +178,11 @@ errand shell --env gpu
 | flag | |
 |---|---|
 | `setup NAME,…` | the same as `--env NAME,…`; with neither, the default environment |
-| `--force` | `setup`: rebuild from scratch. `init`: replace an existing `errand-project.py` |
+| `--force` | `setup`: rebuild from scratch. `init`: replace an existing `errand-conf.py` |
 | `--dry-run` | `setup`: say what it would run, and run nothing |
 
-`init` writes a commented `errand-envs.py`, and an `errand-project.py` with, in comments, the runner
-lines that fit what the directory holds and a `default_run` suggestion. Nothing in them is
+`init` writes an `errand-conf.py` with, in comments, stacks of layers to adapt, the runner
+lines that fit what the directory holds and a `default_run` suggestion. Nothing in comments is
 active until you uncomment it; `run` itself never guesses. It never overwrites without `--force`. See
 [Keeping environments current](/guide/upkeep).
 
@@ -227,7 +228,7 @@ Read by errand, from the shell a command is typed in or from the machine's surro
 | `ERRAND_INSTANCE` | another errand beside the one in use ( `main` ): everything of errand's has its name, here and on the machines it reaches; `errand instances` lists them — [another errand](/guide/storage#another-errand-beside-the-one-in-use-errand-instance) |
 | `ERRAND_OUTPUTS_DIR` | the project's `errand-outputs/` elsewhere, on this machine — [where errand writes](/guide/storage#the-project-errand-outputs) |
 | `ERRAND_WARM` | `0`: every session a Python started anew, even with a [`Preload`](/guide/layers/preload) |
-| `ERRAND_OPEN` | `1`: each run's page opened in the browser as it starts, as `-O`; `0`: not even under `errand.configure( open = True )` |
+| `ERRAND_OPEN` | `1`: each run's page opened in the browser as it starts, as `-O`; `0`: not even under `errand.project( open = True )` |
 | `ERRAND_OUTPUT` | `plain`: every run's output as `--plain` gives it. No other value is read |
 | `ERRAND_NO_QUEUE` | set: every run started from there does not wait, and does not hold, as `--no-queue` |
 | `ERRAND_NO_BROWSER` | set: nothing is opened in a browser ( `errand web`, `open`, `-O` ); the address is printed. Nothing is opened over ssh either |

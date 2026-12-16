@@ -17,4 +17,4 @@ errand.runners.replace( errand.Catch2(
 ) )
 
 # What a bare `errand run` runs.
-errand.default_run = [ "tests/**::*" ]
+errand.project( default_run = [ "tests/**::*" ] )

@@ -849,7 +849,7 @@ func (e *ForeignError) Error() string {
 	}
 	fmt.Fprintf(&b, "\n  in %s on %s. Each is yours to keep or to remove there ( `rm` ); `--force` moves them aside, into %s/<when>/, and goes on;"+
 		" `--keep-remote` leaves them there as they are, not pushed, and goes on ( `--keep-remote=PATH,…`: only those )."+
-		"\n  What a run writes there is kept by a zone: `errand.configure( zones = { \"path\": \"back\" } )` ( or \"build\", \"cache\" )%s",
+		"\n  What a run writes there is kept by a zone: `errand.project( zones = { \"path\": \"back\" } )` ( or \"build\", \"cache\" )%s",
 		e.Root, e.Where, spared, e.zones)
 	if e.kept > 0 {
 		fmt.Fprintf(&b, "\n  ( %d other%s, named by --keep-remote, would have been kept )", e.kept, map[bool]string{true: "", false: "s"}[e.kept == 1])

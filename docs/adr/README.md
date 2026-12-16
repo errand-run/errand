@@ -59,3 +59,5 @@ is in the history of the repository that was errand before this one.
 | [0052](0052-a-machine-is-declared-once-an-environment-runs-on-it.md) | A machine is declared once, and an environment runs on it | accepted |
 | [0053](0053-a-scratch-run-leaves-no-directory-when-nothing-came-of-it.md) | A scratch run leaves no directory when nothing came of it | accepted |
 | [0054](0054-the-project-s-own-files-say-its-environment.md) | Where nobody declared an environment, the project's own files say it | accepted |
+| [0055](0055-one-file-errand-conf-py.md) | One file, `errand-conf.py`, and an instruction that says "this is a project" | accepted |
+| [0056](0056-checkouts-are-said-once-and-go-with-the-project.md) | Where one's working copies are is said once, and they go with the project | accepted |

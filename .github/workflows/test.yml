@@ -81,7 +81,7 @@ jobs:
       - name: a run, and an entry
         run: |
           mkdir work && cd work
-          printf "import errand\nerrand.envs[ 'e' ] = errand.Env( [ errand.Vars( { 'E': 'set' } ) ] )\n" > errand-envs.py
+          printf "import errand\nerrand.envs[ 'e' ] = errand.Env( [ errand.Vars( { 'E': 'set' } ) ] )\n" > errand-conf.py
           printf "import os\nfrom errand import test\nif test( 'one' ):\n    assert os.environ[ 'E' ] == 'set'\n" > work.py
           errand run python -c "print( 'ran' )"
           errand run work.py::one

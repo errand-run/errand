@@ -13,7 +13,7 @@ A project file needs `import errand`, then:
 
 | | |
 |---|---|
-| declaring | `configure`, `envs`, `Env`, `default_env`, `default_run`, `local_store`, `runners`, `providers`, `value` |
+| declaring | `project`, `machines`, `checkout`, `uses`, `envs`, `Env`, `default_env`, `default_run`, `local_store`, `runners`, `providers`, `value` |
 | layers | `Vars` `Venv` `Micromamba` `Conda` `Uv` `Nix` `Guix` `Module` `Apptainer` `Docker` `Podman` `Ssh` `Slurm` `Mpi` `Preload` `Windows` `WindowsBox` `Missing` |
 | runners | `Runner` `Errand` `Pytest` `Catch2` `Cargo` `Python` `Executable` |
 | servers | `serve`, `http`, `Server`, `ServeError` |
@@ -41,7 +41,7 @@ entry( name, tags = None, /, **kw ) -> Args | False
 keyword is a **parameter** ( a `Param` ), or `ranks`: MPI processes, each running the body,
 overridden by `--ranks` ( see [Several processes](/guide/mpi) ). Anything else is a `TypeError`
 that says which, and where what it meant went: `exclusive`, `cpus`, `ram`, `gpus` are the
-command's ( `-x`, `--cpus`… ), `bulk` is `errand.default_run`.
+command's ( `-x`, `--cpus`… ), `bulk` is `default_run`.
 
 ```python
 if p := entry( "solve", n = Param( 1000 ), ranks = 4 ):
@@ -192,8 +192,8 @@ cache_dir( zone: str ) -> Path
 ```
 
 Where a [cache zone](/guide/sync#a-cache-zone) is: `zone` ( `"/data-cache"` ), a path from the
-project root, joined to the root, and created if missing. The root is the nearest directory above the
-current one that holds a project file ( `errand-*.py` ), so the answer is the same in a run over there
+project root, joined to the root, and created if missing. The root is the nearest project from the
+current directory up ( [A project](/guide/configuration#a-project) ), so the answer is the same in a run over there
 and in a script run by hand here; outside a project, the current directory stands for it. Pass it down to the library that downloads or memoizes: errand sets
 no variable for it.
 
@@ -352,8 +352,8 @@ refuses the request: a program that is not there, more than the machine has.
 
 ## What only this machine can supply
 
-These read the plain values of the project's `errand-*.py` files, conventionally an untracked
-`errand-vars.py`: see [Configuration](/guide/configuration#what-only-this-machine-can-supply).
+These read the plain values of the `errand-conf.py` files, usually yours
+( `~/.errand/errand-conf.py` ): see [Configuration](/guide/configuration#what-only-this-machine-can-supply).
 
 | | |
 |---|---|
@@ -361,18 +361,20 @@ These read the plain values of the project's `errand-*.py` files, conventionally
 | `have( key ) -> bool` | is it there? Never raises |
 | `skip( reason, hint = None )` | raises `Skipped`: this entry does not apply today |
 | `Skipped( reason, hint = None )` | the exception behind the two above |
-| `errand.value( key, default = None )` | for project files: the value, or `default`. Never skips |
+| `errand.value( key, default = None )` | for an `errand-conf.py`: the value, or `default`. Never skips |
 
 ## Declaring a project
 
-In the project's `errand-*.py` files; see [Configuration](/guide/configuration).
+In an `errand-conf.py`; see [Configuration](/guide/configuration).
 
-### configure
+### project
 
 ```python
-errand.configure( builds_directory = None, build = None,
-                  src = [ ], exclude = [ ], zones = { }, output = "bar", open = False )
+errand.project( default_env = None, default_run = None, builds_directory = None, build = None,
+                src = [ ], exclude = [ ], zones = { }, output = "bar", open = False )
 ```
+
+This directory is a project, with what is true of it alone: read from a project below, it says nothing. At the start of a line.
 
 | | |
 |---|---|
@@ -394,13 +396,12 @@ errand.local_store = errand.Store( "/Volumes/Data/errand" )   # or the path alon
 
 errand's store here ( ADR 0050 ): where it keeps the project's runs, its snapshots and what it builds for it, under
 `projects/<project>/`, never in the tree of the sources. `errand runs path` says where the runs are.
-`configure( outputs_directory = … )` is gone.
 
 ### envs, Env, default_env
 
 ```python
 errand.envs[ name ] = errand.Env( stack = ( ), prepare = None, tools = None, needs = None, **tags )
-errand.default_env = "name"          # optional: else the first one declared
+errand.project( default_env = "name" )          # optional: else the first one the project's file declares
 ```
 
 Declares an [environment](/guide/environments); the key is its name. `stack` is a list of
@@ -413,10 +414,22 @@ every run in it takes of the machine, under the command line: `{ "gpus": 1, "gpu
 with `cpus` and `exclusive` too ( [Three ways to ask](/guide/machine#three-ways-to-ask-one-claim) ). Keyword arguments are its [tags](/guide/tags). A name or a
 tag value cannot hold a comma. Only an `Env` can be stored.
 
+### machines, checkout, uses
+
+```python
+errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]
+errand.checkout( path, name = None )     # from the directory of the file that says it
+errand.uses( "name", … )
+```
+
+`machines`: where work can run, for `--on` ( [Machines](/guide/environments#machines) ). `checkout`: where your working copy of
+something is; an environment that needs it takes it. `uses`: the checkouts a project needs that no file of its own asks for; their
+paths are in `$ERRAND_CHECKOUT_<NAME>` ( [The packages you work on](/guide/environments#the-packages-you-work-on) ).
+
 ### default_run
 
 ```python
-errand.default_run = [ "tests/**::*" ]
+errand.project( default_run = [ "tests/**::*" ] )
 ```
 
 What a bare `errand run` runs: targets from the project root. With none, a bare `errand run` says
@@ -428,7 +441,7 @@ What a bare `errand run` runs: targets from the project root. With none, a bare 
 errand.providers.append( declare )       # declare( root: Path ) fills errand.envs
 ```
 
-Functions that declare environments before the project's files ( after `errand-vars.py` ). An
+Functions that declare environments before the project's own file, after yours and those above. An
 installed package declares one under the entry point group `errand.envs`. An environment a provider
 declared is never the default.
 

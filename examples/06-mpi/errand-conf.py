@@ -5,6 +5,8 @@ partition, or put this file aside from version control.
 """
 import errand
 
+errand.project( )
+
 # Here: MPICH and mpi4py in a micromamba environment. `--ranks N` starts the ranks with the
 # `mpiexec` of that environment, on this machine.
 errand.envs[ "here" ] = errand.Env( [

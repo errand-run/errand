@@ -15,21 +15,21 @@ func TestAnEnvironmentRunsOnAMachine(t *testing.T) {
 	user := filepath.Join(base, "config", "errand")
 	_ = os.MkdirAll(user, 0o755)
 	// the user's file: two machines, one of them the same machine the directory above says differently
-	if err := os.WriteFile(filepath.Join(user, "errand-machines.py"), []byte(`import errand
+	if err := os.WriteFile(filepath.Join(user, "errand-conf.py"), []byte(`import errand
 errand.machines[ "box" ] = [ errand.Ssh( host = "nowhere" ) ]
 errand.machines[ "far" ] = [ errand.Ssh( host = "nowhere" ) ]
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(base, "errand-machines.py"), []byte(`import errand
+	if err := os.WriteFile(filepath.Join(base, "errand-conf.py"), []byte(`import errand
 errand.machines[ "box" ] = [ errand.Ssh( host = "box" ) ]
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "plain" ] = errand.Env( [ errand.Vars( { "WHERE": "plain" } ) ] )
 errand.envs[ "there" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
-errand.default_env = "plain"
+errand.project( default_env = "plain" )
 `)
 
 	// the nearest declaration of a machine wins: `box` is the directory's, not the user's
@@ -77,7 +77,7 @@ func TestMachinesAloneMakeNoProject(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	base := filepath.Dir(p.root)
-	if err := os.WriteFile(filepath.Join(base, "errand-machines.py"), []byte("import errand\nerrand.machines[ 'box' ] = [ errand.Ssh( host = 'box' ) ]\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(base, "errand-conf.py"), []byte("import errand\nerrand.machines[ 'box' ] = [ errand.Ssh( host = 'box' ) ]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	p.write("a.sh", "echo hi\n")
@@ -96,7 +96,7 @@ func TestMachinesAloneMakeNoProject(t *testing.T) {
 // ADR 0053: a run asked to be scratch leaves no directory when nothing came of it but what it printed
 func TestAScratchRunLeavesNoDirectory(t *testing.T) {
 	p := newPlace(t)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\nerrand.default_env = 'local'\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\nerrand.project( default_env = 'local' )\n")
 	over := func() int { // the directories of runs over there
 		n := 0
 		_ = filepath.Walk(p.far, func(path string, info os.FileInfo, err error) error {

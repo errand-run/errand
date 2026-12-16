@@ -74,38 +74,27 @@ func skipped(code int) int {
 	return code
 }
 
-// declared: what the project at `root` declares -- asked of whoever typed the command, which is where the Python
-// that reads a project's files is ( the agent starts none )
+// declared: what the project at `root` declares ( "": the one of the directory typed in ) -- asked of whoever typed the
+// command, which is where the Python that reads the files is ( the agent starts none )
 func declared(t *reach.Term, root string) (*project.Document, error) {
-	return declaredFor(t, root, false)
+	if root == "" {
+		root, _ = project.FindRoot(t.Cwd)
+	} else if !filepath.IsAbs(root) {
+		root = filepath.Join(t.Cwd, root)
+	}
+	doc, err := declarationsOf(t, root)
+	if err != nil {
+		return nil, err
+	}
+	return doc, doc.Deduce(t.Cwd)
 }
 
-// declaredFor: the same; `machines` for a command that asks where to run ( `--on` ), which reads the machines of the
-// user and of the directories above even where no project file is
-func declaredFor(t *reach.Term, root string, machines bool) (*project.Document, error) {
-	declared := true
-	if root == "" {
-		root, declared = project.FindRoot(t.Cwd)
-	} else {
-		if !filepath.IsAbs(root) {
-			root = filepath.Join(t.Cwd, root)
-		}
-		if !project.HasFiles(root) && t.Getenv("ERRAND_PROVIDERS") == "" {
-			declared = false
-		}
+// declarationsOf: what the files say for the project at `root`
+func declarationsOf(t *reach.Term, root string) (*project.Document, error) {
+	if !project.Declared(root, t.Environ) && t.Getenv("ERRAND_PROVIDERS") == "" {
+		return project.LoadIn(root, false, t.Environ)
 	}
-	bare := false
-	if !declared && machines {
-		declared, bare = true, true
-	}
-	if !declared {
-		doc, err := project.LoadIn(root, false, t.Environ)
-		if err != nil {
-			return nil, err
-		}
-		return doc, doc.Deduce(t.Cwd)
-	}
-	t.Event(map[string]any{"declare": root, "bare": bare})
+	t.Event(map[string]any{"declare": root})
 	select {
 	case got := <-t.Answers:
 		if why, _ := got["error"].(string); why != "" {
@@ -115,7 +104,7 @@ func declaredFor(t *reach.Term, root string, machines bool) (*project.Document, 
 		if err := reach.DecodeInto(got["declared"], &doc); err != nil || doc.V != 1 {
 			return nil, errors.New("the project's declarations, as the command line read them, cannot be read")
 		}
-		return doc.Within(t.Environ), doc.Deduce(t.Cwd)
+		return doc.Within(t.Environ), nil
 	case <-t.Gone:
 		return nil, errors.New("whoever typed the command went")
 	}

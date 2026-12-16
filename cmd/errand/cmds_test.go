@@ -16,11 +16,11 @@ func TestTheCommandsThatLook(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	p.pytest()
 	p.suite()
-	p.write("errand-project.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "me@box" ) ], far = True )
 errand.envs[ "small" ] = errand.Env( [ errand.Vars( { "A": "1" } ) ], needs = { "cpus": 1, "ram": "16M" } )
-errand.default_env = "small"
-errand.default_run = [ "tests/sub/**::*" ]
+errand.project( default_env = "small" )
+errand.project( default_run = [ "tests/sub/**::*" ] )
 `)
 	p.write("w.py", "from errand import test, Param\nif p := test( 'one', n = Param( 3 ) ):\n    pass\n")
 	// help, the options everybody takes before the verb
@@ -126,21 +126,21 @@ errand.default_run = [ "tests/sub/**::*" ]
 	_ = os.WriteFile(filepath.Join(other, "tests", "test_x.py"), []byte("def test_x(): pass\n"), 0o644)
 	cmd := p.command("init")
 	cmd.Dir = other
-	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "wrote errand-project.py") {
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "wrote errand-conf.py") {
 		t.Errorf("init: %v %s", err, out)
 	}
-	if text := read(t, filepath.Join(other, "errand-project.py")); !strings.Contains(text, "# errand.runners.replace( errand.Pytest( dirs = [ 'tests' ] ) )") || !strings.Contains(text, "# errand.default_run = [ 'tests/**::*' ]") {
+	if text := read(t, filepath.Join(other, "errand-conf.py")); !strings.Contains(text, "# errand.runners.replace( errand.Pytest( dirs = [ 'tests' ] ) )") || !strings.Contains(text, "# default_run = [ 'tests/**::*' ],") || !strings.Contains(text, "\nerrand.project(\n") {
 		t.Errorf("init wrote: %s", text)
 	}
-	if ignored := read(t, filepath.Join(other, ".gitignore")); !strings.Contains(ignored, "errand-envs.py") || strings.Contains(ignored, "errand-outputs") {
-		t.Errorf("init said to git: %s ( nothing of errand's in the tree: ADR 0050 )", ignored)
+	if _, err := os.Stat(filepath.Join(other, ".gitignore")); err == nil {
+		t.Errorf("init says nothing to git: its one file is versioned")
 	}
 }
 
 func TestAShell(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'v' ] = errand.Env( [ errand.Vars( { 'INSIDE': 'yes' } ) ] )\nerrand.default_env = 'v'\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ 'v' ] = errand.Env( [ errand.Vars( { 'INSIDE': 'yes' } ) ] )\nerrand.project( default_env = 'v' )\n")
 	if o := p.errand("echo in $INSIDE\npwd\n", "shell"); o.code != 0 || o.out != "in yes\n"+p.root+"\n" {
 		t.Fatalf("a shell that is given a script: %d %q %q", o.code, o.out, o.err)
 	}
@@ -171,7 +171,7 @@ func TestAShellInAnAllocation(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	slurm := p.slurm()
 	_ = os.WriteFile(filepath.Join(p.tools(), "srun"), []byte("#!/bin/sh\necho \"$*\" > "+slurm+"/sruned\nwhile [ \"$1\" != --pty ]; do shift; done; shift; SLURM_JOB_ID=77 exec \"$@\"\n"), 0o755)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'hpc' ] = errand.Env( [ errand.Slurm( partition = 'short' ), errand.Vars( { 'IN': 'there' } ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ 'hpc' ] = errand.Env( [ errand.Slurm( partition = 'short' ), errand.Vars( { 'IN': 'there' } ) ] )\n")
 	s := p.onTerminal(90, 30, []string{"SHELL=/bin/sh", "TERM=xterm"}, "shell", "--env", "hpc")
 	s.waitFor("$ ")
 	s.typeIn("echo job-$SLURM_JOB_ID $IN\r")

@@ -1,15 +1,19 @@
-"""What only this machine can say: the plain values of the project's files ( conventionally `errand-vars.py`, not versioned,
-read first ), and what an entry does without them -- it is SKIPPED, loudly, saying what to write and where.
+"""What only this machine can say: the plain values of the `errand-conf.py` files ( the user's, in `~/.errand`, is not versioned ),
+and what an entry does without them -- it is SKIPPED, loudly, saying what to write and where.
 
-    # errand-vars.py                         if test( "it runs over ssh" ):
+    # ~/.errand/errand-conf.py               if test( "it runs over ssh" ):
     ssh_host = "gpu-box"                          host = need( "ssh_host", "a machine you can ssh to" )
+
+A run is given them by whoever launched it ( `$ERRAND_VALUES` ): it reads no declaration, here or on another machine.
 """
 from __future__ import annotations
 
 import inspect
+import json
+import os
 from pathlib import Path
 
-VARS_FILE = "errand-vars.py"
+GIVEN = "ERRAND_VALUES"
 
 _values: dict = { }
 _files: list = [ ]
@@ -37,6 +41,20 @@ def offer( module ):
                       and not inspect.ismodule( v ) and not inspect.isclass( v ) and not inspect.isroutine( v ) } )
 
 
+def given( environ = None ) -> bool:
+    """The values whoever launched the run gave it -> whether it was given any"""
+    text = ( os.environ if environ is None else environ ).get( GIVEN )
+    if not text:
+        return False
+    reset()
+    _values.update( json.loads( text ) )
+    return True
+
+
+def values( ) -> dict:
+    return dict( _values )
+
+
 def skip( reason, hint = None ):
     """Stop this entry, and say why."""
     raise Skipped( reason, hint )
@@ -56,15 +74,31 @@ def need( key: str, what: str = "", *, example = None ):
     if key in _values:
         return _values[ key ]
     shown = f"{key} = {example!r}" if example is not None else f"{key} = ..."
-    where = ( _files[ 0 ].parent if _files else ( _root or Path( "." ) ) ) / VARS_FILE
-    hint = f"add it to {where}" if where.is_file() else f"{where} does not exist yet. Create it (it is not tracked) with"
-    raise Skipped( f"needs `{key}`" + ( f" -- {what}" if what else "" ), f"{hint}:\n    {shown}" )
+    raise Skipped( f"needs `{key}`" + ( f" -- {what}" if what else "" ), f"add it to ~/.errand/errand-conf.py ( it is yours, not the project's ):\n    {shown}" )
+
+
+# what makes a directory a project, beside `errand.project( … )` in its errand-conf.py
+MANIFESTS = ( "pyproject.toml", "uv.lock", "environment.yml", "environment.yaml" )
 
 
 def project_root( start = None ) -> Path:
-    """The nearest directory above `start` ( the current one ) that holds a project file."""
+    """The nearest project from `start` ( the current directory ) up."""
+    from .config import CONF_FILE, PROJECT_CALL
     here = Path( start or Path.cwd() ).resolve()
     for d in ( here, *here.parents ):
-        if any( p.is_file() and p.name != "errand-machines.py" for p in d.glob( "errand-*.py" ) ):
+        conf = d / CONF_FILE
+        if conf.is_file() and PROJECT_CALL.search( conf.read_text( encoding = "utf-8" ) ):
             return d
-    raise FileNotFoundError( f"no project file ( errand-*.py ) in {here} or above: where does the project start?" )
+        if d != Path.home() and any( ( d / m ).is_file() for m in MANIFESTS ) and not _tools_only( d ):
+            return d
+    raise FileNotFoundError( f"no project in {here} or above: `errand.project()` in its {CONF_FILE} says where it starts" )
+
+
+def _tools_only( d: Path ) -> bool:
+    """a `pyproject.toml` alone, that only configures tools"""
+    if any( ( d / m ).is_file() for m in MANIFESTS[ 2: ] ):
+        return False
+    try:
+        return "\n[project]" not in "\n" + ( d / "pyproject.toml" ).read_text( encoding = "utf-8" )
+    except OSError:
+        return True

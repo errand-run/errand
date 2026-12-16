@@ -26,7 +26,7 @@ import (
 
 // chosen: the environments a command's options choose, one run of nothing in each
 func chosen(t *reach.Term, o runOptions) ([]aRun, int) {
-	doc, err := declaredFor(t, o.root, len(o.on) > 0)
+	doc, err := declared(t, o.root)
 	if err != nil {
 		t.Sayln("errand:", err)
 		return nil, 1
@@ -46,7 +46,12 @@ func chosen(t *reach.Term, o runOptions) ([]aRun, int) {
 		return nil, 1
 	}
 	var out []aRun
+	checkouts := newCheckouts(t, doc, o.noCheckout, o.quiet)
 	for _, c := range choices {
+		if err := checkouts.ready(c.Env); err != nil {
+			t.Sayln("errand:", err)
+			return nil, 1
+		}
 		out = append(out, aRun{t: t, o: o, doc: doc, cwd: t.Cwd, when: time.Now(), envName: c.Env, env: doc.Envs[c.Env], tags: c.Tags, only: len(choices) == 1})
 	}
 	return out, 0
@@ -223,13 +228,20 @@ func shellMain(t *reach.Term, args []string) int {
 
 // ── init ─────────────────────────────────────────────────────────────────────
 
-const envsStart = `"""Where this project runs, for this user on this machine. Not versioned.
+const confStart = `"""What errand knows of this project: how its work is run, and where.
 
-An environment is a stack of layers ( micromamba, uv, Apptainer, Ssh, Slurm, ... ), read
-left to right, outermost first. Uncomment and adapt.
+Written by ` + "`errand init`" + `; edit freely: it is ordinary Python, and everything here is optional.
+It speaks for all that is under this directory. What is yours rather than the project's ( your
+machines, your accounts ) goes in ` + "`~/.errand/errand-conf.py`" + `, read before this one for every project.
 """
 import errand
 
+`
+
+const confEnvs = `# Where it runs. An environment is a stack of layers ( micromamba, uv, Apptainer, Ssh, Slurm,
+# ... ), read left to right, outermost first; the first declared is the default. With none,
+# the project's own files say it ( uv.lock, environment.yml, pyproject.toml, requirements.txt ).
+#
 # errand.envs[ 'local' ] = errand.Env( [ errand.Micromamba( 'myproject', python = '3.13',
 #                                                         requirements = 'requirements.txt' ) ] )
 #
@@ -238,18 +250,6 @@ import errand
 #       errand.Slurm( partition = 'gpu', time = '00:30:00' ),
 #       errand.Apptainer( image = 'containers/main.sif' ) ],
 #     gpu = True )
-#
-# errand.default_env = 'local'      # used when nothing is asked for; else the first declared
-`
-
-const projectStart = `"""What this project does: how its work is run, and what a bare ` + "`errand run`" + ` means.
-
-Written by ` + "`errand init`" + `; edit freely. Everything here is optional -- ` + "`errand run <command>`" + `
-works without it. This file is versioned; where the project RUNS ( environments, which
-depend on the user and the machine ) is ` + "`errand-envs.py`" + `, which is not.
-"""
-import errand
-
 `
 
 var importsErrand = regexp.MustCompile(project.Builtin()["errand"].Takes.Holds)
@@ -272,12 +272,31 @@ func initMain(t *reach.Term, args []string) int {
 			return 2
 		}
 	}
-	if found, _ := filepath.Glob(filepath.Join(root, "errand-*.py")); len(found) > 0 && !force {
-		t.Printf("  %s already exists here; init does not overwrite it ( errand init --force to replace it )\n", filepath.Base(found[0]))
+	path := filepath.Join(root, project.ConfFile)
+	if _, err := os.Stat(path); err == nil && !force {
+		t.Printf("  %s already exists here; init does not overwrite it ( errand init --force to replace it )\n", project.ConfFile)
 		return 1
 	}
-	lines, targets, own := guessed(root)
-	text := projectStart
+	if err := os.WriteFile(path, []byte(confText(guessed(root))), 0o644); err != nil {
+		t.Sayln("errand init:", err)
+		return 1
+	}
+	t.Printf("  wrote %s    ( what the project does, and where it runs )\n", project.ConfFile)
+	return 0
+}
+
+// confText: a starting file, from what was recognised under the project
+func confText(lines, targets []string, own bool) string {
+	text := confStart
+	if len(lines) > 0 || own {
+		if len(targets) == 0 {
+			targets = []string{"**::*"}
+		}
+		text += "errand.project(\n    # what a bare `errand run` runs: targets from the project root\n" +
+			"    # default_run = [ '" + strings.Join(targets, "', '") + "' ],\n)\n\n"
+	} else {
+		text += "errand.project( )\n\n"
+	}
 	if len(lines) > 0 {
 		text += "# What was recognised here. pytest, Catch2 and cargo are runners already: these lines\n# only matter if the defaults do not fit ( a directory, a build command ). Uncomment to keep.\n"
 		for _, l := range lines {
@@ -285,43 +304,7 @@ func initMain(t *reach.Term, args []string) int {
 		}
 		text += "\n"
 	}
-	if len(lines) > 0 || own {
-		if len(targets) == 0 {
-			targets = []string{"**::*"}
-		}
-		text += "# What a bare `errand run` runs: targets from the project root.\n# errand.default_run = [ '" + strings.Join(targets, "', '") + "' ]\n"
-	}
-	if err := os.WriteFile(filepath.Join(root, "errand-project.py"), []byte(text), 0o644); err != nil {
-		t.Sayln("errand init:", err)
-		return 1
-	}
-	t.Println("  wrote errand-project.py    ( what the project does; versioned )")
-	envs := filepath.Join(root, "errand-envs.py")
-	if _, err := os.Stat(envs); err != nil {
-		_ = os.WriteFile(envs, []byte(envsStart), 0o644)
-		t.Println("  wrote errand-envs.py    ( where YOU run it; not versioned )")
-	}
-	for _, pattern := range []string{"errand-envs.py", "errand-vars.py"} {
-		if _, err := os.Stat(filepath.Join(root, ".git")); err != nil {
-			break
-		}
-		path := filepath.Join(root, ".gitignore")
-		data, _ := os.ReadFile(path)
-		known := false
-		for _, l := range strings.Split(string(data), "\n") {
-			l = strings.Trim(strings.TrimSpace(l), "/")
-			known = known || l == strings.Trim(pattern, "/")
-		}
-		if known {
-			continue
-		}
-		if len(data) > 0 && !strings.HasSuffix(string(data), "\n") {
-			data = append(data, '\n')
-		}
-		_ = os.WriteFile(path, append(data, (pattern+"\n")...), 0o644)
-		t.Printf("  added %s to .gitignore\n", pattern)
-	}
-	return 0
+	return text + confEnvs
 }
 
 // guessed: the suites there are under a directory, as the runner lines that would fit them, what a bare `errand run`
@@ -339,7 +322,7 @@ func guessed(root string) (lines, targets []string, own bool) {
 		base, dir := filepath.Base(f), filepath.ToSlash(filepath.Dir(f))
 		switch {
 		case strings.HasSuffix(base, ".py"):
-			if strings.HasPrefix(base, "errand-") {
+			if base == project.ConfFile {
 				continue
 			}
 			if importsErrand.MatchString(read(f)) {

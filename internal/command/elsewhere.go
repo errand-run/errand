@@ -97,16 +97,17 @@ func snapshotOf(doc *project.Document) (*filesync.Snapshot, error) {
 
 // placeAsk: what a push asks of the machine it goes to: a place of the project's ( ADR 0046 )
 func placeAsk(doc *project.Document, ssh project.Layer) filesync.PlaceAsk {
-	layout := filesync.PlaceLayout(doc.Root, ssh.Strings("also"))
+	beside := ssh.Strings("also")
+	layout := filesync.PlaceLayout(doc.Root, beside)
 	zones := append([]string{downloadsZone}, zonesOf(doc, "cache")...)
-	return filesync.PlaceAsk{Key: filesync.PlaceKey(system.MachineID(), doc.Root, layout), Layout: layout,
+	return filesync.PlaceAsk{Key: filesync.PlaceKey(system.MachineID(), doc.Root, layout, beside), Layout: layout, Beside: beside,
 		Outputs: ssh.String("errand_outputs_directory"), Zones: zones}
 }
 
 // pushTo: the machine an environment's first layer reaches, reached, and the project pushed into a place there, held by
 // this launch until its runs hold it ( ADR 0046 ) -> the link, how the machine is reached, the project's root in the
-// place, the launch's hold. `from`: the snapshot of the command, nil for the project as it is now.
-func pushTo(t *reach.Term, doc *project.Document, envName string, stack []project.Layer, loud, verbose, force bool, keep *filesync.Keep, from *filesync.Snapshot) (*reach.Link, reach.HostSpec, string, string, error) {
+// place, the launch's hold. `files`: those of the command, nil for the project as it is now.
+func pushTo(t *reach.Term, doc *project.Document, envName string, stack []project.Layer, loud, verbose, force bool, keep *filesync.Keep, files *launchFiles) (*reach.Link, reach.HostSpec, string, string, error) {
 	ssh, root := stack[0], doc.Root
 	h := reach.HostOf(ssh)
 	if h.Host == "" {
@@ -151,6 +152,10 @@ func pushTo(t *reach.Term, doc *project.Document, envName string, stack []projec
 	done := t.Working("work", "↑ push → "+h.Host) // under way: on the place line's right, and gone when it is over
 	srcCache := filepath.Join(doc.OutputsDir(), "state", "sync", h.Key()+".json")
 	var sent *filesync.Report
+	var from *filesync.Snapshot
+	if files != nil {
+		from = files.project
+	}
 	switch {
 	case !windows:
 		sent, err = filesync.PushPlace(l, root, from, remoteRoot, sel, srcCache, h.Host, t.Say)
@@ -171,14 +176,24 @@ func pushTo(t *reach.Term, doc *project.Document, envName string, stack []projec
 		t.Say(runinfo.Counted("  ↑ push → "+h.Host+":"+placeShown(remoteRoot), sent, since))
 	}
 	for _, other := range ssh.Strings("also") { // `../loom` lands beside the project in the place: the same layout as here
-		plain, _ := filesync.NewSelection(runinfo.NotCopied, false, []filesync.Zone{{Pattern: "errand-outputs", Kind: "errand"}})
 		to := path.Join(remoteRoot, filepath.ToSlash(other))
 		done := t.Working("work", "↑ push "+other+" → "+h.Host)
+		var b besideFiles
 		var err error
-		if windows {
-			_, err = filesync.Push(l, filepath.Join(root, other), to, plain, "", h.Host, force, keep, t.Say)
-		} else {
-			_, err = filesync.PushPlace(l, filepath.Join(root, other), nil, to, plain, "", h.Host, t.Say)
+		if files != nil {
+			b = files.beside[other]
+		}
+		if b.sel == nil {
+			b, err = besideOf(t, doc, other)
+		}
+		switch {
+		case err != nil:
+		case !windows:
+			_, err = filesync.PushPlace(l, filepath.Join(root, other), b.snap, to, b.sel, "", h.Host, t.Say)
+		case b.snap != nil:
+			_, err = filesync.PushFrom(l, b.snap, to, b.sel, "", h.Host, force, keep, t.Say)
+		default:
+			_, err = filesync.Push(l, filepath.Join(root, other), to, b.sel, "", h.Host, force, keep, t.Say)
 		}
 		done()
 		if err != nil {
@@ -300,7 +315,7 @@ func (r aRun) reach(stack []project.Layer, tags map[string]any) (*placed, int) {
 		t.PlaceOpen = true
 		t.Event(map[string]any{"place": where})
 	}
-	l, h, remoteRoot, hold, err := pushTo(t, doc, r.envName, stack, loud, o.verbose, o.force, o.keep, o.snap)
+	l, h, remoteRoot, hold, err := pushTo(t, doc, r.envName, stack, loud, o.verbose, o.force, o.keep, o.files)
 	if t.PlaceOpen {
 		t.Event(map[string]any{"placed": t.PlaceNumbers})
 		t.PlaceOpen, t.PlaceNumbers = false, ""
@@ -372,6 +387,7 @@ func (r aRun) runThere(spec runinfo.LaunchSpec) int {
 		}
 	}
 	l, h, remoteRoot := at.l, *at.h, at.root
+	spec.Commit, spec.Dirty = runinfo.Provenance(root) // ( the place has no git )
 	spec.Root, spec.Outputs, spec.Stack, spec.Keep, spec.Python = remoteRoot, "", spec.Stack[1:], true, ssh.String("python")
 	got, err := askLaunch(t, l, map[string]any{"op": "launch", "spec": spec}, o.quiet)
 	atomic.AddInt32(&at.launched, 1)

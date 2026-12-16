@@ -8,7 +8,7 @@
     ".py"
    ],
    "not_names": [
-    "errand-*.py"
+    "errand-conf.py"
    ],
    "holds": "(?m)^[ \\t]*(from[ \\t]+errand(\\.[\\w.]+)?[ \\t]+import|import[ \\t]+([\\w.]+([ \\t]+as[ \\t]+\\w+)?[ \\t]*,[ \\t]*)*errand\\b)"
   },

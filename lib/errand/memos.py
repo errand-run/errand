@@ -317,7 +317,7 @@ def memo( fn = None, *, version = 0, key = None, ignore = ( ), save = None, load
         if d is None:
             if not _said_no_project:
                 _said_no_project = True
-                print( f"errand.memo: no project ( errand-*.py ) above {Path.cwd()}: {fn.__qualname__} is computed, "
+                print( f"errand.memo: no project above {Path.cwd()} ( `errand.project( )` in its errand-conf.py says it is one ): {fn.__qualname__} is computed, "
                        f"and nothing is kept", file = sys.stderr )
             return fn( *args, **kwargs )
         short = fn.__qualname__

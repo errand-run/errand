@@ -8,8 +8,7 @@ cd examples/01-environments
 ```
 
 ```
-errand-project.py      what the project does: where its code is
-errand-envs.py         where and how things run
+errand-conf.py         where things run, and where the project's code is
 requirements.txt       what the local environment installs
 containers/cuda.def    what the apptainer image is built from
 containers/Dockerfile  the same, for docker
@@ -57,20 +56,13 @@ check.
 
 Shared pieces are shared with plain Python. A list is a list.
 
-`errand-project.py` says what the project does. Here, only where its code is:
+`errand-conf.py` says where the project's code is, then where it runs:
 
 ```python
-# errand-project.py
+# errand-conf.py
 import errand
 
-errand.configure( src = [ "src" ] )          # prepended to every child's PYTHONPATH
-```
-
-`errand-envs.py` says where it runs:
-
-```python
-# errand-envs.py
-import errand
+errand.project( src = [ "src" ] )          # prepended to every child's PYTHONPATH
 
 CUDA = [
     errand.Apptainer( image  = "containers/cuda.sif",
@@ -85,7 +77,7 @@ FTYPE = [ errand.Vars( lambda t: { "DEMO_FTYPE": f"FP{ t.get( 'fp', '64' ) }" } 
 Then the environments, over the same pieces:
 
 ```python
-# errand-envs.py, continued
+# errand-conf.py, continued
 errand.envs[ "local" ] = errand.Env(
      [ errand.Micromamba( "demo", python = "3.13", requirements = "requirements.txt" ) ] + FTYPE,
      driver = "cpu" )
@@ -107,7 +99,7 @@ errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "login.hpc", root = 
                                        driver = "cuda", cuda = True, fp = "64", remote = True )
 ```
 
-The first one declared, `local`, is the default. `errand.default_env = "gpu"` would say otherwise.
+The first one declared, `local`, is the default. `errand.project( default_env = "gpu" )` would say otherwise.
 
 Read a stack from the outside in. `cluster` is: that machine, then an allocation on it, then the
 container, then your command. → [Layers](/guide/layers/)

@@ -11,7 +11,7 @@ Both go through errand's agent over there, so that machine needs ssh, nothing el
 its own program there.
 
 ```python
-# errand-envs.py
+# errand-conf.py
 import errand
 
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "gpu-box" ),
@@ -45,7 +45,7 @@ It **must be the first layer**: `errand.Env()` refuses a stack where it is not.
 | `options` | passed to ssh: a port, an identity |
 | `user` | the login over there, when `host` does not say it ( `User` in `~/.ssh/config` ) |
 | `jump` | a gateway to go through, or a list of them in order ( `ProxyJump` in `~/.ssh/config` ): `"me@gate.example.org"`. See [below](#a-gateway-on-the-way) |
-| `also` | sibling checkouts the work needs ( `[ "../loom" ]` ), pushed beside the project over there, as here |
+| `also` | directories beside the project the work needs ( `[ "../data-model" ]` ), pushed beside it over there, as here. The [checkouts](../environments#the-packages-you-work-on) an environment takes, and what is outside the project in its `develop`, are there without saying it |
 | `shared` | a machine shared with others: what errand leaves there goes sooner, and no port is kept. `None`: as the machine says ( Slurm there: shared ). See [On a shared machine](../agents#on-a-shared-machine) |
 | `errand_outputs_directory` | where errand writes for the project over there: runs, builds, state. Say `/scratch/me/proj-out`; each place then holds a symlink `errand-outputs` to it. See [Where errand writes](../storage) |
 
@@ -207,7 +207,7 @@ that has some ) builds it there, and copies the image over ( see [Apptainer](./c
 machine, an allocation on it, the container inside it.
 
 ```python
-# errand-envs.py
+# errand-conf.py
 errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "login.hpc" ),
                                          errand.Slurm( time = "2:00:00" ),
                                          errand.Apptainer( image = "containers/cuda.sif" ) ] )
@@ -221,17 +221,17 @@ last step, else `errand attach` or `errand status`. → [What comes back](../syn
 ## What only this machine can supply
 
 A host name you can reach, a partition you may submit to: none of it can be committed, none of it
-can be invented. It goes in an untracked `errand-vars.py`, read first, and the files read after it
-ask for it with `errand.value`, which takes a default:
+can be invented. It goes in your own file, `~/.errand/errand-conf.py`, read first, and the project's
+asks for it with `errand.value`, which takes a default:
 
 ```python
-# errand-vars.py -- not tracked
+# ~/.errand/errand-conf.py
 ssh_host  = "gpu-box"
 ssh_store = "/data/errand"   # or None
 ```
 
 ```python
-# errand-envs.py
+# errand-conf.py of the project
 import errand
 
 store = errand.value( "ssh_store", None )

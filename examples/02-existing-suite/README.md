@@ -1,10 +1,10 @@
 # 03 — a project that already has a suite
 
 A pytest suite, a Catch2 suite and a cargo one, none of them modified. pytest, Catch2 and cargo are
-runners already; three lines in `errand-project.py` say where each one looks and how to build.
+runners already; three lines in `errand-conf.py` say where each one looks and how to build.
 
 ```
-errand-project.py        three runners, and nothing else
+errand-conf.py           three runners, and nothing else
 tests/test_api.py        ordinary pytest, still runs under `pytest`
 cpp/test_geometry.cpp    ordinary Catch2, still runs on its own
 cpp/Makefile             whatever you already build with
@@ -54,13 +54,13 @@ and the numbers accumulate per machine and per date, next to the Python ones, in
 
 ## Guessing, and writing the guess down
 
-`errand run` never guesses: with no `errand-*.py` at all, the built-in runners take these suites as
+`errand run` never guesses: with no `errand-conf.py` at all, the built-in runners take these suites as
 they are — pytest's files anywhere, Catch2 sources with no build to run first. `errand init` reads
-the directory and writes what would fit into `errand-project.py`, **in comments**, with a
+the directory and writes what would fit into `errand-conf.py`, **in comments**, with a
 `default_run` to start from; nothing is active until you uncomment it.
 
 Every framework locates its tests by assuming something about your layout, so there is no version of
-this that does not guess. What `errand-project.py` changes is that the assumption is visible, versioned, and
+this that does not guess. What `errand-conf.py` changes is that the assumption is visible, versioned, and
 arguable — `Pytest( dirs = [ "tests" ] )` says exactly what will be looked at, and takes arguments
 to say something else.
 

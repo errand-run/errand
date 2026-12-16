@@ -325,8 +325,8 @@ func TestAProjectsRunners(t *testing.T) {
 	asked := p.pytest()
 	p.suite()
 	p.write("checks/api.py", "def test_api(): pass\n")
-	p.write("errand-project.py", `import errand
-errand.default_run = [ "tests/sub/**::*", "checks/**::*" ]
+	p.write("errand-conf.py", `import errand
+errand.project( default_run = [ "tests/sub/**::*", "checks/**::*" ] )
 errand.runners.replace( errand.Pytest( args = [ "-x" ], patterns = [ "test_*.py", "api.py" ] ) )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
@@ -598,7 +598,7 @@ def test_asks():
 	}
 
 	// inside a container, the run made again is routed as the first: the ranks start inside it, where its layer says
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "in" ] = errand.Env( [ errand.Apptainer( image = "images/a.sif" ), errand.Mpi( "mpirun" ) ] )
 `)
 	p.write("images/a.sif", "an image\n")
@@ -677,7 +677,7 @@ func TestAskedOfABatchSystem(t *testing.T) {
 	p.env = append(p.env, "CUDA_VISIBLE_DEVICES=") // no card, whatever runs this: `require` would print those the run holds
 	slurm := p.slurm()
 	asked := p.launchers()
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "hpc" ] = errand.Env( [ errand.Slurm( partition = "short", time = "00:10:00", keep_alive = 30 ), errand.Vars( { "IN": "alloc" } ) ] )
 errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 `)
@@ -749,7 +749,7 @@ errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 func TestAGlobOfFilesRunWhole(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'v' ] = errand.Env( [ errand.Vars( { 'W': 'v' } ) ] )\nerrand.envs[ 'w' ] = errand.Env( [ errand.Vars( { 'W': 'w' } ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ 'v' ] = errand.Env( [ errand.Vars( { 'W': 'v' } ) ] )\nerrand.envs[ 'w' ] = errand.Env( [ errand.Vars( { 'W': 'w' } ) ] )\n")
 	p.write("jobs/a.sh", "#!/bin/sh\necho a $W $@\n")
 	p.write("jobs/b.sh", "#!/bin/sh\necho b $W $@\n")
 	p.write("jobs/c.txt", "no\n")
@@ -784,7 +784,7 @@ func TestAGlobOfFilesRunWhole(t *testing.T) {
 func TestWhatAnEntrySays(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'jax' ] = errand.Env( [ errand.Vars( { 'W': 'v' } ) ], driver = 'jax' )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ 'jax' ] = errand.Env( [ errand.Vars( { 'W': 'v' } ) ], driver = 'jax' )\n")
 	p.write("diff.py", `import errand
 if p := errand.experiment( "diffusion", n = errand.Param( 1000 ) ):
     p.results[ "residual" ] = 0.00012006216541993187
@@ -809,7 +809,7 @@ if p := errand.experiment( "diffusion", n = errand.Param( 1000 ) ):
 func TestAProjectReachedThroughALink(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
 	p.write("job.sh", "#!/bin/sh\necho ran\n")
 	link := filepath.Join(filepath.Dir(p.root), "link")
 	_ = os.Symlink(p.root, link)

@@ -8,7 +8,7 @@ An environment this machine cannot reach, declared anyway so that it says why.
 
 ```python
 errand.envs[ "mylib-macos" ] = errand.Env( [
-    errand.Missing( "a Mac reachable by ssh", hint = "name one in errand-vars.py ( `mac_host = \"...\"` )" ),
+    errand.Missing( "a Mac reachable by ssh", hint = "name one in ~/.errand/errand-conf.py ( `mac_host = \"...\"` )" ),
 ] )
 ```
 
@@ -32,7 +32,7 @@ and says why. The other environments of the command run, and the command fails:
 
 ```text
 errand: the environment mylib-macos: needs a Mac reachable by ssh
-  name one in errand-vars.py ( `mac_host = "..."` )
+  name one in ~/.errand/errand-conf.py ( `mac_host = "..."` )
 ```
 
 ## What only the place can tell

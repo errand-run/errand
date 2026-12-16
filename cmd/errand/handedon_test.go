@@ -17,7 +17,7 @@ func TestARunItsAllocationEndsBeforeIsHandedOn(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	slurm := p.slurm()
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "kept" ] = errand.Env( [ errand.Slurm( cpus = 4, keep_alive = "30s" ) ] )
 `)
 	p.write("forever.sh", "#!/bin/sh\necho ahead on job $SLURM_JOB_ID; while :; do sleep 0.1; done\n")

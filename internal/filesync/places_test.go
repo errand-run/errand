@@ -22,7 +22,8 @@ func TestPlaceLayout(t *testing.T) {
 			t.Errorf("PlaceLayout(%s, %v) = %s, not %s", c.root, c.also, got, c.want)
 		}
 	}
-	if PlaceKey("m", "/a/b", "b") == PlaceKey("m", "/a/b", "a/b") || !strings.HasPrefix(PlaceKey("m", "/a/b", "b"), "b-") {
+	if PlaceKey("m", "/a/b", "b", nil) == PlaceKey("m", "/a/b", "a/b", nil) || !strings.HasPrefix(PlaceKey("m", "/a/b", "b", nil), "b-") ||
+		PlaceKey("m", "/a/b", "b", nil) == PlaceKey("m", "/a/b", "b", []string{"../c"}) {
 		t.Error("PlaceKey")
 	}
 }
@@ -179,5 +180,48 @@ func TestTidyPlaces(t *testing.T) {
 	}
 	if _, err := os.Stat(held); err != nil {
 		t.Error("a held place was removed")
+	}
+}
+
+// What a place held beside the project and is not asked for any more goes: a run would read it as it was then ( ADR 0056 )
+func TestAPlaceHoldsOnlyTheNeighboursAsked(t *testing.T) {
+	t.Setenv("ERRAND_CACHE_DIR", t.TempDir())
+	take := func(id string, beside ...string) string {
+		t.Helper()
+		at, err := TakePlace(PlaceAsk{Key: "proj-2", Layout: "up/proj", ID: id, Beside: beside})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range beside { // ( what the push does )
+			if err := os.MkdirAll(filepath.Join(at, b), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return at
+	}
+	there := func(at, beside string) bool { _, err := os.Stat(filepath.Join(at, beside)); return err == nil }
+	one := take("a", "../loom", "../../far/kit")
+	two := take("b", "../loom", "../sdot") // a new place, filled from the first
+	if !there(two, "../loom") || there(two, "../../far/kit") {
+		t.Errorf("filled from another place, with what it held beside")
+	}
+	// a run that gets a place of its own has the same beside, and its place knows it
+	WaitInPlace(two, "run", t.TempDir())
+	own, err := RunInPlace(two, "run", t.TempDir())
+	if err != nil || own == two || !there(own, "../sdot") {
+		t.Fatalf("%s %v", own, err)
+	}
+	LeavePlace(own, "run")
+	ReleasePlace(two, "b")
+	ReleasePlace(one, "a")
+	for i := 0; i < 3; i++ { // each is taken again, with nothing beside
+		at := take("again" + string(rune('0'+i)))
+		if there(at, "../loom") || there(at, "../sdot") || there(at, "../../far/kit") || !there(at, ".") {
+			t.Errorf("%s holds what is not asked for", at)
+		}
+	}
+	// nothing outside the place, nor the project itself
+	if err := dropBeside(filepath.Dir(filepath.Dir(one)), "up/proj", []string{"../../..", "../../../x", "..", ".", "sub"}, nil); err != nil || !there(one, ".") {
+		t.Errorf("%v", err)
 	}
 }

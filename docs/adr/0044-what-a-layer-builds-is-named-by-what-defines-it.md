@@ -2,6 +2,7 @@
 status: proposed
 date: 2026-11-27
 amends: 0004
+amended-by: 0056
 ---
 
 # What a layer builds is named by what defines it, kept in errand's caches, and never changed once built

@@ -45,7 +45,7 @@ It is a plain MPI program. errand does not wrap it, and `mpiexec -n 4 python hea
 ## The places
 
 ```python
-# errand-envs.py
+# errand-conf.py
 errand.envs[ "here" ] = errand.Env( [
     errand.Micromamba( "errand-mpi-demo", python = "3.12", packages = [ "numpy", "mpi4py", "mpich" ] ),
 ] )

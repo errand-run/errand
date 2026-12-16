@@ -36,7 +36,7 @@ errand.Env( [ errand.Micromamba( "demo", python = "3.12", packages = [ "numpy", 
 
 **It is named by its resolution, not by its name.** The first command that needs it, on a machine, resolves the declaration
 there ( micromamba for the conda part, uv for the pip part ), and the side you typed on writes the result into
-`errand-envs.lock`, beside `errand-envs.py`. Commit it: another machine like that one installs exactly those packages,
+`errand-envs.lock`, beside `errand-conf.py`. Commit it: another machine like that one installs exactly those packages,
 without resolving. A changed declaration is resolved again, and is another environment; the old one stays until nothing uses
 it. Nothing has to be run to pick up a change: the declaration's hash says when.
 

@@ -208,7 +208,7 @@ func ProjectFiles(root string, exclude []string) []string {
 			if skipDirs[name] || skip[name] || skip[rel] || strings.HasSuffix(name, ".egg-info") {
 				return filepath.SkipDir
 			}
-			if project.HasFiles(p) {
+			if project.SaysProject(p) {
 				return filepath.SkipDir // another project: its entries are not ours to run
 			}
 			return nil

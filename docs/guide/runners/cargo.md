@@ -10,7 +10,7 @@ the directory of that `Cargo.toml`: `src/lib.rs` ( `--lib` ), `src/main.rs` and 
 ( `--bin` ), `tests/*.rs` ( `--test` ). No cargo is asked, so collecting costs nothing.
 
 ```python
-# errand-project.py
+# errand-conf.py
 errand.runners.replace( errand.Cargo( manifest = "rust/Cargo.toml" ) )
 ```
 

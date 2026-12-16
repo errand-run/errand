@@ -11,4 +11,4 @@ import errand
 
 errand.runners.replace( errand.Cargo( ) )
 
-errand.default_run = [ "**::*" ]
+errand.project( default_run = [ "**::*" ] )

@@ -4,7 +4,7 @@ A layer wraps the command that is about to run. An [environment](../environments
 them, read **outside in**:
 
 ```python
-# errand-envs.py
+# errand-conf.py
 import errand
 
 errand.envs[ "cluster" ] = errand.Env( [

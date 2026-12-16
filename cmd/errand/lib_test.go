@@ -29,7 +29,7 @@ func TestErrandsPython(t *testing.T) {
 func TestThePythonIsCarried(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'e' ] = errand.Env( [ errand.Vars( { 'E': errand.__file__ } ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ 'e' ] = errand.Env( [ errand.Vars( { 'E': errand.__file__ } ) ] )\n")
 	p.write("job.py", "import os, sys, errand\nerrand.step( 'here' )\nprint( os.environ[ 'E' ], errand.__file__, sep = '\\n' )\n")
 	for i := 0; i < 2; i++ {
 		o := p.errand("", "run", "-q", "job.py")
@@ -45,7 +45,7 @@ func TestThePythonIsCarried(t *testing.T) {
 	other := filepath.Join(filepath.Dir(p.root), "other")
 	_ = os.MkdirAll(filepath.Join(other, "errand"), 0o755)
 	_ = os.WriteFile(filepath.Join(other, "errand", "__init__.py"), []byte("raise SystemExit( 'another errand' )\n"), 0o644)
-	p.write("errand-envs.py", "import errand\nerrand.envs[ 'f' ] = errand.Env( [ errand.Vars( { 'E': '1' } ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ 'f' ] = errand.Env( [ errand.Vars( { 'E': '1' } ) ] )\n")
 	p.env = append(p.env, "PYTHONPATH="+other)
 	if o := p.errand("", "envs"); o.code != 0 || !strings.Contains(o.out, "f") {
 		t.Errorf("envs: exit %d %q %q", o.code, o.out, o.err)

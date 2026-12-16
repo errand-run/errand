@@ -79,46 +79,39 @@ variables:
 	}
 }
 
-func TestTheNearestFileSaysTheEnvironment(t *testing.T) {
-	root := t.TempDir()
-	py := func(name string) string { return "[project]\nname = \"" + name + "\"\n" }
-	put(t, filepath.Join(root, "a", "pyproject.toml"), py("a"))
-	put(t, filepath.Join(root, "a", "src", "x.py"), "")
-	put(t, filepath.Join(root, "mine", "pyproject.toml"), py("mine"))
-	put(t, filepath.Join(root, "tools", "pyproject.toml"), "[tool.ruff]\nline-length = 120\n")
-	put(t, filepath.Join(root, "here", "pyproject.toml"), py("here")+"[tool.errand]\nenv = \"local\"\n")
-	put(t, filepath.Join(root, "odd", "pyproject.toml"), py("odd")+"[tool.errand]\nenv = \"mars\"\n")
-	for _, c := range []struct{ cwd, dflt, from string }{
-		{".", "jax", ""},
-		{"a/src", "a", "a/pyproject.toml"},     // nearer than what the root declares
-		{"mine", "jax", "mine/pyproject.toml"}, // the default already installs it: it is there, by its name
-		{"tools", "jax", ""},                   // a file that only configures tools
-		{"here", "local", ""},                  // the project says which
-	} {
+func TestTheProjectsFilesSayItsEnvironment(t *testing.T) {
+	py := func(name, more string) string { return "[project]\nname = \"" + name + "\"\n" + more }
+	above := func(root string) *Document { // what a directory above declares is there by its name
 		d := empty(root)
-		d.DefaultEnv = "jax"
-		d.Envs["jax"] = Env{Stack: []Layer{{"type": "Micromamba", "name": "jax", "develop": []any{"mine[test]"}}}}
-		if err := d.Deduce(filepath.Join(root, c.cwd)); err != nil {
-			t.Fatal(c.cwd, err)
+		d.Envs["jax"] = Env{Above: filepath.Dir(root)}
+		return d
+	}
+	for _, c := range []struct{ name, text, dflt, from string }{
+		{"a", py("a", ""), "a", "pyproject.toml"},
+		{"tools", "[tool.ruff]\nline-length = 120\n", "", ""}, // a file that only configures tools
+		{"says", py("says", "[tool.errand]\nenv = \"jax\"\n"), "jax", ""},
+	} {
+		root := filepath.Join(t.TempDir(), c.name)
+		put(t, filepath.Join(root, "pyproject.toml"), c.text)
+		put(t, filepath.Join(root, "src", "x.py"), "")
+		d := above(root)
+		if err := d.Deduce(filepath.Join(root, "src")); err != nil || d.DefaultEnv != c.dflt {
+			t.Errorf("%s: the default is %q ( %v )", c.name, d.DefaultEnv, err)
 		}
-		if d.DefaultEnv != c.dflt {
-			t.Errorf("%s: the default is %s", c.cwd, d.DefaultEnv)
-		}
-		if c.from != "" && d.Envs[filepath.Base(filepath.Dir(c.from))].From != c.from {
-			t.Errorf("%s: %+v", c.cwd, d.Envs)
+		if c.from != "" && d.Envs[c.name].From != c.from {
+			t.Errorf("%s: %+v", c.name, d.Envs)
 		}
 	}
-	if err := empty(root).Deduce(filepath.Join(root, "odd")); err == nil || !strings.Contains(err.Error(), `no environment "mars"`) {
+	odd := t.TempDir()
+	put(t, filepath.Join(odd, "pyproject.toml"), py("odd", "[tool.errand]\nenv = \"mars\"\n"))
+	if err := empty(odd).Deduce(odd); err == nil || !strings.Contains(err.Error(), `no environment "mars"`) {
 		t.Errorf("an environment nobody declared: %v", err)
 	}
-	// the project's own files declare where it runs: nothing is deduced
-	d := empty(filepath.Join(root, "a"))
+	// its errand-conf.py says where it runs: nothing is deduced
+	put(t, filepath.Join(odd, "pyproject.toml"), py("odd", ""))
+	d := empty(odd)
 	d.DefaultEnv, d.Envs["gpu"] = "gpu", Env{}
 	if err := d.Deduce(d.Root); err != nil || d.DefaultEnv != "gpu" || len(d.Envs) != 1 {
 		t.Errorf("%v %+v", err, d.Envs)
-	}
-	// and no file declares anything: its directory is the root
-	if got, declared := FindRoot(filepath.Join(root, "a", "src")); got != filepath.Join(root, "a") || declared {
-		t.Errorf("the root: %s %v", got, declared)
 	}
 }

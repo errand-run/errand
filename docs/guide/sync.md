@@ -129,7 +129,7 @@ left by `--batch` and not brought back yet, what a run built there.
 What a run writes into the copy, outside `errand-outputs`, is declared once as a **zone**:
 
 ```python
-errand.configure( zones = { "/results": "back", "build-*": "build", "/data-cache": "cache" } )
+errand.project( zones = { "/results": "back", "build-*": "build", "/data-cache": "cache" } )
 ```
 
 | zone | over there | after each command |

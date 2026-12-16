@@ -42,7 +42,7 @@ if test( "with no errand: a step, a result are nothing; a view says where it is;
         key = "-" + str( tmp ).lstrip( "/" ).replace( os.sep, "--" ).replace( ":", "_" )
         base = tmp / "store" / "main" / "projects" / key / "caches" / "build" / "local"
         ( tmp / "sub" ).mkdir()
-        ( tmp / "errand-vars.py" ).write_text( "" )
+        ( tmp / "errand-conf.py" ).write_text( "errand.project( )\n" )
         alone_ = alone
         alone = lambda code, cwd, **env: alone_( code, cwd, **{ "ERRAND_CACHE_DIR": str( tmp / "store" ), **env } )
         r = alone( where, tmp / "sub" )

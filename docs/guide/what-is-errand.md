@@ -30,7 +30,7 @@ hides nothing:
 - **Nothing is changed behind your back.** What you only name, a conda environment by its name, a
   venv by its interpreter, is used as it is and never touched. What errand builds from a declaration
   is its own, kept apart and named by that declaration; `errand setup --dry-run` shows what it would run.
-- **It is all plain files.** The places are Python, in `errand-envs.py`. The records are JSON and
+- **It is all plain files.** The places are Python, in `errand-conf.py`. The records are JSON and
   logs, in errand's store, out of your sources. No database, no daemon to install, no account.
 - **Nothing to install over there.** errand brings itself to the other machines: one program,
   which needs nothing there.
@@ -54,12 +54,11 @@ errand will not stop you. It records where each one came from.
 ## The shape of a project
 
 Nothing is required: `errand run make` works in an empty directory. Once you want to say *where*
-things run, files at the project root say it. errand reads every `errand-*.py`:
+things run, a file says it, `errand-conf.py`:
 
 ```
-errand-envs.py         the places: versioned when it names no machine   ← errand init
-errand-project.py      settings, what a bare `errand run` runs          ← errand init
-errand-vars.py         what only this machine knows (hosts, paths): never versioned
+<project>/errand-conf.py      its environments, its settings, what a bare `errand run` runs   ← errand init
+~/.errand/errand-conf.py      your machines, and what only you know (hosts, paths)
 ```
 
 → [Configuration](./configuration)

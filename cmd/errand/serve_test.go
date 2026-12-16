@@ -293,7 +293,7 @@ func TestAServerInLayers(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	srv, log := p.write("srv.py", aServer), filepath.Join(filepath.Dir(p.root), "srv.log")
-	p.write("errand-envs.py", `import errand
+	p.write("errand-conf.py", `import errand
 errand.envs[ "v" ] = errand.Env( [ errand.Vars( { "X": "of the layer" } ) ] )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( "box" ), errand.Vars( { "X": "of the layer, there" } ) ] )
 errand.envs[ "d" ] = errand.Env( [ errand.Docker( "alpine" ) ] )

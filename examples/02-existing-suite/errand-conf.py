@@ -8,7 +8,7 @@ layout, and writing the guess down is what keeps it from being a surprise.
 """
 import errand
 
-errand.configure( src = [ "src" ] )
+errand.project( src = [ "src" ] )
 
 # No environments here: this example is about adopting suites, and declaring
 # one would have running it build a micromamba environment on your machine.

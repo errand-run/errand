@@ -326,7 +326,7 @@ func projectsOf(t *reach.Term, seen agent.SeenHere, docs map[string]*project.Doc
 		if real, err := filepath.EvalSymlinks(root); err == nil {
 			root = real
 		}
-		if had[root] || !project.HasFiles(root) {
+		if had[root] || !project.Declared(root, t.Environ) {
 			continue
 		}
 		had[root] = true
@@ -362,9 +362,12 @@ func checkPush(t *reach.Term, m reach.Machine, h reach.HostSpec, l *reach.Link, 
 		add(checked{Kind: "push", Level: "wrong", Path: root, Text: fmt.Sprintf("%s → %s: what a push would do cannot be said: %s", doc.Root, root, kit.FirstLine(err.Error()))})
 	}
 	for _, other := range also {
-		plain, _ := filesync.NewSelection(runinfo.NotCopied, false, []filesync.Zone{{Pattern: "errand-outputs", Kind: "errand"}})
+		b, err := besideOf(t, doc, other)
+		if err != nil {
+			continue
+		}
 		to := path.Join(root, filepath.ToSlash(other))
-		if p, err := filesync.SeePush(l, filepath.Join(doc.Root, other), to, plain, "", h.Host, place); err == nil {
+		if p, err := filesync.SeePush(l, filepath.Join(doc.Root, other), to, b.sel, "", h.Host, place); err == nil {
 			add(pushSaid(filepath.Join(doc.Root, other), to, p))
 		}
 	}

@@ -2,6 +2,7 @@
 status: accepted
 date: 2026-12-16
 amends: 0044, 0052
+amended-by: 0055
 ---
 
 # Where nobody declared an environment, the project's own files say it

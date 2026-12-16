@@ -137,7 +137,7 @@ func TuiMain() int {
 		poke: make(chan struct{}, 1), keys: make(chan string, 64)}
 	cwd, _ := os.Getwd()
 	for d := cwd; ; d = filepath.Dir(d) {
-		if project.HasFiles(d) {
+		if project.IsProject(d) {
 			s.mine = d
 			break
 		}

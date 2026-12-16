@@ -26,7 +26,7 @@ The first word after errand's options is the **target**. What follows it belongs
   expanded by the shell, runs each of them. The files that follow the first and have its suffix are
   targets too, up to the first word that is not one; a file meant as an argument goes after `--`.
 - A comma separates targets ( `prep.py,train.py` ); `\,` is a comma that is only a comma.
-- **No target** runs `errand.default_run`, the targets the project declares in `errand-project.py`.
+- **No target** runs `default_run`, the targets the project declares in `errand-conf.py`.
   With none declared, `errand run` says there is nothing to run, and how to name a target ( exit 2 ).
 
 A target that designates nothing is an error, not an empty run: a file must exist, a command must be
@@ -71,6 +71,7 @@ several environments, errand returns non-zero when one of them failed. Ctrl-C re
 | `--pull DIR` | from another machine, bring this directory of the project back after the command. Repeatable. A last resort: two runs that write the same directory write over each other, and `-o` does not |
 | `--force`, `--keep-remote[=PATH,…]` | on another machine, files in the push's way that are not errand's: moved aside, or left as they are ( [Smart sync](./sync#the-copy-follows-the-project-carefully) ) |
 | `--batch` | launch it and give the shell back ( [Let it run](./detached) ) |
+| `--no-checkout` | take what is published, not your [checkouts](./environments#the-packages-you-work-on) |
 | `--no-setup` | do not check that the environment is up to date ( [Keeping environments current](./upkeep) ) |
 | `-x`, `--exclusive` | the machine to itself ( [Sharing a machine](./machine) ) |
 | `--cpus N`, `--ram 8G`, `--gpus N`, `--gpu-ram 40G` | what it needs, counted against the machine, or asked of Slurm |

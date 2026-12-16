@@ -174,7 +174,7 @@ func ConfigDir(environ []string, getenv func([]string, string) (string, bool)) s
 		entries, _ := os.ReadDir(root)
 		var files []string
 		for _, e := range entries {
-			if !e.IsDir() && e.Name() != "errand-machines.py" { // ( the user's machines are theirs, for every instance: ADR 0052 )
+			if !e.IsDir() && e.Name() != "errand-conf.py" { // ( the user's, for every instance, when $ERRAND_CONFIG_DIR is here )
 				files = append(files, e.Name())
 			}
 		}

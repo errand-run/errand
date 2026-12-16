@@ -20,7 +20,7 @@ errand run '**::*'                     # every entry: tests, benchmarks, the exp
 errand list '**::*'                    # what matched, with the parameters it takes
 ```
 
-`'**::*'` is every entry under here. There is no `errand-project.py`, so no `errand.default_run`, and
+`'**::*'` is every entry under here. There is no `errand-conf.py`, so no `default_run`, and
 a bare `errand run` only prints the help.
 
 With `--grid`, several values of a parameter are a matrix:
@@ -74,4 +74,4 @@ it, read from the file that case is writing. `o` opens what a run produced.
 - **`test`, `bench`, `experiment` say what the work is**, for whoever reads the file; they behave
   the same. Which ones run is what the target names, and `-x` gives a measurement the machine to
   itself. In a project, keep them in files or directories of their own and let
-  `errand.default_run` name the tests.
+  `default_run` name the tests.

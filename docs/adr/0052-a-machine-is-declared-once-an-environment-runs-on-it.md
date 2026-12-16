@@ -2,6 +2,7 @@
 status: accepted
 date: 2026-12-16
 amends: 0031
+amended-by: 0055
 ---
 
 # A machine is declared once, and an environment runs on it

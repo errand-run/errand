@@ -11,7 +11,7 @@ errand writes in three kinds of directories, on every machine it works on:
 Then come the environments your layers build: a micromamba environment, a venv, a container
 image. They go where the declaration says, and each layer has a parameter to choose that.
 
-What grows is yours to put where there is room, in the `errand-*.py`: errand's store here with
+What grows is yours to put where there is room, in an `errand-conf.py`: errand's store here with
 `errand.local_store`, over there with a `Store` layer. Besides the environments, the places and
 the tools' caches, the store holds little but what is live, and that cleans itself up: each agent
 removes, at its start and every hour, what nothing used for a week.
@@ -33,7 +33,7 @@ What errand writes for a project is in the store of the machine, by project, nev
 
 What each holds is in [Results and records](./output).
 
-Here, it follows the store: `errand.local_store = errand.Store( "/Volumes/Data/errand" )` in an `errand-*.py` ( a path
+Here, it follows the store: `errand.local_store = errand.Store( "/Volumes/Data/errand" )` in an `errand-conf.py` ( a path
 alone says the same ) puts it, and everything errand writes for the project's runs, on that disk. `~` and `$NAME` are read
 here. Unsaid, it is `~/.cache/errand`.
 
@@ -51,7 +51,7 @@ Over there, `Ssh( errand_outputs_directory = … )` puts what the project's plac
 each place holds a symlink `errand-outputs` to it.
 
 The virtual machines' images can go somewhere else on their own, with
-`errand.configure( builds_directory = … )`: another disk, or a directory several projects share, so
+`errand.project( builds_directory = … )`: another disk, or a directory several projects share, so
 that they share one image. It is the same path on every machine, so an absolute path must exist on
 each of them.
 

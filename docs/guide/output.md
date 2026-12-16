@@ -144,7 +144,7 @@ directory for every run, so two runs at once write over each other's files there
 is whatever was there last. A run's own directory ( `-o` ) has none of that.
 
 A `back` [zone](./sync#zones) does the same for every command, declared once in the project:
-`errand.configure( zones = { "/results": "back" } )`.
+`errand.project( zones = { "/results": "back" } )`.
 
 Only what was asked for comes back. The rest of the copy over there, and the records of other
 runs, stay where they are ( [Results are pulled, not pushed](./sync#results-are-pulled-not-pushed) ).
@@ -252,6 +252,7 @@ directory's name; `results` the numbers it said.
 
 - **`duration_s` leaves out the waiting.** Time spent waiting for the machine is not time the work
   took.
+- **`checkouts`**, when it took some ( [The packages you work on](./environments#the-packages-you-work-on) ): each with its name, path, `commit` and `dirty`.
 - **`commit` and `dirty` are provenance.** errand records that the tree was dirty, and runs anyway.
 - **`output.txt` is written as the run talks**, not at the end, so `tail -f` works on it, here or on
   the other machine.

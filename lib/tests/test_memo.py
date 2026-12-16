@@ -15,7 +15,7 @@ from errand import memos as M
 
 def project( ) -> Path:
     root = Path( tempfile.mkdtemp() ).resolve()
-    ( root / "errand-project.py" ).write_text( "" )
+    ( root / "errand-conf.py" ).write_text( "errand.project( )\n" )
     return root
 
 
