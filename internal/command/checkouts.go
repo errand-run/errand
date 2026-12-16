@@ -20,6 +20,7 @@ type checkoutsOf struct {
 	doc   *project.Document
 	all   layer.Checkouts
 	quiet bool
+	looks bool // the command only says what there is: it writes nothing in the project
 	said  map[string]bool
 	taken map[string]project.Checkout // by path: as they are now
 }
@@ -29,6 +30,13 @@ func newCheckouts(t *reach.Term, doc *project.Document, published, quiet bool) *
 	if !published {
 		c.all = layer.CheckoutsOf(doc)
 	}
+	return c
+}
+
+// lookedAt: the same, for a command that only looks
+func lookedAt(t *reach.Term, doc *project.Document, published bool) *checkoutsOf {
+	c := newCheckouts(t, doc, published, true)
+	c.looks = true
 	return c
 }
 
@@ -59,6 +67,9 @@ func (c *checkoutsOf) ready(name string) error {
 	}
 	if ok || len(env.Stack) > 0 {
 		c.doc.Envs[name] = env
+	}
+	if !c.looks {
+		lockedAbove(c.t, c.doc, env)
 	}
 	return nil
 }

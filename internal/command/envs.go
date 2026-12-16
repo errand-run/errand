@@ -131,7 +131,10 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 			return 1
 		}
 	}
-	checkouts := newCheckouts(t, doc, published, verb == "envs")
+	checkouts := newCheckouts(t, doc, published, false)
+	if verb == "envs" {
+		checkouts = lookedAt(t, doc, published)
+	}
 	if verb == "envs" {
 		var above []string
 		if all && len(on) == 0 { // ( those declared above: by name, and no machine is asked about them )

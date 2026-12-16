@@ -45,7 +45,7 @@ func buildDirMain(t *reach.Term, args []string) int {
 	}
 	envName, e, err := doc.Env(env)
 	if err == nil {
-		err = newCheckouts(t, doc, false, true).ready(envName)
+		err = lookedAt(t, doc, false).ready(envName)
 	}
 	if err != nil {
 		t.Sayln("errand:", err)

@@ -32,7 +32,7 @@ func lockTaker(t *reach.Term, doc *project.Document) func(any) {
 		}
 		at := filepath.Join(doc.Root, filepath.FromSlash(got.Project))
 		// read, added to and written by one command at a time: two that resolve at once each keep the other's
-		release, _, err := dirlock.Take(filepath.Join(doc.OutputsDir(), "state", "envs-lock.lock"), dirlock.Me("errand-envs.lock", ""), dirlock.How{Wait: time.Minute})
+		release, _, err := dirlock.Take(lockOfLock(doc), dirlock.Me(layer.LockName, ""), dirlock.How{Wait: time.Minute})
 		if err == nil {
 			defer release()
 		}
@@ -59,16 +59,15 @@ func lockTaker(t *reach.Term, doc *project.Document) func(any) {
 	}
 }
 
-// mambaDeclared: the declarations of every environment of errand's the project has whose lock is in `at` -> false when one cannot be read here,
-// and nothing is to be taken out of the lock
+// mambaDeclared: the declarations of every environment of errand's the project has whose lock is in `at`, each with the checkouts
+// it takes and without ( `--no-checkout` ) -> false when one cannot be read here, and nothing is to be taken out of the lock
 func mambaDeclared(doc *project.Document, at string) (map[string]bool, bool) {
 	out := map[string]bool{}
+	all := layer.CheckoutsOf(doc)
 	for _, env := range doc.Envs {
-		for _, stack := range [][]project.Layer{env.Stack, env.Prepare} {
-			for _, l := range stack {
-				if _, own := layer.UvLocked(l, doc.Root); !layer.StoreOwned(l) || own || layer.LockDir(doc.Root, l) != at {
-					continue
-				}
+		with, _, _ := all.Dress(env)
+		for _, stack := range [][]project.Layer{env.Stack, env.Prepare, with.Stack, with.Prepare} {
+			for _, l := range locked(doc, stack, at) {
 				d, err := layer.DeclarationOf(l, doc.Root)
 				if err != nil {
 					return nil, false
@@ -78,4 +77,61 @@ func mambaDeclared(doc *project.Document, at string) (map[string]bool, bool) {
 		}
 	}
 	return out, true
+}
+
+// locked: the layers of a stack whose resolutions are in the lock of `at`
+func locked(doc *project.Document, stack []project.Layer, at string) []project.Layer {
+	var out []project.Layer
+	for _, l := range stack {
+		if _, own := layer.UvLocked(l, doc.Root); layer.StoreOwned(l) && !own && layer.LockDir(doc.Root, l) == at {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// lockedAbove: an environment declared above the project, whose lock there says what it came to: said in the project's as well,
+// which goes with it, rather than resolved again to other versions
+func lockedAbove(t *reach.Term, doc *project.Document, env project.Env) {
+	if env.Above == "" {
+		return
+	}
+	var above *layer.Lock
+	for _, stack := range [][]project.Layer{env.Stack, env.Prepare} {
+		for _, l := range locked(doc, stack, doc.Root) {
+			d, err := layer.DeclarationOf(l, doc.Root)
+			if err != nil {
+				continue
+			}
+			if above == nil {
+				if above, err = layer.ReadLock(env.Above); err != nil {
+					return
+				}
+			}
+			if e := above.Envs[d.Hash()]; e != nil {
+				takeLocked(t, doc, d.Hash(), e)
+			}
+		}
+	}
+}
+
+// takeLocked: the resolutions of a declaration, written into the project's lock when it has none of it
+func takeLocked(t *reach.Term, doc *project.Document, decl string, from *layer.LockedDecl) {
+	release, _, err := dirlock.Take(lockOfLock(doc), dirlock.Me(layer.LockName, ""), dirlock.How{Wait: time.Minute})
+	if err == nil {
+		defer release()
+	}
+	lock, err := layer.ReadLock(doc.Root)
+	if err != nil || lock.Envs[decl] != nil {
+		return
+	}
+	lock.Envs[decl] = from
+	if err := lock.Write(doc.Root); err != nil {
+		t.Say("errand: " + layer.LockName + " could not be written: " + err.Error())
+	}
+}
+
+// lockOfLock: what is held to write the project's lock: two that resolve at once each keep the other's
+func lockOfLock(doc *project.Document) string {
+	return filepath.Join(doc.OutputsDir(), "state", "envs-lock.lock")
 }
