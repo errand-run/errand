@@ -134,7 +134,7 @@ options, before or after the verb ( before the target, for run and list ):
   --env NAME                   the environment by name; several under --grid=SEP
   --on MACHINE                 run it on a machine of errand-conf.py ( --env torch --on lmo is lmo-torch ); several under --grid=SEP
   -t, --env-tags EXPR          choose environments by tag expression
-  --<tag> VALUE                one flag per tag name used in the errand-*.py files
+  --<tag> VALUE                one flag per tag name used in the errand-conf.py files
   --root PATH                  project root ( default: found from the cwd )
   -h, --help                   this help; after a verb, that verb's
   -V, --version                which errand this is
