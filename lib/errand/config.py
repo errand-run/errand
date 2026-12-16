@@ -148,6 +148,8 @@ class Envs( dict ):
         if "," in name:
             raise ValueError( f"envs[ {name!r} ]: an environment name cannot hold a comma, which means several on the command line" )
         env.name = name
+        if name in self and self[ name ].where != env.where:    # ( declared above too: its place is that of the nearest, whose first is the default )
+            del self[ name ]
         super().__setitem__( name, env )
 
 

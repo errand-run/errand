@@ -19,7 +19,7 @@ from . import config, layers as L, local, runner
 
 V = 1
 # What writes the document: raised when it says more than it did, so that a document kept by an older writer is made again.
-REV = 8
+REV = 9
 
 
 class Writer:

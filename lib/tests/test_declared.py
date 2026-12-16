@@ -193,9 +193,9 @@ if test( "the user's file comes first, then those above, then the providers, the
                       user = "far_host = 'nowhere'\n", above = "far_host = 'over-there'\n", helpers = "NAME = 'one'\n" ) as root, \
              contextlib.redirect_stderr( said ):
             doc = D.document( root )
-            assert seen == { "root": root, "host": "over-there" } and list( doc[ "envs" ] ) == [ "kit-a", "kit-b", "one" ], doc[ "envs" ]
+            assert seen == { "root": root, "host": "over-there" } and list( doc[ "envs" ] ) == [ "kit-b", "one", "kit-a" ], doc[ "envs" ]
             assert doc[ "envs" ][ "kit-a" ][ "stack" ][ 0 ][ "values" ] == { "FROM": "project" } and len( doc[ "envs" ][ "kit-b" ][ "stack" ] ) == 2
-            assert doc[ "first_env" ] == "kit-a" and doc[ "envs" ][ "kit-b" ][ "provided" ], "one a provider declared is never the default"
+            assert doc[ "first_env" ] == "one" and doc[ "envs" ][ "kit-b" ][ "provided" ], "one a provider declared is never the default"
             assert "helpers.py" in [ f[ "path" ] for f in doc[ "files" ] ], "a module beside is one of what it was made from"
             ( root / "helpers.py" ).write_text( "NAME = 'another'\n" )          # ( of another size: Python tells a file that changed by it, and by the second )
             assert "another" in D.document( root )[ "envs" ], "a module beside is read again"
@@ -218,12 +218,13 @@ seeds = [ 1, 2 ]
 '''
     with project( '''
 import errand
+errand.envs[ "first" ] = errand.Env( [ ] )
 errand.envs[ "both" ] = errand.Env( [ errand.Vars( { "A": "own" } ) ] )
 errand.uses( "lib" )
 ''', user = "import errand\nerrand.checkout( '~/kit', name = 'kit' )\nseeds = [ 0 ]\nname = 'me'\n", above = above ) as root:
         doc = json.loads( json.dumps( D.document( root ) ) )
         envs = doc[ "envs" ]
-        assert doc[ "first_env" ] == "both" and doc[ "default_env" ] is None and doc[ "default_run" ] is None, doc
+        assert doc[ "first_env" ] == "first" and doc[ "default_env" ] is None and doc[ "default_run" ] is None, doc
         assert doc[ "settings" ][ "src" ] == [ ] and doc[ "settings" ][ "zones" ] == { }, doc[ "settings" ]
         assert envs[ "jax" ][ "above" ] == str( root.parent ) and envs[ "jax" ][ "bound" ] is None
         assert envs[ "jax" ][ "stack" ][ 0 ][ "develop" ] == [ "../lib" ], "said from the project's root"

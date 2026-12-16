@@ -290,7 +290,7 @@ func (d *Document) Env(name string) (string, Env, error) {
 }
 
 func empty(root string) *Document {
-	return &Document{V: 1, Rev: 8, Root: root, Envs: map[string]Env{}, Runners: Builtin()}
+	return &Document{V: 1, Rev: 9, Root: root, Envs: map[string]Env{}, Runners: Builtin()}
 }
 
 // kept: the document as last read, in errand's directory here ( not the store: the store is said in it )
@@ -312,7 +312,7 @@ func hashOf(path string) string {
 // fresh: the document still says what the files say -- the same project files, each as it was ( its size and date,
 // or, its date having moved, its contents )
 func fresh(d *Document, root string, environ []string) bool {
-	if d.V != 1 || d.Rev < 8 || d.Root != root || len(d.NotData) > 0 { // ( an older writer said less: asked again )
+	if d.V != 1 || d.Rev < 9 || d.Root != root || len(d.NotData) > 0 { // ( an older writer said less: asked again )
 		return false
 	}
 	known := map[string]bool{}
