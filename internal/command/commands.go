@@ -77,6 +77,12 @@ func skipped(code int) int {
 // declared: what the project at `root` declares -- asked of whoever typed the command, which is where the Python
 // that reads a project's files is ( the agent starts none )
 func declared(t *reach.Term, root string) (*project.Document, error) {
+	return declaredFor(t, root, false)
+}
+
+// declaredFor: the same; `machines` for a command that asks where to run ( `--on` ), which reads the machines of the
+// user and of the directories above even where no project file is
+func declaredFor(t *reach.Term, root string, machines bool) (*project.Document, error) {
 	declared := true
 	if root == "" {
 		root, declared = project.FindRoot(t.Cwd)
@@ -84,14 +90,18 @@ func declared(t *reach.Term, root string) (*project.Document, error) {
 		if !filepath.IsAbs(root) {
 			root = filepath.Join(t.Cwd, root)
 		}
-		if found, _ := filepath.Glob(filepath.Join(root, "errand-*.py")); len(found) == 0 && t.Getenv("ERRAND_PROVIDERS") == "" {
+		if !project.HasFiles(root) && t.Getenv("ERRAND_PROVIDERS") == "" {
 			declared = false
 		}
+	}
+	bare := false
+	if !declared && machines {
+		declared, bare = true, true
 	}
 	if !declared {
 		return project.LoadIn(root, false, t.Environ)
 	}
-	t.Event(map[string]any{"declare": root})
+	t.Event(map[string]any{"declare": root, "bare": bare})
 	select {
 	case got := <-t.Answers:
 		if why, _ := got["error"].(string); why != "" {

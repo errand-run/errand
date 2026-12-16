@@ -44,7 +44,7 @@ local_store = None
 
 _LAZY = {
     "main": "launcher",
-    **dict.fromkeys( ( "configure", "Env", "envs", "providers" ), "config" ),
+    **dict.fromkeys( ( "configure", "Env", "envs", "machines", "providers" ), "config" ),
     **dict.fromkeys( ( "serve", "http", "Server", "ServeError" ), "servers" ),
     **dict.fromkeys( ( "runners", "Runner", "Errand", "Pytest", "Catch2", "Cargo", "Python", "Executable" ), "runner" ),
     **dict.fromkeys( ( "Vars", "Venv", "Micromamba", "Conda", "Uv", "Nix", "Guix", "Module", "Apptainer", "Docker", "Podman",
@@ -57,7 +57,7 @@ __all__ = [ "Args", "Lin", "Log", "Param", "Skipped", "Static", "bench", "build_
 
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:                # the same names, for whoever cannot follow `__getattr__`
-    from .config import Env, configure, envs, providers
+    from .config import Env, configure, envs, machines, providers
     from .launcher import main
     from .layers import (
         Apptainer, Conda, Docker, Guix, Micromamba, Missing, Module, Mpi, Nix, Podman, Preload, Slurm, Ssh, Store, StoreDir, Uv, Vars, Venv,

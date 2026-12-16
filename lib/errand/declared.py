@@ -18,7 +18,7 @@ from . import config, layers as L, local, runner
 
 V = 1
 # What writes the document: raised when it says more than it did, so that a document kept by an older writer is made again.
-REV = 6
+REV = 7
 
 
 class Writer:
@@ -169,6 +169,10 @@ def document( root: Path ) -> dict:
         st = p.stat()
         files.append( { "path": p.name, "size": st.st_size, "mtime": st.st_mtime, "sha256": hashlib.sha256( p.read_bytes() ).hexdigest() } )
     config.load( root )
+    for p in config.machine_files( root ):             # what declares machines, from above the root: said by its whole path
+        if p.resolve().parent != Path( root ).resolve():
+            st = p.stat()
+            files.append( { "path": str( p ), "size": st.st_size, "mtime": st.st_mtime, "sha256": hashlib.sha256( p.read_bytes() ).hexdigest() } )
     for p in dict.fromkeys( config.read_too ):          # what the providers read: said by its whole path
         p = p if p.is_absolute() else Path( root ) / p
         if p.is_file():
@@ -176,12 +180,13 @@ def document( root: Path ) -> dict:
             files.append( { "path": str( p ), "size": st.st_size, "mtime": st.st_mtime, "sha256": hashlib.sha256( p.read_bytes() ).hexdigest() } )
     w = Writer()
     envs = { name: w.env( name, env ) for name, env in config.envs.items() }
+    machines = { name: w.stack( layers, f"machines.{name}", None )[ 0 ] for name, layers in config.machines.items() }
     return { "v": V, "rev": REV, "errand": errand.__version__, "root": str( root ),
              "files": files, "settings": w.value( dataclasses.asdict( config.settings ), "settings" ),
              "default_env": errand.default_env, "default_run": w.value( errand.default_run, "default_run" ),
              "local_store": local_store( w, errand.local_store ),
              "first_env": next( ( n for n, e in envs.items() if not e[ "provided" ] ), None ),      # the default, when none is named
-             "envs": envs, "runners": { name: w.runner( name, r ) for name, r in runner.runners.items() }, "not_data": w.not_data }
+             "envs": envs, "machines": machines, "runners": { name: w.runner( name, r ) for name, r in runner.runners.items() }, "not_data": w.not_data }
 
 
 def main( argv = None ) -> int:

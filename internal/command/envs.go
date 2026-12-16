@@ -50,7 +50,7 @@ func placeOf(t *reach.Term, doc *project.Document, name string, env project.Env,
 
 func envsMain(t *reach.Term, verb string, args []string) int {
 	root, force, dry, asJSON := "", false, false, false
-	var names []string
+	var names, on []string
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
 		case a == "--force":
@@ -63,6 +63,11 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 		case strings.HasPrefix(a, "--grid"):
 		case strings.HasPrefix(a, "--env="):
 			names = append(names, strings.Split(a[6:], ",")...)
+		case strings.HasPrefix(a, "--on="):
+			on = append(on, strings.Split(a[5:], ",")...)
+		case a == "--on" && i+1 < len(args):
+			i++
+			on = append(on, strings.Split(args[i], ",")...)
 		case a == "--root" && i+1 < len(args):
 			i++
 			root = args[i]
@@ -76,10 +81,25 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 			names = append(names, a)
 		}
 	}
-	doc, err := declared(t, root)
+	doc, err := declaredFor(t, root, len(on) > 0)
 	if err != nil {
 		t.Sayln("errand:", err)
 		return 1
+	}
+	if len(on) > 0 { // the environments on those machines ( ADR 0052 )
+		o := runOptions{envs: names, on: on, flags: map[string][]string{}}
+		all, err := envsToChoose(doc, &o)
+		if err != nil {
+			t.Sayln("errand:", err)
+			return 1
+		}
+		names = o.envs
+		if len(names) == 0 && verb == "envs" {
+			for name := range all {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+		}
 	}
 	if asJSON {
 		envsJSON(t, doc)
@@ -140,6 +160,12 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 				line += "  <- default"
 			}
 			t.Printf("  %-16s %-12s %s\n", name, state, line)
+		}
+		if len(on) == 0 && len(doc.Machines) > 0 {
+			t.Println("\n  machines, for `--on NAME`:")
+			for _, name := range doc.MachineNames() {
+				t.Printf("  %-16s %s\n", name, layer.Describe(doc.Machines[name]))
+			}
 		}
 		return 0
 	}

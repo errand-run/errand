@@ -72,21 +72,24 @@ type NotData struct {
 
 // Document is everything a project declares.
 type Document struct {
-	V          int               `json:"v"`
-	Rev        int               `json:"rev"` // of what wrote it: 2 says the runners as data
-	Root       string            `json:"root"`
-	Errand     string            `json:"errand"`
-	Files      []File            `json:"files"`
-	Settings   Settings          `json:"settings"`
-	DefaultEnv string            `json:"default_env"`
-	FirstEnv   string            `json:"first_env"` // the default, when none is named
-	DefaultRun any               `json:"default_run"`
-	LocalStore string            `json:"local_store"` // `errand.local_store`, as said ( ADR 0050 ); "": ~/.cache/errand
-	Envs       map[string]Env    `json:"envs"`
-	Runners    map[string]Runner `json:"runners"`
-	NotData    []NotData         `json:"not_data"`
+	V          int                `json:"v"`
+	Rev        int                `json:"rev"` // of what wrote it: 2 says the runners as data
+	Root       string             `json:"root"`
+	Errand     string             `json:"errand"`
+	Files      []File             `json:"files"`
+	Settings   Settings           `json:"settings"`
+	DefaultEnv string             `json:"default_env"`
+	FirstEnv   string             `json:"first_env"` // the default, when none is named
+	DefaultRun any                `json:"default_run"`
+	LocalStore string             `json:"local_store"` // `errand.local_store`, as said ( ADR 0050 ); "": ~/.cache/errand
+	Envs       map[string]Env     `json:"envs"`
+	Machines   map[string][]Layer `json:"machines"` // where work can run, by name ( ADR 0052 )
+	Runners    map[string]Runner  `json:"runners"`
+	NotData    []NotData          `json:"not_data"`
 	// the surroundings it was read in: those of whoever typed the command ( nil: this process's )
 	environ []string
+	// the environments as declared, before a Windows is folded into them: what `On` puts a machine in front of
+	bare map[string]Env
 }
 
 // Within: the document, as read in those surroundings ( where errand writes for the project may be said there )
@@ -117,7 +120,7 @@ func FindRoot(start string) (string, bool) {
 		return start, false
 	}
 	for d := here; ; d = filepath.Dir(d) {
-		if found, _ := filepath.Glob(filepath.Join(d, "errand-*.py")); len(found) > 0 {
+		if HasFiles(d) {
 			return d, true
 		}
 		if d == filepath.Dir(d) {
@@ -254,7 +257,7 @@ func (d *Document) Env(name string) (string, Env, error) {
 }
 
 func empty(root string) *Document {
-	return &Document{V: 1, Rev: 6, Root: root, Envs: map[string]Env{}, Runners: Builtin()}
+	return &Document{V: 1, Rev: 7, Root: root, Envs: map[string]Env{}, Runners: Builtin()}
 }
 
 // kept: the document as last read, in errand's directory here ( not the store: the store is said in it )
@@ -275,8 +278,8 @@ func hashOf(path string) string {
 
 // fresh: the document still says what the files say -- the same project files, each as it was ( its size and date,
 // or, its date having moved, its contents )
-func fresh(d *Document, root string) bool {
-	if d.V != 1 || d.Rev < 6 || d.Root != root || len(d.NotData) > 0 { // ( an older writer said less: asked again )
+func fresh(d *Document, root string, environ []string) bool {
+	if d.V != 1 || d.Rev < 7 || d.Root != root || len(d.NotData) > 0 { // ( an older writer said less: asked again )
 		return false
 	}
 	known := map[string]bool{}
@@ -300,6 +303,11 @@ func fresh(d *Document, root string) bool {
 			return false
 		}
 	}
+	for _, p := range MachineFiles(root, environ) { // ( one that was not there when the document was made )
+		if !known[p] {
+			return false
+		}
+	}
 	return true
 }
 
@@ -318,6 +326,12 @@ func Python(environ []string) string {
 		}
 	}
 	return "python3"
+}
+
+// LoadMachines: what the directory at `root` declares, though no project file is in it: the machines, which a command
+// that asks for them reads from the user's directory and those above
+func LoadMachines(root string, environ []string) (*Document, error) {
+	return declarations(root, true, environ)
 }
 
 // Load: what the project at `root` declares, read in this process's surroundings
@@ -350,7 +364,7 @@ func declarations(root string, declared bool, environ []string) (*Document, erro
 	named := lookup(environ, "ERRAND_PROVIDERS") != "" // what it declares depends on who asks: not kept, nor read from what was
 	if data, err := os.ReadFile(kept(guess)); err == nil && !named {
 		var d Document
-		if json.Unmarshal(data, &d) == nil && fresh(&d, root) {
+		if json.Unmarshal(data, &d) == nil && fresh(&d, root, environ) {
 			d.environ = environ
 			return &d, nil
 		}

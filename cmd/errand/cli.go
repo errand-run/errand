@@ -162,6 +162,7 @@ func cliMain(verb string, args []string) int {
 		if kind == kit.NOTE {
 			var asked struct {
 				Declare *string `json:"declare"`
+				Bare    bool    `json:"bare"` // no project file there: its machines only
 				Ask     *string `json:"ask"`
 				Keys    *bool   `json:"keys"`
 				Raw     bool    `json:"raw"`
@@ -205,7 +206,11 @@ func cliMain(verb string, args []string) int {
 				continue
 			}
 			if known && asked.Declare != nil { // the project, read here
-				if doc, err := project.Load(*asked.Declare, true); err != nil {
+				load := project.Load
+				if asked.Bare {
+					load = func(root string, _ bool) (*project.Document, error) { return project.LoadMachines(root, nil) }
+				}
+				if doc, err := load(*asked.Declare, true); err != nil {
 					_ = c.SendJSON(kit.REPLY, map[string]any{"error": err.Error()})
 				} else {
 					_ = c.SendJSON(kit.REPLY, map[string]any{"declared": doc})

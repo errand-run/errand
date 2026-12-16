@@ -326,7 +326,7 @@ func projectsOf(t *reach.Term, seen agent.SeenHere, docs map[string]*project.Doc
 		if real, err := filepath.EvalSymlinks(root); err == nil {
 			root = real
 		}
-		if found, _ := filepath.Glob(filepath.Join(root, "errand-*.py")); had[root] || len(found) == 0 {
+		if had[root] || !project.HasFiles(root) {
 			continue
 		}
 		had[root] = true

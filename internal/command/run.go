@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -42,6 +43,7 @@ import (
 
 type runOptions struct {
 	envs             []string
+	on               []string            // --on: the machines the environments run on ( ADR 0052 )
 	flags            map[string][]string // a tag's flag ( `--fp 64` ), and the values asked for it
 	expr             string              // -t
 	grid             string              // what splits several values into several runs; "": a value is one value
@@ -158,6 +160,12 @@ func parseRun(args []string) (runOptions, error) {
 				var more []string
 				more, err = o.several("--env", v)
 				o.envs = append(o.envs, more...)
+			}
+		case name == "--on":
+			if v, err = take(); err == nil {
+				var more []string
+				more, err = o.several("--on", v)
+				o.on = append(o.on, more...)
 			}
 		case name == "-t" || name == "--env-tags":
 			o.expr, err = take()
@@ -357,7 +365,7 @@ func runMain(t *reach.Term, args []string) int {
 			}
 		}
 	}
-	doc, err := declared(t, o.root)
+	doc, err := declaredFor(t, o.root, len(o.on) > 0)
 	if err != nil {
 		t.Sayln("errand:", err)
 		return 1
@@ -399,11 +407,14 @@ func runMain(t *reach.Term, args []string) int {
 		t.Tee = f
 	}
 	// where: every environment that fits what was said, once per value of a tag asked for
-	declaredTags := map[string]map[string]any{}
+	declaredTags, err := envsToChoose(doc, &o)
+	if err != nil {
+		t.Sayln("errand:", err)
+		return 1
+	}
 	known := map[string]bool{}
-	for name, e := range doc.Envs {
-		declaredTags[name] = e.Tags
-		for t := range e.Tags {
+	for _, tags := range declaredTags {
+		for t := range tags {
 			known[t] = true
 		}
 	}
@@ -1189,4 +1200,65 @@ func ending(t *reach.Term, note runinfo.RunNote, o view, cwd string, code int) i
 		return 128 - code
 	}
 	return code
+}
+
+// envsToChoose: the environments a command chooses among, with the tags of each. With `--on`, those of the project that do
+// not say where they run, each on every machine asked ( ADR 0052 ): `--env torch --on lmo` is the environment `lmo-torch`,
+// and `--on lmo` alone the project's default there.
+func envsToChoose(doc *project.Document, o *runOptions) (map[string]map[string]any, error) {
+	out := map[string]map[string]any{}
+	if len(o.on) == 0 {
+		for name, e := range doc.Envs {
+			out[name] = e.Tags
+		}
+		return out, nil
+	}
+	composed, err := doc.On(o.on)
+	if err != nil {
+		return nil, err
+	}
+	for name := range composed {
+		out[name] = doc.Envs[name].Tags
+	}
+	dflt := doc.DefaultEnv
+	if dflt == "" {
+		dflt = "local"
+	}
+	var names []string
+	switch {
+	case len(o.envs) > 0:
+		for _, env := range o.envs {
+			for _, m := range o.on {
+				full := project.ComposedName(m, env)
+				if _, ok := composed[full]; !ok {
+					if e, declared := doc.Envs[env]; declared && e.Says() {
+						return nil, fmt.Errorf("the environment %s already says where it runs: `--on` is for those that do not", env)
+					}
+					return nil, fmt.Errorf("no environment %q to run on %s: the project declares %s", env, m, strings.Join(envNames(doc), ", "))
+				}
+				names = append(names, full)
+			}
+		}
+	case len(o.flags) == 0 && o.expr == "":
+		for _, m := range o.on {
+			full := project.ComposedName(m, dflt)
+			if _, ok := composed[full]; !ok {
+				return nil, fmt.Errorf("the project's default environment, %s, already says where it runs: `--on` is for those that do not", dflt)
+			}
+			names = append(names, full)
+		}
+	}
+	o.envs = names
+	return out, nil
+}
+
+func envNames(doc *project.Document) []string {
+	var names []string
+	for name, e := range doc.Envs {
+		if !e.Says() {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
 }

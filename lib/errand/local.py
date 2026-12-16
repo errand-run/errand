@@ -65,6 +65,6 @@ def project_root( start = None ) -> Path:
     """The nearest directory above `start` ( the current one ) that holds a project file."""
     here = Path( start or Path.cwd() ).resolve()
     for d in ( here, *here.parents ):
-        if any( p.is_file() for p in d.glob( "errand-*.py" ) ):
+        if any( p.is_file() and p.name != "errand-machines.py" for p in d.glob( "errand-*.py" ) ):
             return d
     raise FileNotFoundError( f"no project file ( errand-*.py ) in {here} or above: where does the project start?" )

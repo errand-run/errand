@@ -20,12 +20,33 @@ from . import layers as L, local, runner
 from .runner import check_zones
 
 CONFIG_GLOB = "errand-*.py"            # every one at the root is read; the root is the nearest directory that has one
+MACHINES_FILE = "errand-machines.py"   # the machines: read from the user's directory and every one above the root ( ADR 0052 )
+CONFIG_DIR = "ERRAND_CONFIG_DIR"       # the user's directory, `~/.config/errand` unless said
 
 
 def config_files( directory: Path ) -> list:
     """The project files in `directory`, in the order they are read: `errand-vars.py` first, so that the files declaring
-    environments can ask it for the hosts and paths of this machine."""
-    return sorted( ( p for p in directory.glob( CONFIG_GLOB ) if p.is_file() ), key = lambda p: ( p.name != local.VARS_FILE, p.name ) )
+    environments can ask it for the hosts and paths of this machine; then `errand-machines.py`, which they can build on."""
+    return sorted( ( p for p in directory.glob( CONFIG_GLOB ) if p.is_file() ),
+                   key = lambda p: ( p.name != local.VARS_FILE, p.name != MACHINES_FILE, p.name ) )
+
+
+def user_config_dir( environ = None ) -> Path:
+    """Where the user's own declarations are: `$ERRAND_CONFIG_DIR`, else `$XDG_CONFIG_HOME/errand`, else `~/.config/errand`."""
+    environ = os.environ if environ is None else environ
+    if environ.get( CONFIG_DIR ):
+        return Path( environ[ CONFIG_DIR ] ).expanduser()
+    base = environ.get( "XDG_CONFIG_HOME" )
+    return ( Path( base ) if base else Path.home() / ".config" ) / "errand"
+
+
+def machine_files( root: Path ) -> list:
+    """The files that declare machines, in the order they are read: the user's, then those of the directories above the root,
+    the farthest first -- so that the nearest says last, and wins. The root's own is a project file, read with them."""
+    root = Path( root ).resolve()
+    found = [ user_config_dir() / MACHINES_FILE ]
+    found += [ d / MACHINES_FILE for d in reversed( root.parents ) ]
+    return [ p for p in dict.fromkeys( q.resolve() for q in found ) if p.is_file() ]
 
 
 # ── an environment ───────────────────────────────────────────────────────────
@@ -141,6 +162,29 @@ class Envs( dict ):
         super().__setitem__( name, env )
 
 
+class Machines( dict ):
+    """`errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]`: where work can run, written
+    once for whoever uses the machine ( ADR 0052 ). A machine is the layers that reach it, the first an `Ssh`; what runs there
+    is an environment's, and `errand run --on lmo` puts the one in front of the other."""
+
+    def __setitem__( self, name, layers ):
+        if not isinstance( name, str ) or not re.fullmatch( r"[A-Za-z0-9][A-Za-z0-9_.\-]*", name ):
+            raise ValueError( f"machines[ {name!r} ]: a name of letters, digits, `-`, `_` and `.`" )
+        if isinstance( layers, L.Layer ):
+            layers = [ layers ]
+        layers = list( layers )
+        if not layers or not all( isinstance( l, L.Layer ) for l in layers ):
+            raise TypeError( f"machines[ {name!r} ] is a list of layers that reach the machine, the first an errand.Ssh" )
+        if not isinstance( layers[ 0 ], L.Ssh ):
+            raise ValueError( f"machines[ {name!r} ]: a machine starts with its `Ssh` ( {type( layers[ 0 ] ).__name__} first )" )
+        for l in layers[ 1 : ]:
+            if isinstance( l, ( L.Micromamba, L.Conda, L.Venv, L.Uv, L.Apptainer, L.Docker, L.Podman ) ):
+                raise ValueError( f"machines[ {name!r} ]: {type( l ).__name__} says what runs there, which is an environment's: "
+                                  f"a machine is how it is reached ( Ssh, Store, Slurm, Module )" )
+        check_stack( layers, f" ( machines[ {name!r} ] )" )
+        super().__setitem__( name, layers )
+
+
 # ── a project's settings ─────────────────────────────────────────────────────
 
 @dataclass
@@ -181,6 +225,7 @@ def configure( **kw ):
 
 settings = Settings()
 envs     = Envs()
+machines = Machines()
 # What declares environments before the project does: functions of the project's root that fill `envs`. An installed package
 # declares one under the entry point group `errand.envs`. They run after `errand-vars.py`, and before the project's other
 # files, which can then redefine what they declared. One that reads files of its own answers their paths: a document kept of
@@ -199,6 +244,7 @@ def reset( ):
     errand = sys.modules[ "errand" ]
     errand.default_env = errand.default_run = errand.local_store = None
     envs.clear()
+    machines.clear()
     provided.clear()
     read_too.clear()
     runner.reset()
@@ -215,18 +261,35 @@ def load( root: Path, provide: bool = True ) -> bool:
     reset()
     files = config_files( root )
     local.reset( files, root )
-    package, asked = _package( root ), not provide
+    package, asked, known = _package( root ), not provide, False
     for path in files:
-        if not asked and path.name != local.VARS_FILE:
-            _provide( root )
-            asked = True
-        spec = importlib.util.spec_from_file_location( f"{package}._errand_" + re.sub( r"\W", "_", path.stem ), path )
-        module = importlib.util.module_from_spec( spec )
-        spec.loader.exec_module( module )
-        local.offer( module )
+        if path.name != local.VARS_FILE:
+            if not known:
+                _machines( root )
+                known = True
+            if not asked:
+                _provide( root )
+                asked = True
+        _read( path, f"{package}._errand_" + re.sub( r"\W", "_", path.stem ) )
+    if not known:
+        _machines( root )
     if not asked:
         _provide( root )
     return bool( files )
+
+
+def _read( path: Path, name: str ):
+    spec = importlib.util.spec_from_file_location( name, path )
+    module = importlib.util.module_from_spec( spec )
+    spec.loader.exec_module( module )
+    local.offer( module )
+
+
+def _machines( root: Path ):
+    """The files that declare machines, before the project's own ( which can use what they say, `errand.machines[ "lmo" ]` )"""
+    for path in machine_files( root ):
+        if path.resolve().parent != root.resolve():           # ( the root's own is read with the project's )
+            _read( path, "_errand_machines_" + hashlib.sha1( str( path ).encode() ).hexdigest()[ :12 ] )
 
 
 def _package( root: Path ) -> str:

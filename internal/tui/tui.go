@@ -22,6 +22,7 @@ import (
 	"github.com/errand-run/errand/internal/draw"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/page"
+	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
 	"github.com/errand-run/errand/internal/runinfo"
 	"github.com/errand-run/errand/internal/system"
@@ -136,7 +137,7 @@ func TuiMain() int {
 		poke: make(chan struct{}, 1), keys: make(chan string, 64)}
 	cwd, _ := os.Getwd()
 	for d := cwd; ; d = filepath.Dir(d) {
-		if found, _ := filepath.Glob(filepath.Join(d, "errand-*.py")); len(found) > 0 {
+		if project.HasFiles(d) {
 			s.mine = d
 			break
 		}

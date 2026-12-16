@@ -80,6 +80,7 @@ target's: `errand --env gpu run t.py` and `errand run --env gpu t.py` are the sa
 | flag | |
 |---|---|
 | `--env NAME` | the environment by name; several under `--grid` ( `--grid=, --env a,b` ), which is why a name cannot hold a comma |
+| `--on MACHINE` | the environment on a machine declared in `errand-machines.py` ( [Machines](/guide/environments#machines) ): `--env torch --on lmo` is `lmo-torch`; `--on lmo` alone, the default environment there. Several under `--grid`. `run`, `list`, `setup`, `envs` |
 | `-t`, `--env-tags` | an [expression](./expressions) over environment tags |
 | `--<tag> VALUE` | one flag per tag name used anywhere in the `errand-*.py` files. Several values under `--grid` |
 | `--root PATH` | the project root. Default: found by walking up from the cwd for an `errand-*.py` |

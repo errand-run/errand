@@ -182,12 +182,16 @@ func (d *Document) UnmarshalJSON(data []byte) error {
 	if d.DefaultEnv == "" {
 		d.DefaultEnv = d.FirstEnv
 	}
+	d.bare = map[string]Env{}
 	for name, e := range d.Envs {
 		for i, l := range e.Prepare { // ( a layer of the run's, named by its place in it: before places change )
 			if at, ok := l["same"].(float64); ok && int(at) < len(e.Stack) {
 				e.Prepare[i] = e.Stack[int(at)]
 			}
 		}
+		b := e
+		b.Stack, b.Prepare = append([]Layer(nil), e.Stack...), append([]Layer(nil), e.Prepare...)
+		d.bare[name] = b
 		e.Stack, e.Prepare = d.folded(e.Stack), d.folded(e.Prepare)
 		d.Envs[name] = e
 	}

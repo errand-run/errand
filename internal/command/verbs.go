@@ -26,14 +26,15 @@ import (
 
 // chosen: the environments a command's options choose, one run of nothing in each
 func chosen(t *reach.Term, o runOptions) ([]aRun, int) {
-	doc, err := declared(t, o.root)
+	doc, err := declaredFor(t, o.root, len(o.on) > 0)
 	if err != nil {
 		t.Sayln("errand:", err)
 		return nil, 1
 	}
-	declared := map[string]map[string]any{}
-	for name, e := range doc.Envs {
-		declared[name] = e.Tags
+	declared, err := envsToChoose(doc, &o)
+	if err != nil {
+		t.Sayln("errand:", err)
+		return nil, 1
 	}
 	dflt := doc.DefaultEnv
 	if dflt == "" {

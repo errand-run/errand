@@ -269,3 +269,39 @@ if test( "tags, parameters, steps: what a run reads and says" ):
             for k, v in kept.items():
                 os.environ.pop( k, None ) if v is None else os.environ.__setitem__( k, v )
 
+
+
+if test( "machines are declared once: by the user, above the project, and in its own files, the nearest saying last ( ADR 0052 )" ):
+    import os
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path( tmp ).resolve()
+        ( tmp / "cfg" ).mkdir()
+        ( tmp / "cfg" / "errand-machines.py" ).write_text(
+            'import errand\n'
+            'errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]\n'
+            'errand.machines[ "box" ] = [ errand.Ssh( host = "user-box" ) ]\n' )
+        ( tmp / "up" / "proj" ).mkdir( parents = True )
+        ( tmp / "up" / "errand-machines.py" ).write_text( 'import errand\nerrand.machines[ "box" ] = [ errand.Ssh( host = "up-box" ) ]\n' )
+        ( tmp / "up" / "proj" / "errand-envs.py" ).write_text(
+            'import errand\n'
+            'errand.envs[ "py" ] = errand.Env( [ errand.Micromamba( "x", python = "3.12" ) ] )\n'
+            'errand.envs[ "mine" ] = errand.Env( [ *errand.machines[ "lmo" ], errand.Vars( { "A": "1" } ) ] )\n' )
+        os.environ[ C.CONFIG_DIR ] = str( tmp / "cfg" )
+        try:
+            doc = json.loads( json.dumps( D.document( tmp / "up" / "proj" ) ) )
+        finally:
+            del os.environ[ C.CONFIG_DIR ]
+            C.reset()
+        assert list( doc[ "machines" ] ) == [ "lmo", "box" ], doc[ "machines" ]
+        assert doc[ "machines" ][ "box" ][ 0 ][ "host" ] == "up-box", "the directory above says last"
+        assert doc[ "machines" ][ "lmo" ][ 0 ][ "store" ] == "/data/errand", "a Store is folded into its Ssh"
+        assert doc[ "envs" ][ "mine" ][ "stack" ][ 0 ][ "host" ] == "lmo", "a project file can build on a machine"
+        assert str( tmp / "cfg" / "errand-machines.py" ) in [ f[ "path" ] for f in doc[ "files" ] ], "what it was made from, for the cache"
+        assert doc[ "not_data" ] == [ ], doc[ "not_data" ]
+
+if test( "a machine is how it is reached: an Ssh first, and nothing that says what runs there" ):
+    refused( lambda: C.machines.__setitem__( "m", [ errand.Micromamba( "x", python = "3.12" ) ] ), "starts with its `Ssh`" )
+    refused( lambda: C.machines.__setitem__( "m", [ errand.Ssh( host = "h" ), errand.Micromamba( "x", python = "3.12" ) ] ), "environment's" )
+    refused( lambda: C.machines.__setitem__( "m", [ ] ), "list of layers", kind = TypeError )
+    refused( lambda: C.machines.__setitem__( "a b", [ errand.Ssh( host = "h" ) ] ), "a name of letters" )
+    C.reset()

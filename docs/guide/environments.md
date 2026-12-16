@@ -115,6 +115,34 @@ errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "gpu-box" ) ] + CUDA
 
 `cluster` is `gpu` with a machine in front of it. The file says so, and the two cannot drift apart.
 
+## Machines
+
+Where work runs is written once, for whoever uses the machine, in an `errand-machines.py` in your configuration directory
+( `~/.config/errand`, or `$ERRAND_CONFIG_DIR` ) or in any directory above the project, the nearest saying last:
+
+```python
+# ~/.config/errand/errand-machines.py
+import errand
+
+errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]
+errand.machines[ "jz" ]  = [ errand.Ssh( host = "jean-zay" ), errand.Store( "$WORK/errand" ), errand.Slurm( partition = "gpu_p6" ) ]
+```
+
+A machine is how it is reached: an `Ssh` first, then a `Store`, a `Slurm`, a `Module`. What runs there is an environment's,
+and a machine refuses a `Micromamba` or an image. Then the environment of the project, which does not say where it runs, goes
+there:
+
+```bash
+errand run --env gpu --on lmo python train.py       # the machine's layers, then gpu's: the environment lmo-gpu
+errand run --on lmo,jz --grid=, python train.py     # the default environment, on each
+errand envs                                          # lists the machines too; `errand envs --on lmo` what is on it
+```
+
+The pair is named `<machine>-<env>`; an environment the project declared under that name is used as written. Only
+`errand-machines.py` is read from above: the environments of a directory above are not merged into the projects below it, and a
+directory with only that file is not a project. In a project's own files `errand.machines[ "lmo" ]` is there to build on:
+`[ *errand.machines[ "lmo" ], errand.Micromamba( … ) ]`. [ADR 0052](/adr/0052-a-machine-is-declared-once-an-environment-runs-on-it).
+
 ## What goes where
 
 **Requirements belong to the layer that installs them**: a `requirements.txt` for the conda
