@@ -83,7 +83,9 @@ It is about what errand knows of the place: `macos`, `linux`, `windows`, `arm64`
 **A compiler is asked by its language**, `Cpp( 23 )`, `C( )`, `Fortran( )`, `Cuda( )`, and not by a program's name: Hugo, "on veut un compilateur
 c++ […] errand devrait justement nous dire si le compilateur s'appelle vc++ ou g++ ou clang++". errand installs it, the same version
 everywhere, unless the means brings one; it says to the run where it is, `$CXX`, `$CC`, `$FC`, `$CUDACXX`, and of which family,
-`$ERRAND_CXX_KIND` ( `gcc`, `clang`, `msvc` ), since their flags differ. conda-forge's `cxx-compiler` does not set `$CXX` ( checked on macOS
+`$ERRAND_CXX_KIND` ( `gcc`, `clang`, `msvc` ), since their flags differ. The norm is said as make and CMake read it, `$CXXFLAGS` and
+`$CFLAGS` ( `-std=c++23` ): Hugo, "-std=c++23 ne devrait pas être nécessaire si on met `errand.Cpp( 23 )`". Not Fortran's: gfortran's
+`-std=f2008` refuses what is outside the norm. conda-forge's `cxx-compiler` does not set `$CXX` ( checked on macOS
 and node14: empty ), so errand does.
 
 **Packages have no manager in their name.** `errand.Packages( "cmake", "gmp" )`: errand chooses who installs them. The names are those of

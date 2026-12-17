@@ -151,7 +151,7 @@ errand.add_env( "sim", errand.Julia( "1.11" ) )
 | Module | What it brings |
 |---|---|
 | `Python( version, pip = [ ], develop = [ ] )` | PyPI's packages; `develop`, the project itself, installed as you edit it |
-| `C( 17 )`, `Cpp( 23 )`, `Fortran( )` | the compiler, the same version everywhere, in `$CC`, `$CXX`, `$FC`; `$ERRAND_CXX_KIND` is `gcc` or `clang`, since their flags differ |
+| `C( 17 )`, `Cpp( 23 )`, `Fortran( )` | the compiler, the same version everywhere, in `$CC`, `$CXX`, `$FC`; the norm in `$CFLAGS`, `$CXXFLAGS` ( `-std=c++23` ); `$ERRAND_CXX_KIND` is `gcc` or `clang`, since their flags differ |
 | `Cuda( ">=13.3" )` | CUDA's compiler, in `$CUDACXX`, where a card's driver goes that far |
 | `Julia( "1.11" )` | Julia, and the packages of `Project.toml`, as `Manifest.toml` says them |
 | `Rust( "1.92" )` | `cargo` and `rustc`, and the packages of `Cargo.toml`, as `Cargo.lock` says them |

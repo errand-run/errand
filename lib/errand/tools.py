@@ -143,15 +143,20 @@ class Python( Tool ):
 
 
 class _Compiled( Tool ):
-    """a language whose compiler errand installs, the same version everywhere; `norm`: the one the sources are written in"""
+    """a language whose compiler errand installs, the same version everywhere; `norm`: the one the sources are written in, which the
+    compiler is told by the variable `flags` names, as make and CMake read it"""
 
     norms: tuple = ( )
+    flags: tuple = ( )        # ( the variable, the flag with the norm as two digits ): ( "CXXFLAGS", "-std=c++{:02d}" )
 
     def __init__( self, norm: int | None = None, *, optional = False ):
         super().__init__( optional = optional )
         if norm is not None and norm not in self.norms:
             raise ValueError( f"{type( self ).__name__}( {norm!r} ): a norm of the language: {', '.join( map( str, self.norms ) )}" )
         self.norm = norm
+        if norm is not None and self.flags:
+            variable, flag = self.flags
+            self.vars = { **self.vars, variable: flag.format( norm ) }
 
     def args( self ):
         return [ str( self.norm ) ] if self.norm is not None else [ ]
@@ -160,18 +165,20 @@ class _Compiled( Tool ):
 # conda-forge's `c-compiler` and `cxx-compiler` bring to macOS the clang its own packages are built with, two versions behind its newest:
 # what 21 makes with `-fsanitize=thread` crashes as it starts on macOS 27, where 23's runs
 class C( _Compiled ):
-    """`errand.C( 17 )`: the run reads `$CC`"""
+    """`errand.C( 17 )`: the run reads `$CC`, and `$CFLAGS` says the norm"""
     norms, packages, programs = ( 89, 99, 11, 17, 23 ), [ when( "macos", "clang", otherwise = "c-compiler" ) ], { "CC": "cc" }
+    flags = ( "CFLAGS", "-std=c{:02d}" )
 
 
 class Cpp( _Compiled ):
-    """`errand.Cpp( 23 )`: the run reads `$CXX`, `$CC`, and the family of the compiler in `$ERRAND_CXX_KIND` ( gcc, clang, msvc ), since their
-    flags differ"""
+    """`errand.Cpp( 23 )`: the run reads `$CXX`, `$CC`, the norm in `$CXXFLAGS`, and the family of the compiler in `$ERRAND_CXX_KIND` ( gcc,
+    clang, msvc ), since their flags differ"""
     norms, packages, programs = ( 98, 3, 11, 14, 17, 20, 23, 26 ), [ when( "macos", "clangxx", otherwise = "cxx-compiler" ) ], { "CC": "cc", "CXX": "c++" }
+    flags = ( "CXXFLAGS", "-std=c++{:02d}" )
 
 
 class Fortran( _Compiled ):
-    """`errand.Fortran( )`: the run reads `$FC`"""
+    """`errand.Fortran( )`: the run reads `$FC`. The norm is not told the compiler: gfortran's `-std=` refuses what is outside it"""
     norms, packages, programs = ( 77, 90, 95, 2003, 2008, 2018, 2023 ), [ "fortran-compiler" ], { "FC": "gfortran" }
 
 

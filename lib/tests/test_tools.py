@@ -33,7 +33,7 @@ if test( "an environment is a list of modules, each with what is its own, and wh
         assert doc[ "not_data" ] == [ ] and jax[ "stack" ] == [ ] and jax[ "tags" ] == { "fp": "32|64" } and doc[ "first_env" ] == "jax", jax
         assert jax[ "asks" ] == { "vars": { "SETS": { "when": [ [ "machine = lmo", "/data/sets" ], [ "linux, not cuda", "{root}/sets" ] ] } }, "tools": [
             { "tool": "Python", "said": "Python( '3.13' )", "python": "3.13", "pip": [ "optax", { "when": [ [ "cuda >= 13", "jax[cuda13]" ] ], "otherwise": "jax" } ] },
-            { "tool": "Cpp", "said": "Cpp( 23 )", "packages": [ { "when": [ [ "macos", "clangxx" ] ], "otherwise": "cxx-compiler" } ], "programs": { "CC": "cc", "CXX": "c++" } },
+            { "tool": "Cpp", "said": "Cpp( 23 )", "packages": [ { "when": [ [ "macos", "clangxx" ] ], "otherwise": "cxx-compiler" } ], "programs": { "CC": "cc", "CXX": "c++" }, "vars": { "CXXFLAGS": "-std=c++23" } },
             { "tool": "Cuda", "said": "Cuda( '>=13.3, <13.4', optional = True )", "version": ">=13.3, <13.4", "optional": True, "needs": "cuda >= 13", "gpu": True,
               "packages": [ "cuda-nvcc{version}" ], "programs": { "CUDACXX": "nvcc" } },
             { "tool": "Packages", "said": "Packages( 'cmake' )", "packages": [ "cmake" ] },
