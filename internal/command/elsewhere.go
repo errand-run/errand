@@ -255,13 +255,14 @@ type placed struct {
 // of its own, over there, when others of the command still wait in it. The launch's holds are given back once its last
 // run is launched.
 type placeShare struct {
+	launch string // the command, for its runs to know each other by
 	mu     sync.Mutex
 	left   int
 	places map[string]*placed
 }
 
 func newPlaceShare(runs int) *placeShare {
-	return &placeShare{left: runs, places: map[string]*placed{}}
+	return &placeShare{launch: kit.RandomID(), left: runs, places: map[string]*placed{}}
 }
 
 // releaseAll: the command is over: whatever it still holds, given back
@@ -420,6 +421,10 @@ func (r aRun) runThere(spec runinfo.LaunchSpec) int {
 	note.There = &runinfo.FarRun{Name: there.Host, Leaf: there.Note.Leaf, Root: there.Note.Project, Outputs: from,
 		LeafRel: filepath.ToSlash(rel), Pull: append(append(zonesOf(doc, "back"), ssh.Strings("fetch")...), o.pull...), Caches: append([]string{downloadsZone}, zonesOf(doc, "cache")...)}
 	note.Host, note.Project, note.Batch = &h, root, o.batch
+	note.Launch, note.Kept = note.ID, filepath.Join(doc.OutputsDir(), "state")
+	if r.share != nil {
+		note.Launch = r.share.launch
+	}
 	note.Leaf = filepath.Join(to, filepath.FromSlash(note.There.LeafRel))
 	note.Write()
 	if o.batch {

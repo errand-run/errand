@@ -13,6 +13,10 @@ import (
 // takes it into its record, under `left/`, so that no later push stops on it, and ends WARN, its own code kept. A run that
 // ends while others are still there only says what it sees.
 func (j *job) leftovers(rec *runinfo.Record) {
+	if filesync.InPlace(j.rec.Project) { // a place is this run's alone: what it wrote there is known, and goes back where it was launched
+		rec.Wrote = filesync.TakeWrote(j.rec.Project, j.leaf)
+		return
+	}
 	got := filesync.LeaveCopy(j.rec.Project, j.id, j.leaf)
 	switch {
 	case len(got.Moved) > 0:

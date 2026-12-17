@@ -68,6 +68,7 @@ func Collect(t *reach.Term, l *reach.Link, note RunNote, quiet bool) error {
 			return err
 		}
 	}
+	bringHome(t, note, quiet)
 	if !quiet && time.Since(since) > 2*time.Second {
 		t.Say(Counted("  ↓ pull ← "+far.Name, got, since))
 	}

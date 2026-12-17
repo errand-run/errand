@@ -25,6 +25,9 @@ type RunNote struct {
 	// directory comes back, here.
 	Host  *reach.HostSpec `json:"host,omitempty"`
 	There *FarRun         `json:"there,omitempty"`
+	// the command that launched it: what its runs wrote in the project is told apart by it ( ADR 0046 )
+	Launch string `json:"launch,omitempty"`
+	Kept   string `json:"state_dir,omitempty"` // where errand keeps its state for the project, here
 }
 
 func NotesDir() string { return filepath.Join(kit.LocalCache(), "runs") }

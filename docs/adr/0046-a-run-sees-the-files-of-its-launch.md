@@ -133,7 +133,13 @@ whose files did not change, 0.25 s after one change.
 2. Pieces and versions over there ( done 2026-12-04, then dropped for places on 2026-12-05; never committed ).
 3. Places over there: the push into a free place, filled over there first, clones, sharing while waiting, the run in its place,
    zones, a build per place, neighbours, the single `store`, the tools' caches in it.
-4. What comes back: the trivial case, `left/`, `errand merge`. It replaces ADR 0048's search of the copy.
+4. What comes back. *The files and `left/` done 2026-12-17* ( `internal/filesync/wrote.go`, over there; `home.go`, here;
+   `internal/runinfo/homecoming.go` ): a run's place is compared with its launch when it ends; what it made, changed and removed goes
+   with its record and is put here by whoever collects it ( the command, `errand attach`, `errand status` ). What it replaces here is
+   kept first, in the run's `before/`: that is how, when a second run of the command wrote the same file differently, the first one's is
+   taken back, whatever the order they end in. The run is not WARN any more. A run that FAILs or is stopped brings back what it wrote, as
+   here. ADR 0048's search stays for a Windows, whose copy is no place. Not done: `errand merge`; what a run writes in a neighbour
+   ( `../loom` ) stays in its place.
 5. The merge in `errand web`.
 6. Paths shown.
 7. Local runs in a place.

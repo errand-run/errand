@@ -11,7 +11,7 @@ import (
 )
 
 // A place is errand's ( ADR 0046 ): what a run changed in it, in place or not, is undone by the next push into it, which
-// never stops on it -- the run's own files went into its record ( ADR 0048 )
+// never stops on it -- what the run wrote came home
 func TestWhatARunChangesInItsPlaceGoesWithTheNextPush(t *testing.T) {
 	p := newPlace(t)
 	p.write("errand-conf.py", `import errand
@@ -31,9 +31,10 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 	if read(t, filepath.Join(there, "data.txt")) != "d\nw\n" {
 		t.Fatal("the run changed nothing in its place")
 	}
-	if read(t, filepath.Join(p.root, "data.txt")) != "d\n" {
-		t.Error("what a run changed over there came here by itself")
+	if read(t, filepath.Join(p.root, "data.txt")) != "d\nw\n" {
+		t.Error("what the run changed did not come home")
 	}
+	p.write("data.txt", "d\n")
 	o := run("./job.sh")
 	if o.code != 0 || o.out != "d\n" && !strings.Contains(o.out, "d\n") || strings.Contains(o.out, "w") {
 		t.Fatalf("the next push: exit %d, %q %q", o.code, o.out, o.err)
@@ -112,46 +113,5 @@ func TestAPushThatIsCut(t *testing.T) {
 	there = p.there() // ( the cut push's launch still holds its place: the next one may go to another, ADR 0046 )
 	if _, err := os.Stat(filepath.Join(there, "many", "0101.txt")); err == nil || read(t, filepath.Join(there, "many", "0100.txt")) != "changed here\n" {
 		t.Errorf("what errand wrote was not errand's")
-	}
-}
-
-func TestWhatARunLeavesGoesIntoItsRecord(t *testing.T) {
-	// ADR 0048: what a run leaves beside the sources, over there, is moved into its record, under left/, and comes back
-	// with it; the run ends WARN, its code kept, and the next push finds nothing that is not errand's
-	p := newPlace(t)
-	p.write("errand-conf.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
-`)
-	p.write("job.sh", "#!/bin/sh\necho ran\n")
-	p.write("sub/keep.txt", "k\n")
-	p.write("leaves.sh", "#!/bin/sh\necho w > rows.json; mkdir -p made; echo a > made/w_0.npy; echo b > sub/child_0.txt\n")
-	run := func(script string) outcome {
-		t.Helper()
-		return p.errand("", "run", "--env", "box", script)
-	}
-	if o := run("./job.sh"); o.code != 0 {
-		t.Fatalf("exit %d, %q", o.code, o.err)
-	}
-	o := run("./leaves.sh")
-	there := p.there()
-	if o.code != 0 || !strings.Contains(o.err, "left 3 files in the project's copy") {
-		t.Fatalf("exit %d, %q", o.code, o.err)
-	}
-	if o.result.Status != "WARN" || len(o.result.Left) != 3 {
-		t.Errorf("its record: %s %v", o.result.Status, o.result.Left)
-	}
-	for _, k := range []string{"rows.json", "made/w_0.npy", "sub/child_0.txt"} {
-		if _, err := os.Stat(filepath.Join(there, filepath.FromSlash(k))); err == nil {
-			t.Errorf("%s: still in the copy", k)
-		}
-		if _, err := os.Stat(filepath.Join(o.leaf, "left", filepath.FromSlash(k))); err != nil {
-			t.Errorf("%s: not in its record here: %v", k, err)
-		}
-	}
-	if read(t, filepath.Join(there, "sub", "keep.txt")) != "k\n" {
-		t.Error("errand's own file was moved")
-	}
-	if o := run("./job.sh"); o.code != 0 || strings.Contains(o.err, "not written by errand") || o.result.Status != "PASS" {
-		t.Errorf("the next push: exit %d, %s, %q", o.code, o.result.Status, o.err)
 	}
 }

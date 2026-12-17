@@ -116,4 +116,4 @@ as here. The copy is no longer a run's directory, so:
   change since the launch; otherwise it stays in `left/` and errand offers a merge. No WARN.
 - `$ERRAND_OUT_DIR` for every run ( part 1 ) stays.
 
-Until ADR 0046 step 4 is built, part 2 as done on 2026-12-03 stays in force.
+ADR 0046 step 4 is built ( 2026-12-17 ): part 2 as done on 2026-12-03 only serves a Windows, whose copy is no place.

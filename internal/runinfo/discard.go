@@ -31,7 +31,7 @@ func ScratchEmpty(leaf string) bool {
 		}
 	}
 	r, ok := ReadRecord(filepath.Join(leaf, ResultName))
-	return ok && len(r.Results) == 0 && len(r.Entries) == 0 && len(r.Left) == 0 && len(r.LeftHeld) == 0 && len(r.Asked) == 0 && len(r.Again) == 0
+	return ok && len(r.Results) == 0 && len(r.Entries) == 0 && len(r.Left) == 0 && len(r.LeftHeld) == 0 && len(r.Wrote) == 0 && len(r.Asked) == 0 && len(r.Again) == 0
 }
 
 // RemoveLeaf: a run's directory removed, and what beside it was said of it -- the summary of its siblings, `latest`, the

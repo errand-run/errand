@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/project"
 )
@@ -83,6 +84,8 @@ type Record struct {
 	// or, other runs still there, seen and left for the last of them to take
 	Left     []string `json:"left,omitempty"`
 	LeftHeld []string `json:"left_held,omitempty"`
+	// what it made, changed and removed of the project in the place it ran in ( ADR 0046 ), and, once back, what became of it here
+	Wrote []filesync.Wrote `json:"wrote,omitempty"`
 }
 
 // Passed: a status that is no failure, nor a skip -- what a run left in the copy makes it WARN, not failed

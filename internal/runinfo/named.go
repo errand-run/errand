@@ -67,6 +67,7 @@ func (n RunNote) Carried(next RunNote) RunNote {
 	outputs := strings.TrimSuffix(n.Leaf, filepath.FromSlash(n.There.LeafRel))
 	out := next
 	out.There, out.Host, out.Project, out.Batch = &far, n.Host, n.Project, n.Batch
+	out.Launch, out.Kept = next.ID, n.Kept // ( a launch of its own: it wrote again what the one before did )
 	out.Leaf = filepath.Join(outputs, filepath.FromSlash(far.LeafRel))
 	return out
 }
