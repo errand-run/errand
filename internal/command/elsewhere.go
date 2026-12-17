@@ -11,13 +11,11 @@ package command
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/errand-run/errand/internal/filesync"
@@ -297,7 +295,11 @@ func (s *placeShare) launched() {
 }
 
 func (p *placed) release() {
-	if p != nil && p.l != nil && p.h != nil && p.hold != "" {
+	switch {
+	case p == nil || p.hold == "":
+	case p.h == nil:
+		filesync.ReleasePlace(p.root, p.hold)
+	case p.l != nil:
 		_, _ = p.l.Ask(map[string]any{"op": "place_release", "root": p.root, "id": p.hold})
 	}
 }
@@ -349,53 +351,23 @@ func (r aRun) runThere(spec runinfo.LaunchSpec) int {
 	if !filepath.IsAbs(first) {
 		first = filepath.Join(r.cwd, first)
 	}
-	if st, err := os.Stat(first); err == nil && !st.IsDir() && r.as == "" {
-		rel, err := filepath.Rel(root, first)
-		if err != nil || strings.HasPrefix(rel, "..") {
-			return stop(fmt.Errorf("%s is not in the project ( %s ): it would not be on %s", r.words[0], root, ssh.String("host")))
-		}
-		spec.File = filepath.ToSlash(rel)
+	if spec.File = r.fromRoot(); spec.File == "" && r.as == "" && kit.IsFile(first) {
+		return stop(fmt.Errorf("%s is not in the project ( %s ): it would not be on %s", r.words[0], root, ssh.String("host")))
 	}
 	if filepath.IsAbs(spec.Cwd) {
 		spec.Cwd = "" // started from outside the project: from its root, over there
 	}
 	spec.Cwd = filepath.ToSlash(spec.Cwd)
 	loud := !o.quiet
-	// Its place: the one the command reached for it, while no run ran in it yet; one the command shares while its runs
-	// wait ( --batch, -j ); else pushed again, into the place a run before it left free ( ADR 0046 )
-	at, key := r.placed, ssh.String("host")+"\x00"+r.envName
-	if r.share != nil && (o.batch || o.jobs > 1) {
-		r.share.mu.Lock()
-		if at == nil {
-			at = r.share.places[key]
-		} else {
-			r.share.places[key] = at
-		}
-		r.share.mu.Unlock()
-	} else if at != nil && atomic.LoadInt32(&at.launched) > 0 {
-		at = nil
-	}
+	at, code := r.sharedPlace(ssh.String("host")+"\x00"+r.envName, func() (*placed, int) { return r.reach(spec.Stack, spec.Tags) })
 	if at == nil {
-		var code int
-		if at, code = r.reach(spec.Stack, spec.Tags); at == nil {
-			r.share.launched()
-			return code
-		}
-		if r.share != nil && (o.batch || o.jobs > 1) {
-			r.share.mu.Lock()
-			r.share.places[key] = at
-			r.share.mu.Unlock()
-		}
+		return code
 	}
 	l, h, remoteRoot := at.l, *at.h, at.root
 	spec.Commit, spec.Dirty = runinfo.Provenance(root) // ( the place has no git )
 	spec.Root, spec.Outputs, spec.Stack, spec.Keep, spec.Python = remoteRoot, "", spec.Stack[1:], true, ssh.String("python")
 	got, err := askLaunch(t, l, map[string]any{"op": "launch", "spec": spec}, o.quiet)
-	atomic.AddInt32(&at.launched, 1)
-	if r.share == nil || !(o.batch || o.jobs > 1) {
-		at.release() // its run holds the place now
-	}
-	r.share.launched()
+	r.launchedIn(at)
 	if errors.Is(err, reach.ErrStopped) {
 		return 130
 	}

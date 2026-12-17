@@ -31,6 +31,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/project"
@@ -289,6 +290,9 @@ func (a *Place) inside(stack []project.Layer, root string, tags map[string]any, 
 	}
 	if st, err := os.Stat(kit.ShortDir()); err == nil && st.IsDir() {
 		binds = append(binds, kit.ShortDir())
+	}
+	if live := filesync.LiveOf(root); live != "" { // a place of this machine leads to the project, and to what errand keeps of it
+		binds = append(binds, live, kit.LocalCache())
 	}
 	binds = append(binds, layer.CheckoutsNamed(stack[at+1:], root)...)
 	cmd, err := layer.Enter(stack[at], ctx, binds, []string{kit.SelfPath(), "place", "--dir", dir, "--inside", "--parent", a.Dir})

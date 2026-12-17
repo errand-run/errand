@@ -99,6 +99,7 @@ type PlaceAsk struct {
 	ID      string   `json:"id"`                // the launch's: its hold, until its runs hold the place
 	Outputs string   `json:"outputs,omitempty"` // errand's outputs elsewhere than in the places ( a scratch disk )
 	Zones   []string `json:"zones,omitempty"`   // the cache zones that name one path: shared by the places
+	Live    string   `json:"live,omitempty"`    // a place of the machine the project is on: the project
 }
 
 type placeMeta struct {
@@ -109,6 +110,21 @@ type placeMeta struct {
 	From   int     `json:"from,omitempty"`   // the place it was filled from
 	// the neighbours it holds, from the project
 	Beside []string `json:"beside,omitempty"`
+	Live   string   `json:"live,omitempty"` // the project itself, when it is on this machine
+}
+
+// LiveOf: the project a place of this machine was laid from, "" when `root` is in none, or is the copy of another machine's
+func LiveOf(root string) string { return project.LiveOf(root) }
+
+// BesideOf: the directories laid out beside the project in its place, by their paths from its root
+func BesideOf(root string) []string { return markOf(root).Beside }
+
+func markOf(root string) placeMeta {
+	keyDir, n, _, ok := placeOf(root)
+	if !ok {
+		return placeMeta{}
+	}
+	return metaOf(keyDir, n)
 }
 
 // placeHold: who holds a place
@@ -289,7 +305,7 @@ func TakePlace(ask PlaceAsk) (string, error) {
 	err = hold(keyDir, n, ask.ID, placeHold{Kind: "launch", Host: system.Hostname(), Began: now()})
 	if err == nil {
 		meta = metaOf(keyDir, n)
-		meta.Key, meta.N, meta.Layout, meta.Pushed = ask.Key, n, ask.Layout, now()
+		meta.Key, meta.N, meta.Layout, meta.Pushed, meta.Live = ask.Key, n, ask.Layout, now(), ask.Live
 		if fresh {
 			meta.From, meta.Beside = from, metaOf(keyDir, from).Beside
 		}
@@ -427,7 +443,7 @@ func RunInPlace(root, id, job string) (string, error) {
 	to, _ := freePlace(keyDir)
 	err = hold(keyDir, to, id, me)
 	if err == nil {
-		err = writeMeta(keyDir, placeMeta{Key: m.Key, N: to, Layout: layout, Pushed: m.Pushed, From: n, Beside: m.Beside})
+		err = writeMeta(keyDir, placeMeta{Key: m.Key, N: to, Layout: layout, Pushed: m.Pushed, From: n, Beside: m.Beside, Live: m.Live})
 	}
 	unlock()
 	// the place copied from is held until it is copied: let go of before, the last run of the launch took it and wrote in
@@ -440,7 +456,7 @@ func RunInPlace(root, id, job string) (string, error) {
 		LeavePlace(filepath.Join(keyDir, strconv.Itoa(to), filepath.FromSlash(layout)), id)
 		return root, fmt.Errorf("a place of its own, filled from %d: %w", n, err)
 	}
-	_ = writeMeta(keyDir, placeMeta{Key: m.Key, N: to, Layout: layout, Pushed: m.Pushed, From: n, Beside: m.Beside})
+	_ = writeMeta(keyDir, placeMeta{Key: m.Key, N: to, Layout: layout, Pushed: m.Pushed, From: n, Beside: m.Beside, Live: m.Live})
 	return filepath.Join(keyDir, strconv.Itoa(to), filepath.FromSlash(layout)), nil
 }
 

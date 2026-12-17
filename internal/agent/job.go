@@ -210,7 +210,7 @@ func (j *job) end(code int, began time.Time, usage *syscall.Rusage, why string) 
 	j.leftovers(&rec)
 	out := runinfo.StreamNames["both"]
 	rec.Output = &out
-	_ = kit.WriteRecord(filepath.Join(j.leaf, runinfo.ResultName), rec)
+	_ = kit.WriteRecord(filepath.Join(j.leaf, runinfo.ResultName), saidOf(rec))
 	if j.spec.Aside == "" {
 		runinfo.Settled(j.leaf, nil, "")
 	}
@@ -413,7 +413,8 @@ func (j *job) run() {
 	defer granted.Release()
 	// its turn: alone in its launch's place, it runs there; with others still holding it, in a place of its own, filled
 	// from it ( ADR 0046 )
-	if own, err := filesync.RunInPlace(j.rec.Project, j.id, j.dir); err != nil {
+	if j.spec.Within {
+	} else if own, err := filesync.RunInPlace(j.rec.Project, j.id, j.dir); err != nil {
 		j.say("errand: " + err.Error() + "\n")
 		j.end(1, time.Time{}, nil, strings.SplitN(err.Error(), "\n", 2)[0])
 		return
@@ -596,14 +597,18 @@ func (j *job) run() {
 func (j *job) pump(r *os.File, name string, done *sync.WaitGroup) {
 	defer done.Done()
 	buf := make([]byte, kit.Chunk)
+	var through []*shown
+	if j.spec.Tty == nil || !j.spec.Tty.One { // ( a shell's terminal is left as a terminal is )
+		through = shownOf(j.rec.Project)
+	}
 	for {
 		n, err := r.Read(buf)
-		if n > 0 {
+		if text := passed(through, buf[:n], err != nil); len(text) > 0 {
 			j.mu.Lock()
-			_, _ = j.files[name].Write(buf[:n])
-			_, _ = j.files["both"].Write(buf[:n])
-			j.sizes[name] += int64(n)
-			j.sizes["both"] += int64(n)
+			_, _ = j.files[name].Write(text)
+			_, _ = j.files["both"].Write(text)
+			j.sizes[name] += int64(len(text))
+			j.sizes["both"] += int64(len(text))
 			j.wake()
 			j.mu.Unlock()
 			j.a.stir()

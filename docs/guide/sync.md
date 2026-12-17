@@ -51,6 +51,20 @@ of a project, live. A place is errand's, all of it: what a run left in it is und
 into it, which never stops on it. `errand caches MACHINE` shows the places, and `--unused DAYS` removes
 the free ones not pushed to for that long ( ADR 0046 ). A Windows keeps its copy, where its layer says.
 
+**Here too, a run has a place of its own.** It reads the files as they were when you typed the command:
+you can go on editing while it waits or runs, and two runs at once do not step on each other. The place
+is a clone made in a fraction of a second, where the disk can clone ( APFS, xfs ), a copy elsewhere.
+
+- What the project excludes ( its data ), its cache zones, `.git`, `.venv`, `node_modules` and what is
+  around the project ( `../data` ) are links to the real ones: nothing big is copied, and they are live.
+- What the run writes in the project is there **when it ends**, by the rules of [what comes
+  back](./output): until then, it is in the run's place only.
+- The paths in its output are those of the project, so that a click opens the file you edit.
+- `$ERRAND_BUILD_DIR` is the place's. `errand build-dir`, typed in a terminal, is the project's: the two
+  are two builds, since a build knows the path of its sources.
+- A directory that nothing says is a project ( no `errand.project( )`, no `pyproject.toml` ) has no
+  place: its runs are in it.
+
 Every copy goes this way: the push before a run, `errand setup`, an image built on another machine
 ( `build_on` ), the `also` checkouts, the pulls of results, zones and views. There is one set of
 rules, and nothing to install: on Windows, errand needs neither MSYS2 nor rsync.

@@ -86,6 +86,8 @@ type Record struct {
 	LeftHeld []string `json:"left_held,omitempty"`
 	// what it made, changed and removed of the project in the place it ran in ( ADR 0046 ), and, once back, what became of it here
 	Wrote []filesync.Wrote `json:"wrote,omitempty"`
+	// the same, of each directory that goes with the project, by its path from the root ( `../loom` )
+	Beside map[string][]filesync.Wrote `json:"beside,omitempty"`
 }
 
 // Passed: a status that is no failure, nor a skip -- what a run left in the copy makes it WARN, not failed

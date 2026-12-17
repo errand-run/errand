@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -37,7 +38,10 @@ type Snapshot struct {
 	store string
 	files *manifest         // all its files
 	in    map[string]string // a file another tag holds: which
+	live  []string          // what the launch found and it leaves out, live ( `isLive` )
 	user  string
+
+	hashing sync.Mutex // the runs of a command share it
 }
 
 const (
@@ -71,7 +75,7 @@ func TakeSnapshot(live, store string, sel *Selection) (*Snapshot, error) {
 	if err := guarded(func() { cur = scanOr(live, &frozen, nil, false) }); err != nil {
 		return nil, err
 	}
-	s := &Snapshot{Live: live, store: store}
+	s := &Snapshot{Live: live, store: store, live: cur.live}
 	latest := latestOf(store)
 	var prev *Snapshot
 	if latest != "" {
@@ -92,7 +96,7 @@ func TakeSnapshot(live, store string, sel *Selection) (*Snapshot, error) {
 	if err := os.WriteFile(s.user, []byte(time.Now().Format(time.RFC3339)+"\n"), 0o644); err != nil {
 		return nil, err
 	}
-	tidySnapshots(store, s.Tag)
+	tidySnapshots(store, s)
 	s.Took = time.Since(began)
 	return s, nil
 }
@@ -220,27 +224,22 @@ func (s *Snapshot) save() error {
 
 // loadTag: a tag of the store, as it was saved; nil when it is not whole
 func loadTag(store, tag string) *Snapshot {
-	path := filepath.Join(store, tag+snapList)
-	m := loadManifest(path)
-	if m == nil || !kit.IsDir(filepath.Join(store, tag)) {
+	raw := loadWire(filepath.Join(store, tag+snapList))
+	if raw == nil || !kit.IsDir(filepath.Join(store, tag)) {
 		return nil
 	}
-	var raw struct {
-		In map[string]string `json:"in"`
+	in, holders := map[string]string{}, map[string]bool{}
+	held, _ := raw["in"].(map[string]any)
+	for k, t := range held {
+		in[k] = fmt.Sprint(t)
+		holders[in[k]] = true
 	}
-	b, err := os.ReadFile(path)
-	if err != nil || json.Unmarshal(b, &raw) != nil {
-		return nil
-	}
-	if raw.In == nil {
-		raw.In = map[string]string{}
-	}
-	for _, t := range raw.In {
+	for t := range holders {
 		if !kit.IsDir(filepath.Join(store, t)) {
 			return nil
 		}
 	}
-	return &Snapshot{Tag: tag, store: store, files: m, in: raw.In}
+	return &Snapshot{Tag: tag, store: store, files: manifestOf(raw), in: in}
 }
 
 func latestOf(store string) string {
@@ -248,30 +247,16 @@ func latestOf(store string) string {
 	return strings.TrimSpace(string(b))
 }
 
-// copyFrozen: `from` copied to `to`, with its date and mode -- read again when it changed while it was read; then what
-// was read, with the date it had once read
+// copyFrozen: `from` copied to `to`, with its date and mode -- cloned where the disk can -- and taken again when it changed
+// while it was read; then what was read, with the date it had once read
 func copyFrozen(from, to string) (entry, error) {
 	var e entry
 	for attempt := 0; attempt < 2; attempt++ {
-		in, err := os.Open(from)
+		before, err := os.Stat(from)
 		if err != nil {
 			return e, err
 		}
-		before, err := in.Stat()
-		if err != nil {
-			in.Close()
-			return e, err
-		}
-		out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, before.Mode().Perm()|0o200)
-		if err != nil {
-			in.Close()
-			return e, err
-		}
-		n, err := io.Copy(out, in)
-		in.Close()
-		if cerr := out.Close(); err == nil {
-			err = cerr
-		}
+		n, err := freeze(from, to, before)
 		if err != nil {
 			return e, err
 		}
@@ -292,9 +277,37 @@ func copyFrozen(from, to string) (entry, error) {
 	return e, nil
 }
 
-// tidySnapshots: what of the store no command needs any more -- under its lock. Kept: `keep`, the latest, the tags a
+// freeze: what `from` holds, written as `to` -> its size
+func freeze(from, to string, st os.FileInfo) (int64, error) {
+	if err := os.Remove(to); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return 0, err
+	}
+	if cloneFile(from, to) {
+		got, err := os.Stat(to)
+		if err != nil {
+			return 0, err
+		}
+		return got.Size(), nil
+	}
+	in, err := os.Open(from)
+	if err != nil {
+		return 0, err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, st.Mode().Perm()|0o200)
+	if err != nil {
+		return 0, err
+	}
+	n, err := io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	return n, err
+}
+
+// tidySnapshots: what of the store no command needs any more -- under its lock. Kept: `taken`, the latest, the tags a
 // command still uses, and the tags that hold files of those.
-func tidySnapshots(store, keep string) {
+func tidySnapshots(store string, taken *Snapshot) {
 	listed, _ := os.ReadDir(store)
 	tags := map[string]bool{}
 	for _, e := range listed {
@@ -306,10 +319,15 @@ func tidySnapshots(store, keep string) {
 		}
 	}
 	needed := map[string]bool{}
+	latest := latestOf(store)
 	for t := range tags {
-		if t == keep || t == latestOf(store) || inUse(filepath.Join(store, t+snapUsers)) {
+		if t == taken.Tag || t == latest || inUse(filepath.Join(store, t+snapUsers)) {
 			needed[t] = true
-			if s := loadTag(store, t); s != nil {
+			s := taken
+			if t != taken.Tag {
+				s = loadTag(store, t)
+			}
+			if s != nil {
 				for _, held := range s.in {
 					needed[held] = true
 				}

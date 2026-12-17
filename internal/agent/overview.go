@@ -40,7 +40,7 @@ func (a *Place) table() []reach.TableRow {
 	rows := []reach.TableRow{}
 	for _, j := range all {
 		st, more := j.state()
-		row := reach.TableRow{ID: j.id, What: j.label, Env: j.spec.Env, Project: j.rec.Project, State: st, More: more, Started: j.spec.When,
+		row := reach.TableRow{ID: j.id, What: j.label, Env: j.spec.Env, Project: projectOf(j.rec.Project), State: st, More: more, Started: j.spec.When,
 			Leaf: j.leaf, Batch: j.spec.Batch, File: j.spec.As, Sel: j.spec.Sel, Aside: j.spec.Aside != ""}
 		j.mu.Lock()
 		row.Pid, row.Out, row.Marks = j.pid, j.sizes["both"], j.marks
@@ -55,7 +55,7 @@ func (a *Place) table() []reach.TableRow {
 	}
 	for _, b := range handed {
 		st, more := b.said()
-		row := reach.TableRow{ID: b.meta.ID, What: b.meta.What, Env: b.meta.Env, Project: b.meta.Project, State: st, More: more, Started: b.meta.Started,
+		row := reach.TableRow{ID: b.meta.ID, What: b.meta.What, Env: b.meta.Env, Project: projectOf(b.meta.Project), State: st, More: more, Started: b.meta.Started,
 			Leaf: b.meta.Leaf, Batch: b.spec.Batch, Slurm: b.meta.Slurm, File: b.spec.As, Sel: b.spec.Sel, Aside: b.spec.Aside != ""}
 		if st == "running" {
 			row.Step = b.step()

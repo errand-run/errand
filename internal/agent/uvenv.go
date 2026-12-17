@@ -255,10 +255,7 @@ func (s setting) ensureUv(a layer.Artefact) error {
 	if err := s.overlay(a, d, &ref); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(layer.RefPath(s.root, l)), 0o755); err != nil {
-		return err
-	}
-	if err := kit.WriteRecord(layer.RefPath(s.root, l), ref); err != nil {
+	if err := layer.WriteRef(s.root, l, ref); err != nil {
 		return err
 	}
 	if !sync && !lock.Has(decl, res.ID) && s.tell != nil {

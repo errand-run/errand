@@ -1217,7 +1217,7 @@ func (a *Place) launch(s runinfo.LaunchSpec) (runinfo.Launched, error) {
 	if leaf == "" {
 		leaf = runinfo.RunLeaf(outputs, path, when, place, params)
 		if s.Out != "" && s.Aside == "" {
-			leaf = runinfo.OutLeaf(s.Out, root, path, when, s.Env, place, params)
+			leaf = runinfo.OutLeaf(s.Out, projectOf(root), path, when, s.Env, place, params)
 		}
 		if s.Aside != "" {
 			leaf = project.AsideLeaf(outputs, filepath.Base(leaf))
@@ -1271,7 +1271,7 @@ func (a *Place) launch(s runinfo.LaunchSpec) (runinfo.Launched, error) {
 	if inst := system.Instance(); inst != "main" {
 		rec.Instance = inst
 	}
-	if err := kit.WriteRecord(filepath.Join(leaf, runinfo.LaunchName), rec); err != nil {
+	if err := kit.WriteRecord(filepath.Join(leaf, runinfo.LaunchName), saidOf(rec)); err != nil {
 		return runinfo.Launched{}, err
 	}
 	label := s.Label

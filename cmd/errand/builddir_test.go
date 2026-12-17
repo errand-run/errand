@@ -32,13 +32,14 @@ errand.project( default_env = "here" )
 	if got := line(p.errand("", "build-dir")); got != main {
 		t.Errorf("by hand: %s, expected %s", got, main)
 	}
-	if o := p.errand("", "run", "b.py"); line(o) != main || !strings.HasSuffix(o.out, main+"\n") {
+	inRun := filepath.Join(builds, "here@1") // its place's own ( ADR 0046 ): a build knows the path of its sources
+	if o := p.errand("", "run", "b.py"); line(o) != filepath.Join(inRun, "main") || !strings.HasSuffix(o.out, filepath.Join(inRun, "main")+"\n") {
 		t.Errorf("in a run: %q", o.out)
 	}
-	if got := line(p.errand("", "run", "b.py", "cmake")); got != filepath.Join(builds, "here", "cmake") || line(p.errand("", "build-dir", "cmake")) != got {
+	if got := line(p.errand("", "run", "b.py", "cmake")); got != filepath.Join(inRun, "cmake") || line(p.errand("", "build-dir", "cmake")) != filepath.Join(builds, "here", "cmake") {
 		t.Errorf("by its name: %s", got)
 	}
-	if got := line(p.errand("", "run", "sh", "-c", `"$ERRAND" build-dir sh`)); got != filepath.Join(builds, "here", "sh") {
+	if got := line(p.errand("", "run", "sh", "-c", `"$ERRAND" build-dir sh`)); got != filepath.Join(inRun, "sh") {
 		t.Errorf("from a shell: %s", got)
 	}
 	// elsewhere, its own
@@ -68,7 +69,7 @@ errand.project( default_env = "here" )
 	}
 
 	// what goes first, when it is asked for: what is made again by itself, after a while; the rest stays
-	dir := filepath.Join(builds, "here", "cmake")
+	dir := filepath.Join(inRun, "cmake")
 	object := "\x7fELF\x02\x01" + strings.Repeat("o", 1000)
 	for name, text := range map[string]string{"lib.so": "\x7fELF\x02\x01so", "a.o": object, "sub/deep/b.o": object, "mesh.obj": "v 0 0 0\n", "c.gch": "gch", "notes.o": "not an object"} {
 		_ = os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755)

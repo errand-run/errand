@@ -28,6 +28,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/system"
 )
@@ -673,10 +674,18 @@ func RefPath(root string, l project.Layer) string {
 	return filepath.Join(MambaStore(), "refs", hex.EncodeToString(sum[:])[:20]+".json")
 }
 
-// ReadRef: what a layer of the project runs in here, once errand built it
+// ReadRef: what a layer of the project runs in here, once errand built it. In a place of this machine where it was not made sure
+// of yet, what the project has: the environment, without the packages one works on, which are each place's own.
 func ReadRef(root string, l project.Layer) (MambaRef, error) {
 	var r MambaRef
 	data, err := os.ReadFile(RefPath(root, l))
+	if os.IsNotExist(err) {
+		if live := project.LiveOf(root); live != "" {
+			r, err = ReadRef(live, l)
+			r.Overlay, r.Develop = "", ""
+			return r, err
+		}
+	}
 	if err != nil {
 		return r, err
 	}
@@ -684,11 +693,34 @@ func ReadRef(root string, l project.Layer) (MambaRef, error) {
 	return r, err
 }
 
+// WriteRef: what a layer of the project runs in here, from now on. Said of a place of this machine, it is said of the project
+// too: `errand envs` is asked of the project, and the next run may have another place.
+func WriteRef(root string, l project.Layer, r MambaRef) error {
+	if live := project.LiveOf(root); live != "" {
+		its := r
+		its.Root, its.Overlay, its.Develop = live, "", ""
+		if was, err := ReadRef(live, l); err == nil && was.Prefix == r.Prefix {
+			its.Overlay, its.Develop = was.Overlay, was.Develop
+		}
+		if err := WriteRef(live, l, its); err != nil {
+			return err
+		}
+	}
+	at := RefPath(root, l)
+	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+		return err
+	}
+	return kit.WriteRecord(at, r)
+}
+
 // wrapMamba: the command, in an environment of errand's
 func wrapMamba(l project.Layer, c Command, ctx Context) (Command, error) {
 	ref, err := ReadRef(ctx.Root, l)
 	if err != nil || !isDir(ref.Prefix) {
 		return c, ErrDeclared(MambaLabel(l) + " is not built on this machine: `errand setup` builds it ( a run does, unless --no-setup )")
+	}
+	if ref.Overlay == "" && len(l.Strings("develop")) > 0 {
+		return c, ErrDeclared("the packages one works on are not over " + MambaLabel(l) + " here yet: a run without --no-setup installs them")
 	}
 	if l.Type() == "Uv" { // a venv: its interpreter is enough
 		python := VenvPython(ref.Prefix)

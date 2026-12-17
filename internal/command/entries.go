@@ -59,7 +59,7 @@ func isElsewhere(stack []project.Layer) bool { return len(stack) > 0 && stack[0]
 
 // buildDir: where what this run's environment builds goes, as it is seen where it runs
 func (r aRun) buildDir() string {
-	if isElsewhere(r.env.Stack) {
+	if isElsewhere(r.env.Stack) || placedHere(r.doc, r.env.Stack) { // ( named from the place, whose own it is )
 		return r.doc.BuildDir(r.envName)
 	}
 	return r.doc.BuildHere(r.envName)
@@ -71,7 +71,7 @@ func (r aRun) buildingDir() string {
 	if len(r.env.Prepare) == 0 {
 		return r.buildDir()
 	}
-	if isElsewhere(r.env.Preparing()) {
+	if isElsewhere(r.env.Preparing()) || placedHere(r.doc, r.env.Preparing()) {
 		return r.doc.BuildDir(r.envName)
 	}
 	return r.doc.BuildHere(r.envName)
@@ -169,6 +169,12 @@ func (r aRun) preparing() (aRun, int) {
 			return p, code
 		}
 		p.placed = at
+	} else if placedHere(p.doc, p.env.Stack) && p.o.files != nil {
+		at, code := p.placeHere()
+		if at == nil {
+			return p, code
+		}
+		p.placed = at
 	}
 	return p, 0
 }
@@ -176,34 +182,45 @@ func (r aRun) preparing() (aRun, int) {
 // carry: what was built where the environment is prepared, to where its runs go, when the two do not see the same copy
 // ( ADR 0011 ): through here, only what changed, its dates kept
 func (r aRun) carry(p aRun) error {
-	if (p.placed == nil) == (r.placed == nil || r.placed.h == nil) && (p.placed == nil || p.placed == r.placed || p.placed.l == r.placed.l) {
+	far := func(a *placed) bool { return a != nil && a.h != nil }
+	if !far(p.placed) && !far(r.placed) || p.placed == r.placed || far(p.placed) && far(r.placed) && p.placed.l == r.placed.l {
 		return nil
 	}
-	dir := r.doc.BuildDir(r.envName)
+	// the builds of an environment, in the place of a run when it has one ( ADR 0046 )
+	of := func(dir string, a *placed) string {
+		n := ""
+		if a != nil {
+			n = placeNumber(a.root)
+		}
+		if n == "" {
+			return dir
+		}
+		name := project.BuildName(r.envName)
+		return strings.Replace(filepath.ToSlash(dir), "/caches/build/"+name+"/", "/caches/build/"+name+"@"+n+"/", 1)
+	}
+	there := r.doc.BuildDir(r.envName)
 	here := filepath.FromSlash(r.doc.BuildHere(r.envName))
 	if !filepath.IsAbs(here) {
 		here = filepath.Join(r.doc.Root, here)
 	}
-	if p.placed != nil && p.placed.h != nil {
-		from := dir
-		if n := placeNumber(p.placed.root); n != "" { // its place's own ( ADR 0046 )
-			from = strings.Replace(dir, project.Builds+"/"+project.BuildName(p.envName)+"/", project.Builds+"/"+project.BuildName(p.envName)+"@"+n+"/", 1)
+	if far(p.placed) {
+		if !far(r.placed) {
+			here = filepath.FromSlash(of(here, r.placed))
 		}
+		from := of(there, p.placed)
 		if _, err := filesync.Pull(p.placed.l, path.Join(filepath.ToSlash(p.placed.root), path.Dir(from)), filepath.Dir(here), []string{path.Base(from)}, nil, false, p.placed.h.Host, r.t.Say); err != nil {
 			return err
 		}
+	} else {
+		here = filepath.FromSlash(of(here, p.placed))
 	}
-	if r.placed != nil && r.placed.h != nil {
+	if far(r.placed) {
 		if _, err := os.Stat(here); err != nil {
 			return nil
 		}
 		sel, _ := filesync.NewSelection(nil, false, nil)
-		there := dir
-		if n := placeNumber(r.placed.root); n != "" { // its place's own ( ADR 0046 )
-			there = strings.Replace(dir, project.Builds+"/"+project.BuildName(r.envName)+"/", project.Builds+"/"+project.BuildName(r.envName)+"@"+n+"/", 1)
-		}
 		// ( the build directory is errand's: whatever is in it )
-		if _, err := filesync.Push(r.placed.l, here, path.Join(filepath.ToSlash(r.placed.root), there), sel, "", r.placed.h.Host, true, nil, r.t.Say); err != nil {
+		if _, err := filesync.Push(r.placed.l, here, path.Join(filepath.ToSlash(r.placed.root), of(there, r.placed)), sel, "", r.placed.h.Host, true, nil, r.t.Say); err != nil {
 			return err
 		}
 	}
@@ -374,6 +391,16 @@ func (r aRun) resolved(held []string) ([]string, map[string]*fileAsked, map[stri
 		l, err := reach.LinkTo(t, nil)
 		if err != nil {
 			return stop(err)
+		}
+		if placedHere(doc, r.env.Stack) && o.files != nil {
+			if r.placed == nil {
+				got, code := r.placeHere()
+				if got == nil {
+					return nil, nil, nil, r, code
+				}
+				r.placed = got
+			}
+			at = r.placed
 		}
 		at.l = l
 	}

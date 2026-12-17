@@ -239,30 +239,11 @@ func (all Checkouts) develops(l project.Layer, usable func(Checkout) bool, take 
 
 // alongside: the Ssh layer of a stack, with the directories outside the project its layers name among those that go with it
 func (all Checkouts) alongside(stack []project.Layer, took []Checkout) project.Layer {
-	also := stack[0].Strings("also")
-	add := func(rel string) {
-		rel = filepath.ToSlash(filepath.Clean(rel))
-		if rel != ".." && !strings.HasPrefix(rel, "../") {
-			return
-		}
-		for _, a := range also { // ( one inside another goes with it )
-			if a = filepath.ToSlash(filepath.Clean(a)); a == rel || strings.HasPrefix(rel, a+"/") {
-				return
-			}
-		}
-		also = append(also, rel)
+	taken := make([]string, len(took))
+	for i, c := range took {
+		taken[i] = c.Rel
 	}
-	for _, c := range took {
-		add(c.Rel)
-	}
-	for _, l := range stack[1:] {
-		for _, p := range l.Strings("develop") {
-			if m := extrasOf.FindStringSubmatch(p); m != nil {
-				p = m[1]
-			}
-			add(p)
-		}
-	}
+	also := Beside(stack[1:], stack[0].Strings("also"), taken)
 	out := project.Layer{}
 	for k, v := range stack[0] {
 		out[k] = v
@@ -275,6 +256,35 @@ func (all Checkouts) alongside(stack []project.Layer, took []Checkout) project.L
 		out["also"] = list
 	}
 	return out
+}
+
+// Beside: the directories outside the project that go with it in a stack, by their paths from its root: `also`, those it
+// takes, and those its layers have in `develop`
+func Beside(stack []project.Layer, also, taken []string) []string {
+	add := func(rel string) {
+		rel = filepath.ToSlash(filepath.Clean(rel))
+		if rel != ".." && !strings.HasPrefix(rel, "../") {
+			return
+		}
+		for _, a := range also { // ( one inside another goes with it )
+			if a = filepath.ToSlash(filepath.Clean(a)); a == rel || strings.HasPrefix(rel, a+"/") {
+				return
+			}
+		}
+		also = append(also, rel)
+	}
+	for _, t := range taken {
+		add(t)
+	}
+	for _, l := range stack {
+		for _, p := range l.Strings("develop") {
+			if m := extrasOf.FindStringSubmatch(p); m != nil {
+				p = m[1]
+			}
+			add(p)
+		}
+	}
+	return also
 }
 
 // CheckoutsNamed: the directories a stack names to its run ( `errand.uses` ): a container has to see them

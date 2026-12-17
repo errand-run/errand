@@ -113,28 +113,26 @@ type besideFiles struct {
 	snap *filesync.Snapshot // nil: as they are when they are pushed
 }
 
-// takeFiles: the files of the project, and of what goes with it in the stacks given
-func takeFiles(t *reach.Term, doc *project.Document, stacks [][]project.Layer) (*launchFiles, error) {
+// takeFiles: the files of the project, and of the directories that go with it
+func takeFiles(t *reach.Term, doc *project.Document, beside []string) (*launchFiles, error) {
 	out := &launchFiles{beside: map[string]besideFiles{}}
 	var err error
 	if out.project, err = snapshotOf(doc); err != nil {
 		return nil, err
 	}
-	for _, stack := range stacks {
-		for _, other := range stack[0].Strings("also") {
-			if _, had := out.beside[other]; had {
-				continue
-			}
-			b, err := besideOf(t, doc, other)
-			if err == nil {
-				b.snap, err = filesync.TakeSnapshot(filepath.Join(doc.Root, other), besideStore(doc, other), b.sel)
-			}
-			if err != nil {
-				out.release()
-				return nil, err
-			}
-			out.beside[other] = b
+	for _, other := range beside {
+		if _, had := out.beside[other]; had {
+			continue
 		}
+		b, err := besideOf(t, doc, other)
+		if err == nil {
+			b.snap, err = filesync.TakeSnapshot(filepath.Join(doc.Root, other), besideStore(doc, other), b.sel)
+		}
+		if err != nil {
+			out.release()
+			return nil, err
+		}
+		out.beside[other] = b
 	}
 	return out, nil
 }

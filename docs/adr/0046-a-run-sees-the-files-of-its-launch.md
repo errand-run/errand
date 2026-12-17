@@ -85,8 +85,21 @@ file at the launch, in the tag ), *here* ( the tree now ), *run* ( what the run 
   run's, keep mine, merge ). A binary file is not merged: one of them is chosen.
 - What came back is named in the run's directory, without a WARN.
 
-**Local runs** run in the tree when they start at once, the tree is still the launch's and no other run runs in it.
-Otherwise in a place cloned from the launch's tag, and errand says so.
+**Local runs** run in a place too, always ( Hugo, 2026-12-17: "Toujours une copie figée" ). The first decision was the tree itself
+when the run starts at once and alone, a place otherwise: the same command would have behaved in two ways, by what else was running.
+
+- The place is laid from the launch's tag straight from disk to disk, cloned where it can, with no agent between.
+- **What a push leaves out is there, live**: a directory the project excludes, the cache and `back` zones, `.git`, `.venv`,
+  `node_modules` are links to the project's own. So is what is around the project ( `../data` ). A neighbour that goes with the project
+  ( `develop`, `errand.checkout` ) is laid out frozen, as elsewhere. What a run makes under an excluded name where the project had
+  nothing goes into the project when it ends.
+- **What it writes comes back when it ends**, by the same rules as from elsewhere, put there by the agent: a `--batch` needs nobody to
+  collect it. What it writes in a neighbour comes back too.
+- **The paths it prints are the project's**, replaced as they are read: an error opens the file one edits, not its copy. What is binary,
+  and a terminal a program draws in, are left as they are. A file the run writes holds the place's paths.
+- **A command typed by a run** is in that run's place, and sees what it wrote.
+- **A directory nobody said is a project** ( no `errand.project( )`, no `pyproject.toml` or the like ) has no place: a run there is in
+  it, as before. It may hold anything, a whole home included.
 
 **Paths shown.** In the terminal and on the run's page, the place's prefix becomes the path here, clickable to the line; the
 link goes to the tag's copy when the file here changed since the launch. `output.txt` keeps the raw text.
@@ -143,5 +156,9 @@ whose files did not change, 0.25 s after one change.
    run's `base/` from the snapshot while there is one; `--theirs`, `--mine`. Not done: what a run writes in a neighbour ( `../loom` )
    stays in its place.
 5. The merge in `errand web`.
-6. Paths shown.
-7. Local runs in a place.
+6. Paths shown. *For local runs, done 2026-12-17* ( `internal/agent/shown.go` ), in `output.txt` too. Not done for what comes from elsewhere.
+7. Local runs in a place. *Done 2026-12-17* ( `internal/filesync/lay.go`, `internal/command/inplace.go` ). An empty run, from the
+   command to its end: 0.06 s in loom, 0.11 s in otrec, 0.18 s in guitar_2000 ( 14 GB, 0.17 s in the tree ), 0.48 s on the whole of
+   `~/Projects` ( 21,000 entries, 0.17 s in the tree ); the first one clones everything, 0.4 to 6.5 s. The walks read their directories
+   several at a time ( `walk.go` ), there being three of them per run. `errand merge` does not settle yet what a run left of a
+   neighbour.

@@ -470,17 +470,22 @@ func runMain(t *reach.Term, args []string) int {
 		rest = o.words[1:]
 	}
 	when := time.Now()
-	// what goes elsewhere is what the person had when they typed the command, whenever each run's turn to push comes
-	var far [][]project.Layer
+	// what runs is what the person had when they typed the command, whenever each run's turn comes
+	var beside []string
+	inPlaces := false
 	for _, c := range choices {
-		for _, stack := range [][]project.Layer{doc.Envs[c.Env].Stack, doc.Envs[c.Env].Prepare} {
-			if isElsewhere(stack) {
-				far = append(far, stack)
+		env := doc.Envs[c.Env]
+		for _, stack := range [][]project.Layer{env.Stack, env.Preparing()} {
+			switch {
+			case isElsewhere(stack):
+				beside, inPlaces = append(beside, stack[0].Strings("also")...), true
+			case placedHere(doc, stack):
+				beside, inPlaces = append(beside, besideHere(doc, env)...), true
 			}
 		}
 	}
-	if len(far) > 0 {
-		if o.files, err = takeFiles(t, doc, far); err != nil {
+	if inPlaces {
+		if o.files, err = takeFiles(t, doc, beside); err != nil {
 			t.Sayln("errand: the files of the command could not be taken:", err)
 			return 1
 		}
@@ -761,8 +766,18 @@ func (r aRun) run() int {
 	if err != nil {
 		return r.notStarted(err.Error())
 	}
+	var at *placed
+	if placedHere(doc, spec.Stack) && o.files != nil { // in a place of its own, as elsewhere
+		var code int
+		if at, code = r.sharedPlace("", r.placeHere); at == nil {
+			return code
+		}
+		spec.File, spec.Root = r.fromRoot(), at.root
+		spec.Commit, spec.Dirty = runinfo.Provenance(root)
+	}
+	spec.Within = at == nil && filesync.InPlace(root)
 	if !o.noSetup { // an image that is built in another environment is made there, and brought here, first
-		l, err = carryImages(t, doc, nil, l, map[string]any{"root": root, "outputs": doc.OutputsDir(), "tags": r.tags, "environ": t.Environ}, spec.Stack, false, o)
+		l, err = carryImages(t, doc, nil, l, map[string]any{"root": spec.Root, "outputs": doc.OutputsDir(), "tags": r.tags, "environ": t.Environ}, spec.Stack, false, o)
 		if errors.Is(err, reach.ErrStopped) {
 			return 130
 		}
@@ -771,6 +786,9 @@ func (r aRun) run() int {
 		}
 	}
 	answer, err := askLaunch(t, l, map[string]any{"op": "launch", "spec": spec}, o.quiet)
+	if at != nil {
+		r.launchedIn(at)
+	}
 	if errors.Is(err, reach.ErrStopped) {
 		return 130
 	}
@@ -783,6 +801,7 @@ func (r aRun) run() int {
 	if err != nil {
 		return r.notStarted(strings.TrimPrefix(err.Error(), "this machine's agent: "))
 	}
+	got.Note.Project = root
 	got.Note.Write()
 	if got.Said != "" && !o.quiet {
 		t.Say(got.Said)
@@ -1031,7 +1050,10 @@ func follow(t *reach.Term, note runinfo.RunNote, o view, banner, cwd string, min
 			defer os.RemoveAll(note.Leaf)
 		}
 	} else {
-		_, _ = l.Ask(map[string]any{"op": "forget", "id": note.ID}) // looked at: its agent keeps nothing of it
+		_, _ = l.Ask(map[string]any{"op": "forget", "id": note.ID})                          // looked at: its agent keeps nothing of it
+		if rec, ok := runinfo.ReadRecord(filepath.Join(note.Leaf, runinfo.ResultName)); ok { // ( its files are home already: what is not, said )
+			runinfo.SayHome(t, note.Leaf, rec, false, true)
+		}
 	}
 	note.Forget()
 	said := ending(t, note, o, cwd, code)

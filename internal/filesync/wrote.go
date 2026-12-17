@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // What a run wrote in its place ( ADR 0046, "What comes back" ). A place is one run's, so what it made, changed and removed
@@ -17,6 +18,22 @@ type Wrote struct {
 	Was  string `json:"was,omitempty"`  // what it was at the launch, as `stateOf` says it ( "": it was not there )
 	Now  string `json:"now,omitempty"`  // what the run left ( "": nothing )
 	Here string `json:"here,omitempty"` // once back: written | same | kept ( in `left/`, this side's having changed ), then merged | theirs | mine
+}
+
+// besideDir: in a run's directory, what it wrote in the directories beside the project, each as a run's directory has the project's
+const besideDir = "beside"
+
+// BesideLeaf: where what a run wrote in a directory beside the project is, in the run's
+func BesideLeaf(leaf, rel string) string {
+	return filepath.Join(leaf, besideDir, strings.ReplaceAll(filepath.ToSlash(filepath.Clean(rel)), "/", "~"))
+}
+
+// LeafBeside: the run's directory a path is, or is `BesideLeaf` of -> it, and the directory beside the project, "" for the project
+func LeafBeside(leaf string) (string, string) {
+	if up := filepath.Dir(leaf); filepath.Base(up) == besideDir && strings.HasPrefix(filepath.Base(leaf), "..") {
+		return filepath.Dir(up), strings.ReplaceAll(filepath.Base(leaf), "~", "/")
+	}
+	return leaf, ""
 }
 
 const unknownState = "?" // a file whose contents at the launch nobody wrote down: equal to nothing
@@ -52,8 +69,9 @@ func (e entry) state() string {
 }
 
 // TakeWrote: a run ends in its place `root`: what it made, changed and removed of the project, the files put into
-// `record`/left/ at their path. Empty when nothing says what was pushed there. Never fatal.
-func TakeWrote(root, record string) (out []Wrote) {
+// `record`/left/ at their path. Empty when nothing says what was pushed there. `live`: the project the place is laid from, ""
+// when it is another machine's; what the run made there under a name that is live goes straight to it. Never fatal.
+func TakeWrote(root, record, live string) (out []Wrote) {
 	defer func() {
 		if recover() != nil {
 			out = nil
@@ -67,6 +85,9 @@ func TakeWrote(root, record string) (out []Wrote) {
 	alone := *sel
 	alone.noCache = true // ( a cache zone is shared, and live )
 	found := scanOr(root, &alone, known.entries, false)
+	if live != "" {
+		takeUnlinked(live, root, found.live)
+	}
 	for _, f := range compareManifests(known, found, sel) {
 		w, is := wroteOf(root, f, known, found)
 		if !is {

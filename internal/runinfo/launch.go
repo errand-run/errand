@@ -26,26 +26,28 @@ type LaunchSpec struct {
 	Env     string   `json:"env"`
 	// the checkouts it takes ( ADR 0056 ); and what the project is, for a run elsewhere: its copy there has no git
 	Checkouts []project.Checkout `json:"checkouts,omitempty"`
-	Commit    *string            `json:"commit,omitempty"`
-	Dirty     bool               `json:"dirty,omitempty"`
-	Stack     []project.Layer    `json:"stack"` // what is left of the environment's, on this machine
-	Tags      map[string]any     `json:"tags"`
-	Params    map[string]any     `json:"params"` // what tells this run from its siblings: the tags chosen
-	When      float64            `json:"when"`   // one stamp for the whole command
-	Label     string             `json:"label"`
-	Own       bool               `json:"own"`
-	Needs     queue.Needs        `json:"needs"`
-	Exclusive bool               `json:"exclusive"`
-	NoQueue   bool               `json:"no_queue"`
-	Keep      bool               `json:"keep"`     // it goes on when nobody follows it
-	Batch     bool               `json:"batch"`    // nobody follows it yet
-	Python    string             `json:"python"`   // the interpreter to try first, when no layer chose one
-	NoSetup   bool               `json:"no_setup"` // the environment used as it is: nothing built, nothing brought up to date
-	Verbose   bool               `json:"verbose"`
-	Version   string             `json:"version,omitempty"` // the version of the copy's files it reads, made by the push of its command ( ADR 0046 )
-	Time      string             `json:"time,omitempty"`    // how long it may take, for a batch system ( `--time` )
-	Ranks     int                `json:"ranks,omitempty"`   // how many processes of the program ( `--ranks` ): what it needs is one rank's
-	MPI       string             `json:"mpi,omitempty"`     // what the batch system's launcher speaks to the ranks, when its layer says
+	// typed by a run, in the place that run is in: it runs there too, and what it writes is that run's ( ADR 0046 )
+	Within    bool            `json:"within,omitempty"`
+	Commit    *string         `json:"commit,omitempty"`
+	Dirty     bool            `json:"dirty,omitempty"`
+	Stack     []project.Layer `json:"stack"` // what is left of the environment's, on this machine
+	Tags      map[string]any  `json:"tags"`
+	Params    map[string]any  `json:"params"` // what tells this run from its siblings: the tags chosen
+	When      float64         `json:"when"`   // one stamp for the whole command
+	Label     string          `json:"label"`
+	Own       bool            `json:"own"`
+	Needs     queue.Needs     `json:"needs"`
+	Exclusive bool            `json:"exclusive"`
+	NoQueue   bool            `json:"no_queue"`
+	Keep      bool            `json:"keep"`     // it goes on when nobody follows it
+	Batch     bool            `json:"batch"`    // nobody follows it yet
+	Python    string          `json:"python"`   // the interpreter to try first, when no layer chose one
+	NoSetup   bool            `json:"no_setup"` // the environment used as it is: nothing built, nothing brought up to date
+	Verbose   bool            `json:"verbose"`
+	Version   string          `json:"version,omitempty"` // the version of the copy's files it reads, made by the push of its command ( ADR 0046 )
+	Time      string          `json:"time,omitempty"`    // how long it may take, for a batch system ( `--time` )
+	Ranks     int             `json:"ranks,omitempty"`   // how many processes of the program ( `--ranks` ): what it needs is one rank's
+	MPI       string          `json:"mpi,omitempty"`     // what the batch system's launcher speaks to the ranks, when its layer says
 	// what a run that asks for what it does not have is made again with ( agent/rerun.go ): how many times it was already, the
 	// words that tell its tool which entries, and -- inside a container -- the spec as the machine's agent was given it,
 	// which routes a run made again as it routed the first

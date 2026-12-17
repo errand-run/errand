@@ -90,8 +90,8 @@ the project itself ( below ).
 
 ## What a run writes in the project
 
-On another machine a run has a copy of the project of its own, as it was at the launch. What it makes,
-changes or removes there, outside the [zones](./sync#zones) and what is excluded, **comes back here to the
+A run, here or on another machine, has a copy of the project of its own, as it was at the launch ( here, when the
+directory [is a project](./sync) ). What it makes, changes or removes there, outside the [zones](./sync#zones) and what is excluded, **comes back here to the
 same path**, as if it had run here:
 
 ```text

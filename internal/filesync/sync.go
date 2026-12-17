@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"golang.org/x/crypto/blake2b"
-	"golang.org/x/text/unicode/norm"
 	"io"
 	"os"
 	"path/filepath"
@@ -351,6 +350,7 @@ type manifest struct {
 	entries    map[string]entry
 	real       map[string]string // the name on disk, where it is not the path ( NFD on macOS )
 	tagged     map[string]bool   // a walk's: the directories it left out, tagged as caches
+	live       []string          // a walk's: what it left out that a place of this machine links to ( `isLive` ), by the names on disk
 	generation string
 	theirs     map[string]any
 	owns       bool            // it says whose its files are; one written before that rule does not, and proves nothing
@@ -394,101 +394,16 @@ func cacheTagged(dir string) bool {
 	return string(buf[:n]) == cachedirSign
 }
 
-// scanTree: what `root` holds, minus what `sel` excludes. A file's hash is taken from `cache` while its size and
-// mtime have not changed, computed otherwise -- or left out, without `hashing` ( sync.scan ).
-func scanTree(root string, sel *Selection, cache map[string]entry, hashing bool) (*manifest, error) {
-	out := newManifest()
-	var walk func(dir, keyDir, realDir string) error
-	walk = func(dir, keyDir, realDir string) error {
-		listed, err := os.ReadDir(dir) // sorted by name
-		if err != nil {
-			if os.IsNotExist(err) || strings.Contains(err.Error(), "not a directory") {
-				return nil
-			}
-			return nil
-		}
-		if keyDir != "" {
-			for _, e := range listed {
-				if e.Name() == cachedirTag && cacheTagged(dir) {
-					// a cache's directory ( ADR 0019 ): the side's own, as a build zone
-					key := keyDir[:len(keyDir)-1]
-					delete(out.entries, key)
-					delete(out.real, key)
-					out.tagged[key] = true
-					return nil
-				}
-			}
-		}
-		for _, e := range listed {
-			name := norm.NFC.String(e.Name())
-			key, real := keyDir+name, realDir+e.Name()
-			if sel.skips(key, name) || strings.HasPrefix(name, CopyState) || isPart(name) {
-				continue
-			}
-			if sel.onlyCache && !e.IsDir() {
-				if _, in := sel.cached(key); !in {
-					continue
-				}
-			}
-			if _, dup := out.entries[key]; dup {
-				was := key
-				if r, ok := out.real[key]; ok {
-					was = r
-				}
-				return fmt.Errorf("%q and %q are one name once normalized: rename one of them", realDir+e.Name(), was)
-			}
-			path := filepath.Join(dir, e.Name())
-			var st os.FileInfo
-			if sel.followLinks {
-				st, err = os.Stat(path)
-			} else {
-				st, err = os.Lstat(path)
-			}
-			if err != nil {
-				continue // gone since listed, or a link to nothing that is followed
-			}
-			if real != key {
-				out.real[key] = real
-			}
-			mode := st.Mode()
-			if mode&os.ModeSymlink != 0 {
-				if z, ok := sel.zoneOf(key, name); ok && z.Kind == "cache" && kit.IsDir(path) {
-					// a cache zone that places share ( ADR 0046 ): its directory, as if it were here
-					if target, err := os.Stat(path); err == nil {
-						st, mode = target, target.Mode()
-					}
-				}
-			}
-			switch {
-			case mode&os.ModeSymlink != 0:
-				out.entries[key] = entry{kind: "l", target: linkTarget(path)}
-			case mode.IsDir():
-				out.entries[key] = entry{kind: "d"}
-				if err := walk(path, key+"/", real+"/"); err != nil {
-					return err
-				}
-			case mode.IsRegular():
-				e2 := entry{kind: "f", size: st.Size(), mtimeNs: st.ModTime().UnixNano(), exe: mode&0o100 != 0}
-				if prev, ok := cache[key]; ok && prev.kind == "f" && prev.size == e2.size && sameTime(prev.mtimeNs, e2.mtimeNs) {
-					e2.digest = prev.digest
-				}
-				if hashing && e2.digest == "" {
-					e2.digest, _ = hashFile(path)
-				}
-				out.entries[key] = e2
-			}
-			// sockets, fifos, devices: not part of a project
-		}
-		return nil
-	}
-	if err := walk(root, "", ""); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // loadManifest: a manifest kept from an earlier sync; nil if there is none, or one that cannot be read
 func loadManifest(path string) *manifest {
+	raw := loadWire(path)
+	if raw == nil {
+		return nil
+	}
+	return manifestOf(raw)
+}
+
+func loadWire(path string) map[string]any {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil
@@ -500,6 +415,10 @@ func loadManifest(path string) *manifest {
 	if dec.Decode(&raw) != nil {
 		return nil
 	}
+	return raw
+}
+
+func manifestOf(raw map[string]any) *manifest {
 	out := newManifest()
 	_, out.owns = raw["foreign"]
 	if entries, ok := raw["entries"].(map[string]any); ok {
