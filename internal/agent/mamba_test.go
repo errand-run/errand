@@ -135,3 +135,23 @@ func TestAPinOfAnotherPlatformIsNotAChange(t *testing.T) {
 		t.Errorf("one taken out: %q", said)
 	}
 }
+
+// what conda put there is conda's, whether or not its package says so ( its wheel 0.48.0 does not ), and a pin it meets is met
+func TestWhatCondaPutThereIsNotAChange(t *testing.T) {
+	prefix := t.TempDir()
+	site := filepath.Join(prefix, "lib", "python3.12", "site-packages")
+	for _, p := range []string{"wheel-0.48.0", "packaging-26.4"} {
+		name, version, _ := strings.Cut(p, "-")
+		info := filepath.Join(site, p+".dist-info")
+		_ = os.MkdirAll(info, 0o755)
+		_ = os.MkdirAll(filepath.Join(prefix, "conda-meta"), 0o755)
+		_ = os.WriteFile(filepath.Join(info, "METADATA"), []byte("Name: "+name+"\nVersion: "+version+"\n\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(prefix, "conda-meta", p+".json"),
+			[]byte(`{ "name": "`+name+`", "version": "`+version+`", "url": "https://x/`+p+`-0.conda", "files": [ "lib/python3.12/site-packages/`+p+`.dist-info/METADATA" ] }`), 0o644)
+	}
+	_ = os.Symlink("python3.12", filepath.Join(prefix, "lib", "python3.1"))
+	r := layer.Resolution{Conda: []string{"https://x/wheel-0.48.0-0.conda#sha256:a", "https://x/packaging-26.4-0.conda#sha256:b"}, Pip: []layer.PipPin{{Pin: "packaging==26.4"}}}
+	if said, _ := changedByHand(prefix, r); len(said) != 0 {
+		t.Errorf("%q", said)
+	}
+}

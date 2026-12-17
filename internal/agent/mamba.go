@@ -237,23 +237,51 @@ func condaInstalled(prefix string) map[string]installed {
 	return out
 }
 
-// pipInstalled: the distributions of a prefix that conda did not put there, by `name==version`
-func pipInstalled(prefix string) map[string]installed {
-	out := map[string]installed{}
-	for _, site := range sitePackages(prefix) {
-		infos, _ := filepath.Glob(filepath.Join(site, "*.dist-info"))
-		for _, info := range infos {
-			by, _ := os.ReadFile(filepath.Join(info, "INSTALLER"))
-			if strings.TrimSpace(string(by)) == "conda" {
-				continue
-			}
-			name, version := metadataOf(filepath.Join(info, "METADATA"))
-			if name != "" {
-				out[pipKey(name, version)] = installed{name, version, "pip"}
+// condaFiles: the files of a prefix that conda put there, from its root: what says whose a distribution is. Not every package of
+// conda has the `INSTALLER` that says so ( its wheel 0.48.0 has none, 2026-12-17 )
+func condaFiles(prefix string) map[string]bool {
+	out := map[string]bool{}
+	records, _ := filepath.Glob(filepath.Join(prefix, "conda-meta", "*.json"))
+	for _, f := range records {
+		var m struct {
+			Files []string `json:"files"`
+		}
+		if data, err := os.ReadFile(f); err == nil && json.Unmarshal(data, &m) == nil {
+			for _, its := range m.Files {
+				out[its] = true
 			}
 		}
 	}
 	return out
+}
+
+// distributions: the Python packages of a prefix, by `name==version`: those conda put there, and the others
+func distributions(prefix string) (byConda, byPip map[string]installed) {
+	byConda, byPip = map[string]installed{}, map[string]installed{}
+	its := condaFiles(prefix)
+	if real, err := filepath.EvalSymlinks(prefix); err == nil {
+		prefix = real
+	}
+	for _, site := range sitePackages(prefix) {
+		if real, err := filepath.EvalSymlinks(site); err == nil { // ( `lib/python3.1` leads to `lib/python3.12` )
+			site = real
+		}
+		infos, _ := filepath.Glob(filepath.Join(site, "*.dist-info"))
+		for _, info := range infos {
+			name, version := metadataOf(filepath.Join(info, "METADATA"))
+			if name == "" {
+				continue
+			}
+			by, _ := os.ReadFile(filepath.Join(info, "INSTALLER"))
+			rel, _ := filepath.Rel(prefix, filepath.Join(info, "METADATA"))
+			if strings.TrimSpace(string(by)) == "conda" || its[filepath.ToSlash(rel)] {
+				byConda[pipKey(name, version)] = installed{name, version, "conda"}
+			} else {
+				byPip[pipKey(name, version)] = installed{name, version, "pip"}
+			}
+		}
+	}
+	return
 }
 
 func metadataOf(path string) (name, version string) {
@@ -296,7 +324,7 @@ func changedByHand(prefix string, r layer.Resolution) (said []string, declare []
 			declare = append(declare, fmt.Sprintf("add \"%s=%s\" to `packages`", p.name, p.version))
 		}
 	}
-	pip := pipInstalled(prefix)
+	given, pip := distributions(prefix)
 	pins := map[string]bool{}
 	for _, p := range r.Pip {
 		head := strings.TrimSpace(strings.SplitN(p.Pin, ";", 2)[0])
@@ -304,7 +332,8 @@ func changedByHand(prefix string, r layer.Resolution) (said []string, declare []
 		pin := pipKey(requirementName(head), version)
 		pins[pin] = true
 		// ( a resolution for every platform: `colorama==0.4.6 ; sys_platform == 'win32'` is not there on the others )
-		if _, ok := pip[pin]; !ok && !strings.Contains(p.Pin, ";") {
+		_, there := pip[pin]
+		if _, same := given[pin]; !there && !same && !strings.Contains(p.Pin, ";") { // ( conda's, at that version, is it too )
 			said = append(said, "  - "+p.Pin+" ( pip, taken out or changed )")
 			declare = append(declare, "take "+strings.SplitN(p.Pin, "==", 2)[0]+" out of `pip`, or say which version")
 		}
