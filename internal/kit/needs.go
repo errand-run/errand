@@ -2,6 +2,7 @@ package kit
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -33,7 +34,7 @@ func NeedsFrom(args []string) (queue.Needs, bool, []string, error) {
 			exclusive = true
 		case "--gpus":
 			if v, err = take(); err == nil {
-				n.GPUs, err = strconv.Atoi(v)
+				n.GPUs, err = CardsHere(v)
 			}
 		case "--cpus":
 			if v, err = take(); err == nil {
@@ -55,4 +56,49 @@ func NeedsFrom(args []string) (queue.Needs, bool, []string, error) {
 		}
 	}
 	return n, exclusive, rest, nil
+}
+
+// CardsHere: how many cards `1`, or `0-2`, comes to on this machine
+func CardsHere(asked string) (int, error) {
+	least, most, err := GPURange(asked)
+	if err != nil || least == most {
+		return most, err
+	}
+	return CardsOf(least, most, queue.Machine().GPUs)
+}
+
+// CardsOf: as many as a machine has, between two numbers
+func CardsOf(least, most, has int) (int, error) {
+	if has < least {
+		return 0, fmt.Errorf("%d cards at least, and there is %d", least, has)
+	}
+	return min(most, has), nil
+}
+
+var aRange = regexp.MustCompile(`^\s*(\d+)\s*-\s*(\d+)\s*$`)
+
+// GPURange: `1` ( that many ), or `"0-1"` ( as many as the machine has, between them )
+func GPURange(v any) (int, int, error) {
+	bad := fmt.Errorf(`gpus: a number, or "0-1" ( as many as the machine has, up to 1; got %v )`, v)
+	switch x := v.(type) {
+	case float64:
+		if x < 0 || x != float64(int(x)) {
+			return 0, 0, bad
+		}
+		return int(x), int(x), nil
+	case string:
+		if m := aRange.FindStringSubmatch(x); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			if a <= b {
+				return a, b, nil
+			}
+		}
+		if n, err := strconv.Atoi(strings.TrimSpace(x)); err == nil && n >= 0 {
+			return n, n, nil
+		}
+	case int:
+		return x, x, nil
+	}
+	return 0, 0, bad
 }

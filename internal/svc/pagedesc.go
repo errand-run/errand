@@ -22,7 +22,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -222,7 +221,7 @@ func (d PageDesc) Check() error {
 			return fmt.Errorf("needs: %s is none of gpus, gpu_ram, ram, cpus", k)
 		}
 		if k == "gpus" {
-			if _, _, err := gpuRange(v); err != nil {
+			if _, _, err := kit.GPURange(v); err != nil {
 				return err
 			}
 		}
@@ -551,7 +550,7 @@ func LookPage(d PageDesc, paths map[string][]string, store map[string]any) PageL
 	}
 	m := Part{Kind: "machine", Described: d.Needs} // ( said only when the machine cannot give it )
 	if v, ok := d.Needs["gpus"]; ok {              // ( a range: what this machine has, within it )
-		least, most, _ := gpuRange(v)
+		least, most, _ := kit.GPURange(v)
 		cards := queue.Machine().GPUs
 		n := min(most, cards)
 		switch {
@@ -620,34 +619,6 @@ func LookPage(d PageDesc, paths map[string][]string, store map[string]any) PageL
 		l.State = "authorized"
 	}
 	return l
-}
-
-var aRange = regexp.MustCompile(`^\s*(\d+)\s*-\s*(\d+)\s*$`)
-
-// gpuRange: `1` ( that many ), or `"0-1"` ( as many as the machine has, between them )
-func gpuRange(v any) (int, int, error) {
-	bad := fmt.Errorf(`needs.gpus: a number, or "0-1" ( as many as the machine has, up to 1; got %v )`, v)
-	switch x := v.(type) {
-	case float64:
-		if x < 0 || x != float64(int(x)) {
-			return 0, 0, bad
-		}
-		return int(x), int(x), nil
-	case string:
-		if m := aRange.FindStringSubmatch(x); m != nil {
-			a, _ := strconv.Atoi(m[1])
-			b, _ := strconv.Atoi(m[2])
-			if a <= b {
-				return a, b, nil
-			}
-		}
-		if n, err := strconv.Atoi(strings.TrimSpace(x)); err == nil && n >= 0 {
-			return n, n, nil
-		}
-	case int:
-		return x, x, nil
-	}
-	return 0, 0, bad
 }
 
 func orRoot(dir string) string {

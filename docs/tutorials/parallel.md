@@ -230,7 +230,7 @@ errand run --env cluster --batch --ranks 4 'test_heat.py::*'
 ```
 
 A site whose login nodes must load a module to run images ( `module load singularity` ) puts the
-`errand.Module` **before** `Slurm`: it is then loaded both where errand checks the image and in the
+`errand.ModuleLoad` **before** `Slurm`: it is then loaded both where errand checks the image and in the
 job. A site without internet on its nodes builds the image elsewhere and installs it where images
 may run from: `build_on`, `install` and `run_from` on the container layer
 ( [Containers](/guide/layers/containers) ).

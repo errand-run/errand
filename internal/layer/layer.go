@@ -179,7 +179,7 @@ func wrap(l project.Layer, c Command, ctx Context) (Command, error) {
 			env[k] = v
 		}
 		for k, v := range vals { // ( of two layers that set one variable, the outer one is heard )
-			env[k] = strings.ReplaceAll(fmt.Sprint(v), "{root}", ctx.Root)
+			env[k] = valueIn(v, ctx)
 		}
 		return Command{c.Argv, env}, nil
 	case "Venv":
@@ -221,7 +221,7 @@ func wrap(l project.Layer, c Command, ctx Context) (Command, error) {
 			argv = append(argv, "--no-capture-output") // ( conda keeps what the command prints until its end, otherwise )
 		}
 		return Command{append(argv, under(c.Argv, "python")...), c.Env}, nil
-	case "Module":
+	case "ModuleLoad":
 		// `module` is a shell function, not a program: it exists only in a login shell. `exec` takes a program, not
 		// assignments: `env` sets them, after the login shell's profile, which would otherwise be free to undo them.
 		var loads []string
@@ -252,9 +252,11 @@ func wrap(l project.Layer, c Command, ctx Context) (Command, error) {
 		return c, ErrDeclared(MissingSays(l))
 	case "WindowsTools":
 		return windowsTools(l, c, ctx)
-	case "Mpi", "Slurm", "Preload":
+	case "Archive":
+		return wrapArchive(l, c, ctx)
+	case "Mpi", "Slurm", "Preload", "Prepare":
 		// they wrap nothing: one says how several ranks are started, the other where the work is handed ( agent/ranks.go,
-		// agent/slurm.go read them )
+		// agent/slurm.go read them; `Prepare` is done before: agent/prepared.go )
 		return c, nil
 	case "Wrap":
 		// words put before the command, variables added ( ADR 0031 )
@@ -302,6 +304,10 @@ func Describe(stack []project.Layer) string {
 			if n := l.String("name"); n != "" || !MambaOwned(l) {
 				what += ":" + n
 			}
+		case "Archive":
+			what = archiveName(l)
+		case "Prepare":
+			what = strings.Join(l.Strings("files"), ", ")
 		case "Venv":
 			what += ":" + l.String("python")
 		case "Uv":
@@ -326,7 +332,7 @@ func Describe(stack []project.Layer) string {
 			}
 		case "Missing":
 			what += ": " + l.String("what")
-		case "Module":
+		case "ModuleLoad":
 			what += ":" + strings.Join(l.Strings("names"), ",")
 		case "Ssh":
 			what += ":" + l.String("host")

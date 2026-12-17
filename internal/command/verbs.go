@@ -31,7 +31,9 @@ func chosen(t *reach.Term, o runOptions) ([]aRun, int) {
 		t.Sayln("errand:", err)
 		return nil, 1
 	}
-	declared, err := envsToChoose(doc, &o)
+	where := newSurvey(t, doc)
+	where.ranged = o.cards != nil && o.cards.most > o.cards.least
+	declared, err := envsToChoose(where, &o)
 	if err != nil {
 		t.Sayln("errand:", err)
 		return nil, 1
@@ -46,7 +48,7 @@ func chosen(t *reach.Term, o runOptions) ([]aRun, int) {
 		return nil, 1
 	}
 	var out []aRun
-	checkouts := newCheckouts(t, doc, o.noCheckout, o.quiet)
+	checkouts := newCheckouts(where, o.noCheckout, o.quiet)
 	for _, c := range choices {
 		if err := checkouts.ready(c.Env); err != nil {
 			t.Sayln("errand:", err)
@@ -177,7 +179,7 @@ func listMain(t *reach.Term, args []string) int {
 }
 
 func target2(word string, r aRun) ([]string, string, string) {
-	return runinfo.Target([]string{word}, r.doc.Root, r.cwd)
+	return runinfo.Target([]string{word}, nil, r.doc.Root, r.cwd)
 }
 
 // shellMain: an interactive shell in an environment -- through its layers, over ssh, inside its container. Nothing of
@@ -240,7 +242,7 @@ import errand
 
 const confEnvs = `# Where it runs. An environment is a stack of layers ( micromamba, uv, Apptainer, Ssh, Slurm,
 # ... ), read left to right, outermost first; the first declared is the default. With none,
-# the project's own files say it ( uv.lock, environment.yml, pyproject.toml, requirements.txt ).
+# the project's own files say it ( uv.lock, environment.yml, pyproject.toml, Project.toml, Cargo.toml, requirements.txt ).
 #
 # errand.envs[ 'local' ] = errand.Env( [ errand.Micromamba( 'myproject', python = '3.13',
 #                                                         requirements = 'requirements.txt' ) ] )

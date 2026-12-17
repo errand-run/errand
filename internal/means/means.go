@@ -3,19 +3,23 @@
 package means
 
 import (
+	"errors"
 	"fmt"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/project"
 )
 
-// Lower: an environment said by what it needs, as layers, on the place whose layers it has already; one that is a list of
+// Lower: an environment said by its modules, as layers, on the place whose layers it has already; one that is a list of
 // layers keeps them. With both, the variables of the place: last, since of two layers that set one the outer is heard.
 func Lower(name string, e project.Env, at Place) (project.Env, error) {
-	e, err := asLayers(name, e, at)
+	at.assumed, at.env = map[string]bool{}, name
+	if e.Bare != "" { // ( one name in the lock, wherever it runs )
+		at.env = e.Bare
+	}
+	e, prepare, err := asLayers(e, at)
 	if err != nil {
 		return e, fmt.Errorf("the environment %s: %w", name, err)
 	}
@@ -25,6 +29,10 @@ func Lower(name string, e project.Env, at Place) (project.Env, error) {
 			e.Prepare = withVars(e.Preparing(), at.Vars)
 		}
 	}
+	e.Stack = append(e.Stack, prepare...) // ( the last: it is done in all the others )
+	if len(at.assumed) > 0 {
+		e.Assumes = at.assumed
+	}
 	e.Place = "" // ( it is in the layers now )
 	return e, nil
 }
@@ -33,86 +41,187 @@ func withVars(stack []project.Layer, vars map[string]any) []project.Layer {
 	return append(append([]project.Layer{}, stack...), project.Layer{"type": "Vars", "values": vars})
 }
 
-func asLayers(name string, e project.Env, at Place) (project.Env, error) {
-	if len(e.Asks) == 0 {
-		return e, nil
+// asLayers: the layers of an environment, and what is done in them before a run
+func asLayers(e project.Env, at Place) (project.Env, []project.Layer, error) {
+	if e.Asks == nil {
+		return e, nil, nil
 	}
 	a, err := settled(e.Asks, at)
 	if err != nil {
-		return e, err
+		return e, nil, err
 	}
-	if e.Bare != "" { // ( one name in the lock, wherever it runs )
-		name = e.Bare
-	}
-	direct, err := direct(name, a)
+	direct, err := direct(at.env, a)
 	if err != nil {
-		return e, err
+		return e, nil, err
 	}
-	e.Stack = append(append([]project.Layer{}, e.Stack...), direct...)
+	e.Stack = append(append(append([]project.Layer{}, e.Stack...), direct...), a.archives...)
 	if len(a.vars) > 0 {
 		e.Stack = withVars(e.Stack, a.vars)
 	}
-	e.Asks = nil
-	return e, nil
+	e.Asks, e.Without, e.Found, e.UsesCard = nil, a.without, a.found, a.card
+	return e, a.prepare, nil
 }
 
-// asks: what an environment needs on one place, its conditions answered
+// asks: what an environment needs on one place, its conditions answered, the modules the place has no use for left out
 type asks struct {
-	python                            string
-	pip, packages, compilers, develop []string
-	vars                              map[string]any
+	python                 string
+	pip, packages, develop []string
+	programs, vars         map[string]any
+	card                   bool     // one of its modules makes use of a card, and there is one
+	without                []string // the modules it is made without, and why
+	found                  []string // the programs of the place it takes as they are
+	archives, prepare      []project.Layer
 }
 
-func settled(said map[string]any, at Place) (asks, error) {
-	a := asks{vars: map[string]any{}}
-	for field, to := range map[string]*[]string{"pip": &a.pip, "packages": &a.packages, "develop": &a.develop} {
-		items, err := listOf(said[field], at)
+func settled(said *project.Asks, at Place) (asks, error) {
+	a := asks{programs: map[string]any{}, vars: map[string]any{}}
+	for _, t := range said.Tools {
+		lacks, err := at.lacks(t)
 		if err != nil {
 			return a, err
 		}
-		*to = items
+		if lacks != "" && !t.Optional {
+			return a, ErrUnsuited{t.Said + " needs " + lacks}
+		}
+		if lacks != "" {
+			a.without = append(a.without, t.Said+": no "+lacks)
+			continue
+		}
+		if err := a.take(t, at); err != nil {
+			return a, err
+		}
 	}
-	var err error
-	if a.compilers, err = languages(said["compilers"], at); err != nil {
-		return a, err
+	return a, a.setVars(said.Vars, at)
+}
+
+// ErrUnsuited: the place has not what a module needs
+type ErrUnsuited struct{ Why string }
+
+func (e ErrUnsuited) Error() string { return e.Why }
+
+// Suits: whether a place has what an environment cannot do without -> why not, with what it has
+func Suits(e project.Env, at Place) error {
+	if e.Asks == nil {
+		return nil
 	}
-	if v, there, err := valueOf(said["python"], at); err != nil {
-		return a, err
+	for _, t := range e.Asks.Tools {
+		if t.Optional {
+			continue
+		}
+		if lacks, err := at.lacks(t); err != nil {
+			return err
+		} else if lacks != "" {
+			return ErrUnsuited{t.Said + " needs " + lacks}
+		}
+	}
+	return nil
+}
+
+// lacks: what a module needs that the place has not, with what it has; "" when it has all of it
+func (p Place) lacks(t project.Tool) (string, error) {
+	if t.Needs == "" {
+		return "", nil
+	}
+	for _, term := range strings.Split(t.Needs, ",") {
+		is, err := p.holds(term)
+		if err != nil {
+			return "", err
+		}
+		if is {
+			continue
+		}
+		lacks := "`" + strings.TrimSpace(term) + "`"
+		if p.Facts != nil {
+			if f, err := p.Facts(); err == nil {
+				lacks += " ( there: " + f.Short() + " )"
+			}
+		}
+		return lacks, nil
+	}
+	return "", nil
+}
+
+// take: what a module asks for, with the rest
+func (a *asks) take(t project.Tool, at Place) error {
+	for _, l := range []struct {
+		said any
+		to   *[]string
+	}{{t.Pip, &a.pip}, {t.Develop, &a.develop}} {
+		items, err := listOf(l.said, at)
+		if err != nil {
+			return err
+		}
+		for _, item := range items {
+			*l.to = added(*l.to, item)
+		}
+	}
+	if v, there, err := valueOf(t.Python, at); err != nil {
+		return err
 	} else if there && v != nil {
 		a.python = fmt.Sprint(v)
 	}
-	vars, _ := said["vars"].(map[string]any)
+	for variable, program := range t.Programs {
+		a.programs[variable] = program
+	}
+	if t.GPU {
+		card, err := at.term("gpu")
+		if err != nil {
+			return err
+		}
+		a.card = a.card || card
+	}
+	if err := a.install(t, at); err != nil {
+		return err
+	}
+	a.prepares(t, at)
+	vars, _ := varsOf(t.Vars, t).(map[string]any)
+	return a.setVars(vars, at)
+}
+
+func added(to []string, item string) []string {
+	for _, x := range to {
+		if x == item {
+			return to
+		}
+	}
+	return append(to, item)
+}
+
+func (a *asks) setVars(vars map[string]any, at Place) error {
 	for k, raw := range vars {
 		v, there, err := valueOf(raw, at)
 		if err != nil {
-			return a, err
+			return err
 		}
 		if there {
 			a.vars[k] = v
 		}
 	}
-	return a, nil
+	return nil
 }
 
 // direct: the environment built there by errand -- by uv when PyPI has all of it, else by micromamba -- or the user's own
 // interpreter, named by its path
 func direct(name string, a asks) ([]project.Layer, error) {
 	if strings.ContainsAny(a.python, `/\`) {
-		if n := len(a.pip) + len(a.packages) + len(a.compilers) + len(a.develop); n > 0 {
-			return nil, fmt.Errorf("python = %q is an interpreter of yours, in which errand installs nothing: `python = \"3.13\"` for one of errand's, with the packages", a.python)
+		if len(a.pip)+len(a.packages)+len(a.develop) > 0 {
+			return nil, fmt.Errorf("Python( %q ) is an interpreter of yours, in which errand installs nothing: Python( \"3.13\" ) for one of errand's, with the packages", a.python)
 		}
 		return []project.Layer{{"type": "Venv", "python": a.python}}, nil
 	}
-	conda := a.conda()
-	if a.python == "" && len(conda)+len(a.pip)+len(a.develop) == 0 {
+	if a.python == "" && len(a.packages)+len(a.pip)+len(a.develop) == 0 {
 		return nil, nil
 	}
 	l := project.Layer{"type": "Uv", "name": name}
-	if len(conda) > 0 {
-		l["type"], l["packages"] = "Micromamba", anys(conda)
+	if len(a.packages) > 0 {
+		packages := make([]string, len(a.packages))
+		for i, p := range a.packages {
+			packages[i] = strings.TrimPrefix(p, "conda:")
+		}
+		l["type"], l["packages"] = "Micromamba", anys(packages)
 	}
-	if len(a.compilers) > 0 {
-		l["compilers"] = anys(a.compilers)
+	if len(a.programs) > 0 {
+		l["programs"] = a.programs
 	}
 	if a.python != "" {
 		l["python"] = a.python
@@ -130,53 +239,6 @@ func direct(name string, a asks) ([]project.Layer, error) {
 	return []project.Layer{l}, nil
 }
 
-// compilerPackages: who brings the compiler of a language, in conda-forge: the same version on every machine
-var compilerPackages = map[string]string{"c": "c-compiler", "c++": "cxx-compiler", "fortran": "fortran-compiler", "cuda": "cuda-nvcc"}
-
-// languages: those whose compiler is asked there, without their norm, which the one errand installs has. CUDA's only where there is
-// a card: elsewhere there is nothing for it to compile
-func languages(said any, at Place) ([]string, error) {
-	items, err := listOf(said, at)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, item := range items {
-		language := strings.TrimRight(item, "0123456789")
-		if slices.Contains(out, language) {
-			continue
-		}
-		if language == "cuda" {
-			if card, err := at.term("cuda"); err != nil {
-				return nil, err
-			} else if !card {
-				continue
-			}
-		}
-		out = append(out, language)
-	}
-	return out, nil
-}
-
-// conda: the packages that are not PyPI's, the compilers among them
-func (a asks) conda() []string {
-	var out []string
-	had := map[string]bool{}
-	add := func(p string) {
-		if !had[p] {
-			had[p] = true
-			out = append(out, p)
-		}
-	}
-	for _, c := range a.compilers {
-		add(compilerPackages[c])
-	}
-	for _, p := range a.packages {
-		add(strings.TrimPrefix(p, "conda:"))
-	}
-	return out
-}
-
 func anys(in []string) []any {
 	out := make([]any, len(in))
 	for i, s := range in {
@@ -185,46 +247,20 @@ func anys(in []string) []any {
 	return out
 }
 
+// Unsuited: whether an environment was refused for what the place has not
+func Unsuited(err error) bool { return errors.As(err, &ErrUnsuited{}) }
+
 // Describe: an environment as a person reads it, whether or not it is known where it runs
 func Describe(e project.Env) string {
-	if len(e.Asks) == 0 {
+	if e.Asks == nil {
 		return layer.Describe(e.Stack)
 	}
 	var parts []string
-	if p, ok := e.Asks["python"].(string); ok {
-		parts = append(parts, "python "+p)
+	for _, t := range e.Asks.Tools {
+		parts = append(parts, t.Said)
 	}
-	for _, field := range []string{"compilers", "packages", "pip", "develop"} {
-		if names := namesIn(e.Asks[field]); len(names) > 0 {
-			parts = append(parts, field+" "+strings.Join(names, " "))
-		}
-	}
-	if vars, _ := e.Asks["vars"].(map[string]any); len(vars) > 0 {
+	if len(e.Asks.Vars) > 0 {
 		parts = append(parts, "vars")
 	}
 	return strings.Join(parts, " > ")
-}
-
-// namesIn: what a list can hold, one place or another
-func namesIn(v any) []string {
-	if cases, otherwise, _, is := whenOf(v); is {
-		var out []string
-		for _, c := range cases {
-			if pair, _ := c.([]any); len(pair) == 2 {
-				out = append(out, namesIn(pair[1])...)
-			}
-		}
-		return append(out, namesIn(otherwise)...)
-	}
-	switch v := v.(type) {
-	case []any:
-		var out []string
-		for _, x := range v {
-			out = append(out, namesIn(x)...)
-		}
-		return out
-	case string:
-		return []string{v}
-	}
-	return nil
 }

@@ -14,7 +14,7 @@ import (
 func TestARunIsToldItsCompilers(t *testing.T) {
 	t.Setenv("ERRAND_CACHE_DIR", t.TempDir())
 	root, prefix := t.TempDir(), t.TempDir()
-	l := project.Layer{"type": "Micromamba", "name": "e", "packages": []any{"cxx-compiler"}, "compilers": []any{"c++", "fortran"}}
+	l := project.Layer{"type": "Micromamba", "name": "e", "packages": []any{"cxx-compiler"}, "programs": map[string]any{"CC": "cc", "CXX": "c++", "FC": "gfortran"}}
 	if err := os.MkdirAll(filepath.Join(prefix, "bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -31,11 +31,11 @@ func TestARunIsToldItsCompilers(t *testing.T) {
 	}
 	kind := map[bool]string{true: "clang", false: "gcc"}[runtime.GOOS == "darwin"]
 	bin := filepath.Join(prefix, "bin")
-	if got := told(); got != "env CXX="+bin+"/c++ ERRAND_CXX_KIND="+kind+" FC="+bin+"/gfortran make" {
+	if got := told(); got != "env CC="+bin+"/cc CXX="+bin+"/c++ ERRAND_CXX_KIND="+kind+" FC="+bin+"/gfortran make" {
 		t.Error(got)
 	}
 	// what the project says is heard
-	if got := told(project.Layer{"type": "Vars", "values": map[string]any{"CXX": "mine"}}); !strings.HasPrefix(got, "env CXX=mine ") {
+	if got := told(project.Layer{"type": "Vars", "values": map[string]any{"CXX": "mine"}}); !strings.HasPrefix(got, "env CC="+bin+"/cc CXX=mine ") {
 		t.Error(got)
 	}
 }

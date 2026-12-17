@@ -50,6 +50,10 @@ class Runner:
     def data( self ) -> dict:
         return { "level": self.level, "entries": self.entries, "takes": { }, "zones": self.zones }
 
+    def same_kind( self, other ) -> bool:
+        """whether it stands in the place of that one ( `errand.runners.replace` )"""
+        return type( self ) is type( other )
+
     def __repr__( self ):
         return f"<{type( self ).__name__} runner>"
 
@@ -155,14 +159,20 @@ class Cargo( Runner ):
                  "report": { "form": "cargo" } }
 
 
-class Python( Runner ):
-    """A `.py`, run by the Python of the place."""
+class Script( Runner ):
+    """A file run whole by the program of its language: `errand.Script( ".jl", [ "julia", "{file}", "{args}" ] )`"""
 
     name, entries = "python", False
 
+    def __init__( self, suffix = ".py", words = ( "{python}", "{file}", "{args}" ), zones = None ):
+        super().__init__( zones )
+        self.suffix, self.words = suffix, list( words )
+
+    def same_kind( self, other ):
+        return super().same_kind( other ) and self.suffix == other.suffix
+
     def data( self ) -> dict:
-        return { **super().data(), "takes": { "suffixes": [ ".py" ] }, "run": { "words": [ "{python}", "{file}", "{args}" ] },
-                 "report": { "form": "exit" } }
+        return { **super().data(), "takes": { "suffixes": [ self.suffix ] }, "run": { "words": self.words }, "report": { "form": "exit" } }
 
 
 class Executable( Runner ):
@@ -190,15 +200,14 @@ class Runners( dict ):
 
     def replace( self, runner ):
         """-> runner, under the name of the kind it replaces."""
-        kind  = type( runner )
-        names = [ n for n, r in self.items() if type( r ) is kind ]
+        names = [ n for n, r in self.items() if runner.same_kind( r ) ]
         for n in names:
             del self[ n ]
-        self[ names[ 0 ] if names else kind.name ] = runner
+        self[ names[ 0 ] if names else runner.name ] = runner
         return runner
 
 
-BUILTIN = ( Errand, Pytest, Catch2, Cargo, Python, Executable )
+BUILTIN = ( Errand, Pytest, Catch2, Cargo, Script, Executable )
 runners = Runners()
 
 
@@ -206,6 +215,7 @@ def reset( ):
     runners.clear()
     for kind in BUILTIN:
         runners[ kind.name ] = kind()
+    runners[ "julia" ] = Script( ".jl", [ "julia", "{file}", "{args}" ] )
 
 
 reset()

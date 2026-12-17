@@ -2,67 +2,140 @@ package command
 
 import (
 	"fmt"
-	"sync"
+	"slices"
 
 	"github.com/errand-run/errand/internal/means"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
 )
 
-// placeFor: where an environment is to run, as its conditions ask about it ( ADR 0057 ): what is declared of the machine, over
-// what the machine says -- asked only when a condition needs it
-func placeFor(t *reach.Term, doc *project.Document, env project.Env) means.Place {
+// survey: what the places a command may go to have ( ADR 0057 ), each asked once, and only when something depends on it
+type survey struct {
+	t    *reach.Term
+	doc  *project.Document
+	seen map[string]factsOrNot
+	// the runs take as many cards as there are, up to a number: it has to be known
+	ranged   bool
+	looks    bool              // the command only says what there is: it writes nothing in the project
+	programs map[string]string // the versions of the programs of the places, asked once
+}
+
+type factsOrNot struct {
+	facts means.Facts
+	err   error
+}
+
+func newSurvey(t *reach.Term, doc *project.Document) *survey {
+	return &survey{t: t, doc: doc, seen: map[string]factsOrNot{}, programs: map[string]string{}}
+}
+
+// place: where an environment is to run, as its conditions ask about it
+func (s *survey) place(env project.Env) means.Place {
+	offer := s.doc.Offers[env.Place]
 	return means.Place{
-		Vars: doc.Offers[env.Place].Vars,
+		Vars: offer.Vars,
 		Named: func(name string) bool {
 			if env.Place != "" {
-				return name == env.Place || name == doc.Offers[env.Place].Machine
+				return name == env.Place || name == offer.Machine
 			}
-			return !env.Says() && isThisMachine(doc, name)
+			return !env.Says() && s.isHere(name)
 		},
-		Facts: sync.OnceValues(func() (means.Facts, error) {
-			facts, err := factsOf(t, env)
-			if err != nil {
-				return facts, err
-			}
-			return corrected(facts, doc.Offers[env.Place]), nil
-		}),
+		Facts: func() (means.Facts, error) { return s.facts(env) },
+		Tools: toolbox{s, env},
+		Root:  s.doc.Root,
 	}
 }
 
-// isThisMachine: whether a declared machine is the one the command is typed on
-func isThisMachine(doc *project.Document, name string) bool {
-	layers := doc.Machines[name]
+// isHere: whether a declared machine is the one the command is typed on
+func (s *survey) isHere(name string) bool {
+	layers := s.doc.Machines[name]
 	return len(layers) > 0 && layers[0].Type() == "Ssh" && reach.HostOf(layers[0]).IsHere()
 }
 
-// factsOf: what the machine an environment leads to has -- for a node of a scheduler, the one its jobs are handed in from
-func factsOf(t *reach.Term, env project.Env) (means.Facts, error) {
-	var f means.Facts
-	var at *reach.HostSpec
-	if env.Says() {
-		h := reach.HostOf(env.Stack[0])
-		at = &h
+// facts: what the place of an environment has: what it says itself, or, for a node of a scheduler, what the scheduler says of it;
+// with what is declared over it
+func (s *survey) facts(env project.Env) (means.Facts, error) {
+	key := env.Place
+	if key == "" && env.Says() {
+		key = fmt.Sprint(env.Stack[0])
 	}
-	l, err := reach.LinkTo(t, at)
+	got, ok := s.seen[key]
+	if !ok {
+		got.facts, got.err = s.ask(env)
+		got.facts = got.facts.With(s.doc.Offers[env.Place].Has)
+		s.seen[key] = got
+	}
+	return got.facts, got.err
+}
+
+func (s *survey) ask(env project.Env) (means.Facts, error) {
+	var f means.Facts
+	l, err := reach.LinkTo(s.t, hostOf(env))
 	if err != nil {
 		return f, err
 	}
-	got, err := l.Ask(map[string]any{"op": "facts"})
+	got, err := l.Ask(map[string]any{"op": "facts", "node": scheduledOn(env)})
 	if err != nil {
 		return f, err
 	}
 	return f, reach.DecodeInto(got["facts"], &f)
 }
 
-// corrected: the facts of a machine, with what is declared of it, or of its node
-func corrected(f means.Facts, o project.Offer) means.Facts {
-	switch o.Cuda.(type) {
-	case nil:
-	case bool:
-		f.Cuda = ""
-	default:
-		f.Cuda = fmt.Sprint(o.Cuda)
+// hostOf: the machine an environment leads to; nil: this one
+func hostOf(env project.Env) *reach.HostSpec {
+	if !env.Says() {
+		return nil
 	}
-	return f
+	h := reach.HostOf(env.Stack[0])
+	return &h
+}
+
+// scheduledOn: the node a scheduler is asked for, the first of several; "?" for one that is not said, nil without a scheduler
+func scheduledOn(env project.Env) any {
+	i := slices.IndexFunc(env.Stack, func(l project.Layer) bool { return l.Type() == "Slurm" })
+	if i < 0 {
+		return nil
+	}
+	if names := env.Stack[i].Strings("nodelist"); len(names) > 0 {
+		return names[0]
+	}
+	if name := env.Stack[i].String("nodelist"); name != "" {
+		return name
+	}
+	return "?"
+}
+
+// suits: whether a node has what a run takes of it, and what its environment cannot do without
+func (s *survey) suits(o *runOptions) project.Suits {
+	asked := o.needs.Normalized(1)
+	return func(node string, env project.Env) error {
+		if asked.GPUs > 0 || asked.CPUs > 0 {
+			f, err := s.facts(env)
+			if err != nil {
+				return err
+			}
+			if asked.GPUs > f.Cards && (f.Cards > 0 || !f.CardUnseen) {
+				return fmt.Errorf("the run takes %d gpus, it has %d", asked.GPUs, f.Cards)
+			}
+			if f.CPUs > 0 && asked.CPUs > float64(f.CPUs) {
+				return fmt.Errorf("the run takes %g cpus, it has %d", asked.CPUs, f.CPUs)
+			}
+		}
+		return means.Suits(env, s.place(env))
+	}
+}
+
+// sizes: what a node of a scheduler has, told to the layer that asks for it: a run that does not say its processors takes the
+// part of them that goes with its cards. `asked`: the environment before it was turned into those layers
+func (s *survey) sizes(env, asked project.Env) {
+	for _, stack := range [][]project.Layer{env.Stack, env.Prepare} {
+		for _, l := range stack {
+			if _, declared := s.doc.Offers[asked.Place]; !declared || l.Type() != "Slurm" {
+				continue
+			}
+			if f, err := s.facts(asked); err == nil && f.CPUs > 0 {
+				l["node"] = map[string]any{"cpus": float64(f.CPUs), "gpus": float64(f.Cards)}
+			}
+		}
+	}
 }

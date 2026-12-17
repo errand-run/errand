@@ -55,6 +55,9 @@ func (l *Lock) VersionsOf(name string) Versions {
 	return out
 }
 
+// Of: the version of a package of conda's
+func (v Versions) Of(pkg string) string { return v.conda[pkg] }
+
 // ownName: `uv:torch` -> `torch`
 func ownName(label string) string {
 	_, name, ok := strings.Cut(label, ":")

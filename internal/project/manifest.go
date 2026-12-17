@@ -10,13 +10,16 @@ import (
 )
 
 // The environment a project's own files say ( ADR 0054 ): where nobody declared one, the nearest `uv.lock`, `environment.yml`,
-// `pyproject.toml` or `requirements.txt` above the directory a command is typed in.
+// `pyproject.toml`, `Project.toml`, `Cargo.toml` or `requirements.txt` above the directory a command is typed in.
 
 // Manifest: a file that says what a project needs, and its directory
 type Manifest struct{ Dir, File string }
 
 // manifestFiles: in a directory that has several, the first is the one
-var manifestFiles = []string{"uv.lock", "environment.yml", "environment.yaml", "pyproject.toml", "requirements.txt"}
+var manifestFiles = []string{"uv.lock", "environment.yml", "environment.yaml", "pyproject.toml", "Project.toml", "Cargo.toml", "requirements.txt"}
+
+// languageOf: the module whose files these are ( ADR 0057 )
+var languageOf = map[string]string{"Project.toml": "Julia", "Cargo.toml": "Rust"}
 
 func isFile(p string) bool {
 	st, err := os.Stat(p)
@@ -124,6 +127,12 @@ func within(root, at string) bool {
 // deduced: the environment a manifest says, `sub` being its directory from the root
 func deduced(name, sub string, m Manifest) (Env, error) {
 	e := Env{From: path.Join(sub, m.File)}
+	if language, ok := languageOf[m.File]; ok {
+		t := Languages()[language]
+		t.Project = sub
+		e.Asks = &Asks{Tools: []Tool{t}}
+		return e, nil
+	}
 	switch m.File {
 	case "environment.yml", "environment.yaml":
 		c, err := readCondaEnv(filepath.Join(m.Dir, m.File))

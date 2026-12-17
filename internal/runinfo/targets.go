@@ -251,7 +251,7 @@ func WholeGlobs(doc *project.Document, cwd string, given []string) ([]string, er
 			for _, f := range files {
 				full := filepath.Join(doc.Root, filepath.FromSlash(f))
 				st, err := os.Stat(full)
-				if err != nil || !re.MatchString(f) || !strings.HasSuffix(f, ".py") && st.Mode()&0o111 == 0 {
+				if err != nil || !re.MatchString(f) || !strings.HasSuffix(f, ".py") && st.Mode()&0o111 == 0 && Starts(doc.Runners, f) == nil {
 					continue
 				}
 				if filepath.Dir(full) == doc.Root && strings.HasPrefix(f, "errand-") && strings.HasSuffix(f, ".py") {

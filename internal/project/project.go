@@ -41,9 +41,15 @@ func (l Layer) Strings(name string) []string {
 // Env is where work runs: what it needs ( `Asks` ) until it is known where, then a stack of layers, read outside in; and the
 // tags saying what it is.
 type Env struct {
-	Asks     map[string]any `json:"asks"` // in named fields ( ADR 0057 ), which `means.Lower` turns into layers
-	Place    string         `json:"-"`    // the machine or the node it was put on ( `On` )
+	Asks     *Asks          `json:"asks"` // by its modules ( ADR 0057 ), which `means.Lower` turns into layers
+	On       string         `json:"-"`    // the machine it was asked on, `--on`
+	At       string         `json:"-"`    // the machine or the node it was put on
+	Place    string         `json:"-"`    // the same, until its layers say it
 	Bare     string         `json:"-"`    // what it is called wherever it is put: `torch`, of `lmo-torch`
+	Without  []string       `json:"-"`    // the modules it was made without there, and why
+	Found    []string       `json:"-"`    // the programs of that place it takes as they are
+	UsesCard bool           `json:"-"`    // it can use a card, and there is one
+	Cards    int            `json:"-"`    // how many there are, for a run that takes as many as it can
 	Stack    []Layer        `json:"stack"`
 	Prepare  []Layer        `json:"prepare"`
 	Tags     map[string]any `json:"tags"`
@@ -55,6 +61,8 @@ type Env struct {
 	// this project does not bring: it runs only from there
 	Above string `json:"above,omitempty"`
 	Bound string `json:"bound,omitempty"`
+	// what was taken for true of a node nobody has seen, which a run checks as it arrives there
+	Assumes map[string]bool `json:"-"`
 	// the checkouts it takes, for the command that chose it ( ADR 0056 )
 	Takes []Checkout `json:"takes,omitempty"`
 }
@@ -295,7 +303,7 @@ func (d *Document) Env(name string) (string, Env, error) {
 }
 
 func empty(root string) *Document {
-	return &Document{V: 1, Rev: 10, Root: root, Envs: map[string]Env{}, Runners: Builtin()}
+	return &Document{V: 1, Rev: 12, Root: root, Envs: map[string]Env{}, Runners: Builtin()}
 }
 
 // kept: the document as last read, in errand's directory here ( not the store: the store is said in it )
@@ -317,7 +325,7 @@ func hashOf(path string) string {
 // fresh: the document still says what the files say -- the same project files, each as it was ( its size and date,
 // or, its date having moved, its contents )
 func fresh(d *Document, root string, environ []string) bool {
-	if d.V != 1 || d.Rev < 10 || d.Root != root || len(d.NotData) > 0 { // ( an older writer said less: asked again )
+	if d.V != 1 || d.Rev < 12 || d.Root != root || len(d.NotData) > 0 { // ( an older writer said less: asked again )
 		return false
 	}
 	known := map[string]bool{}

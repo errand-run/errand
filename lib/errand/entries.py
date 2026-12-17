@@ -273,13 +273,14 @@ def download( url: str, sha256: str | None = None, name: str | None = None, *, r
     return local_path( url, sha256, name, root = root )
 
 
-def require( gpus: int | None = None, gpu_ram: str | int | None = None, ram: str | int | None = None,
+def require( gpus: int | str | None = None, gpu_ram: str | int | None = None, ram: str | int | None = None,
              cpus: int | None = None, exclusive: bool = False, extra: bool = False, ranks: int | None = None ) -> list:
     """Ask the machine for more than the run was started with, and wait until it is given ( ADR 0014 ). Call it early,
     before what it protects is allocated: for Jax, before `import jax`.
 
         errand.require( gpus = 1, gpu_ram = "75%" )
 
+    `gpus` is a number, or `"1-4"`: as many as the machine has, between them.
     `gpu_ram` is what the run takes on each of its cards: a size ( `"40G"` ) or a share ( `"75%"` ); `gpus` without it takes
     cards whole. It asks for that much in all; with `extra`, that much more than the run was started with. It never shrinks
     the claim. Once granted, it sets `CUDA_VISIBLE_DEVICES` ( and the HIP / ROCR ones ) in this process, and returns the

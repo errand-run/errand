@@ -5,12 +5,30 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/errand-run/errand/internal/project"
 )
 
-// Target: what the words designate -- the command to start, and the path the run is filed under
-func Target(words []string, root, cwd string) (argv []string, path, file string) {
+// Starts: the words that start a file of the project run whole, as its runner says ( `errand.Script` ): none for a `.py`, which
+// is the place's Python's, nor for what is run as it is
+func Starts(runners map[string]project.Runner, file string) []string {
+	for _, r := range runners {
+		if r.Type != "Script" || r.Run == nil || !slices.Contains(r.Takes.Suffixes, filepath.Ext(file)) {
+			continue
+		}
+		if at := slices.Index(r.Run.Words, "{file}"); at > 0 && r.Run.Words[0] != "{python}" {
+			return r.Run.Words[:at]
+		}
+	}
+	return nil
+}
+
+// Target: what the words designate -- the command to start, and the path the run is filed under. `starts`: what starts it when it
+// is a file ( see Starts )
+func Target(words, starts []string, root, cwd string) (argv []string, path, file string) {
 	first := words[0]
 	abs := first
 	if !filepath.IsAbs(abs) {
@@ -24,7 +42,7 @@ func Target(words []string, root, cwd string) (argv []string, path, file string)
 		if strings.HasSuffix(first, ".py") {
 			return append([]string{"python", abs}, words[1:]...), rel, rel
 		}
-		return append([]string{abs}, words[1:]...), rel, rel
+		return append(append(slices.Clone(starts), abs), words[1:]...), rel, rel
 	}
 	return words, filepath.Base(first), ""
 }

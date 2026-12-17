@@ -1,0 +1,84 @@
+{
+ "Julia": {
+  "tool": "Julia",
+  "said": "Julia( )",
+  "project": ".",
+  "archive": {
+   "index": "https://julialang-s3.julialang.org/bin/versions.json",
+   "system": {
+    "macos": "mac",
+    "windows": "winnt"
+   },
+   "arch": {
+    "arm64": "aarch64"
+   }
+  },
+  "vars": {
+   "JULIA_PROJECT": "{project}",
+   "JULIA_DEPOT_PATH": [
+    "{caches}/julia",
+    ""
+   ]
+  },
+  "files": [
+   "Project.toml"
+  ],
+  "lock": "Manifest.toml",
+  "versions": [
+   [
+    "Manifest.toml",
+    "(?m)^julia_version = \"([^\"]+)\"",
+    "=="
+   ],
+   [
+    "Project.toml",
+    "(?m)^julia = \"\\^?([\\d.]+)\"",
+    ">="
+   ]
+  ],
+  "prepare": [
+   "julia",
+   "--startup-file=no",
+   "-e",
+   "using Pkg; Pkg.instantiate()"
+  ],
+  "finds": [
+   "julia",
+   "--version"
+  ]
+ },
+ "Rust": {
+  "tool": "Rust",
+  "said": "Rust( )",
+  "project": ".",
+  "packages": [
+   "rust{version}"
+  ],
+  "files": [
+   "Cargo.toml"
+  ],
+  "lock": "Cargo.lock",
+  "versions": [
+   [
+    "rust-toolchain.toml",
+    "(?m)^channel\\s*=\\s*\"([\\d.]+)\"",
+    "="
+   ],
+   [
+    "Cargo.toml",
+    "(?m)^rust-version\\s*=\\s*\"([\\d.]+)\"",
+    ">="
+   ]
+  ],
+  "prepare": [
+   "cargo",
+   "fetch",
+   "--manifest-path",
+   "{project}/Cargo.toml"
+  ],
+  "finds": [
+   "cargo",
+   "--version"
+  ]
+ }
+}

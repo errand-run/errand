@@ -662,6 +662,7 @@ type Granted struct {
 	q       *Queue
 	Path    string // "" when nothing was claimed ( inherited, or somebody else schedules )
 	Devices []int
+	none    bool // it asked for no card of a machine that has some: it sees none
 	stop    chan struct{}
 	done    chan struct{}
 }
@@ -766,7 +767,8 @@ func (q *Queue) Acquire(ctx context.Context, r Request) (*Granted, error) {
 			if err != nil {
 				return nil, err
 			}
-			granted := &Granted{q: q, Path: mine, Devices: c.Devices, stop: make(chan struct{}), done: make(chan struct{})}
+			granted := &Granted{q: q, Path: mine, Devices: c.Devices, none: len(c.Devices) == 0 && !r.Exclusive && q.Cap.GPUs > 0,
+				stop: make(chan struct{}), done: make(chan struct{})}
 			go granted.beat()
 			return granted, nil
 		}
@@ -881,8 +883,12 @@ func (g *Granted) HandedDown() map[string]string {
 }
 
 // Env: what a child has to be told so that it uses the cards it was given. Every framework reads one of these, and
-// each renumbers from zero for whoever it is set on.
+// each renumbers from zero for whoever it is set on. One that asked for none sees none: it would be in the way of whoever
+// reserved them ( ADR 0057 ); the machine taken whole, or no queue, and they are all there
 func (g *Granted) Env() map[string]string {
+	if g.none {
+		return map[string]string{"CUDA_VISIBLE_DEVICES": ""}
+	}
 	if len(g.Devices) == 0 {
 		return map[string]string{}
 	}

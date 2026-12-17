@@ -602,7 +602,7 @@ func (a *Place) serve(req map[string]any, f *reach.FarChan) {
 		a.serveService(req, f)
 	case "vm_hold", "vm_in", "vm_stop", "vm_state", "vm_install":
 		a.serveVM(req, f)
-	case "ls", "tail", "run_look", "facts", "resources", "history", "storage", "runs_size", "runs_remove", "kill_group":
+	case "ls", "tail", "run_look", "facts", "program", "resources", "history", "storage", "runs_size", "runs_remove", "kill_group":
 		a.uiOp(req, f)
 	case "services_do":
 		a.servicesDo(req, f)
@@ -1182,7 +1182,7 @@ func (a *Place) launch(s runinfo.LaunchSpec) (runinfo.Launched, error) {
 		words = append(given, words[1:]...) // a tool the environment names its own way
 	}
 	words = placeBuilds(words, s.Env, "", filesync.PlaceNumber(root)) // a runner's build directory, its place's ( ADR 0046 )
-	argv, path, file := runinfo.Target(words, root, cwd)
+	argv, path, file := runinfo.Target(words, s.Starts, root, cwd)
 	if argv[0] == "python" && words[0] != "python" { // a `.py`, run by the place's Python
 		argv = append(append([]string{}, runinfo.ToolWords("python", s.Tools)...), argv[1:]...)
 	}

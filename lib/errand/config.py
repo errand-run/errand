@@ -17,9 +17,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import layers as L, local, runner
-from .asks import Asks
 from .machine import Machine, check_name
 from .runner import check_zones
+from .tools import Asks, Tool
 
 CONF_FILE  = "errand-conf.py"
 CONFIG_DIR = "ERRAND_CONFIG_DIR"       # the user's directory, `~/.errand` unless said
@@ -58,12 +58,12 @@ def _check_need( name, v ):
 
 
 class Env:
-    """What work needs, in named fields ( ADR 0057 ), and the tags saying what it is. errand finds how to have it where it runs.
+    """What work needs: modules, one per language or tool ( `errand.tools` ), the variables of its runs, and the tags saying what it is.
+    errand finds how to have it where it runs. `errand.add_env( name, … )` declares one:
 
-        errand.envs[ "torch" ] = errand.Env( python = "3.13", pip = [ "torch", "matplotlib" ], packages = [ "cmake" ], compilers = [ "c++23" ],
-                                             vars = { "LOOM_FRAMEWORK": "torch" }, needs = { "gpus": 1 } )
+        errand.add_env( "torch", errand.Python( "3.13", pip = [ "torch" ] ), errand.Cpp( 23 ), vars = { "LOOM_FRAMEWORK": "torch" } )
 
-    The fields are those of `errand.asks.Asks`; any list or value may hold an `errand.when( … )`. The other way, a stack of layers, will go:
+    The other way, a stack of layers, will go:
 
         errand.envs[ "gpu" ] = errand.Env( [ errand.Apptainer( ... ) ], driver = "cuda" )
 
@@ -73,21 +73,29 @@ class Env:
         base = [ errand.Ssh( host = "login.hpc", root = "/scratch/me/proj" ) ]
         errand.Env( base + [ errand.Slurm( gpus = 1 ) ], prepare = base + [ errand.Slurm( cpus = 16 ) ] )
 
-    `tools` names what the runners start in this environment, where its usual name is wrong: `{ "python": "python3.12" }`.
     `needs` is what every run in it takes of the machine, known before anything starts ( ADR 0014 ): `{ "gpus": 1, "gpu_ram":
-    "75%", "ram": "16G" }`; the command line is over it. The name is the key it is stored under."""
+    "75%", "ram": "16G" }`; the command line is over it. An environment of modules does not say it: it is the run's to say.
 
-    def __init__( self, stack = ( ), prepare = None, tools = None, needs = None, **tags ):
-        said       = { k: tags.pop( k ) for k in Asks.FIELDS if k in tags }
-        self.asks  = Asks( **said ) if said else None
-        if said and ( stack or prepare ):
-            raise ValueError( f"Env( [ … ], {', '.join( said )} = … ): what it needs, in named fields, or a list of layers: not both" )
+    `tools` names what the runners start in this environment, where its usual name is wrong: `{ "python": "python3.12" }`."""
+
+    def __init__( self, *said, stack = None, prepare = None, tools = None, needs = None, vars = None, **tags ):
+        if len( said ) == 1 and isinstance( said[ 0 ], ( list, tuple ) ) and stack is None:
+            stack, said = said[ 0 ], ( )
+        for t in said:
+            if not isinstance( t, Tool ):
+                raise TypeError( f"Env( … {t!r} … ): a module, as errand.Python( \"3.13\" )" + ( ": a class, called to make one" if isinstance( t, type ) else "" ) )
+        self.asks  = Asks( said, vars ) if said or vars else None
+        if self.asks and ( stack or prepare ):
+            raise ValueError( "Env( … ): modules, with their variables, or a list of layers: not both" )
+        if self.asks and needs:
+            raise ValueError( f"Env( needs = {needs!r} ): what a run takes is the run's to say, `--gpus 1` or `errand.require( gpus = 1 )`; what the "
+                              f"environment can use is a module's: `errand.Gpu( optional = True )`" )
         for k, v in tags.items():
             if isinstance( v, str ) and "," in v:
                 raise ValueError( f"tag {k} = {v!r}: a tag value cannot hold a comma, which means several values on the command line" )
         self.name    = ""
         self.where   = _reading              # the directory of the file that says it: its paths are from there
-        self.stack   = list( stack )
+        self.stack   = list( stack or ( ) )
         self.prepare = None if prepare is None else list( prepare )
         self.tags    = dict( tags )
         self.tools   = dict( tools or { } )
@@ -164,9 +172,23 @@ class Envs( dict ):
         super().__setitem__( name, env )
 
 
+def add_env( name: str, *tools, **said ) -> Env:
+    """`errand.add_env( "torch", errand.Python( "3.13", pip = [ "torch" ] ), errand.Cpp( 23 ), vars = { … } )`: an environment of the project,
+    which `errand.envs[ "torch" ]` gives back; anything else that is named is a tag"""
+    env = Env( *tools, **said )
+    envs[ name ] = env
+    return env
+
+
+def add_machine( name: str, ssh, **said ) -> Machine:
+    """`errand.add_machine( "lmo", ssh = "lmo", store = "/data/errand" )`: where work can run ( `errand.Machine` )"""
+    machine = Machine( ssh = ssh, **said )
+    machines[ name ] = machine
+    return machine
+
+
 class Machines( dict ):
-    """`errand.machines[ "lmo" ] = errand.Machine( ssh = "lmo", store = "/data/errand" )`: where work can run, written once for whoever uses
-    the machine ( ADR 0052, 0057 ). What runs there is an environment's, and `errand run --on lmo` puts the one on the other. A list of
+    """Where work can run, by name ( `add_machine` ), written once for whoever uses the machine ( ADR 0052, 0057 ). What runs there is an environment's, and `errand run --on lmo` puts the one on the other. A list of
     the layers that reach it, the first an `Ssh`, says it too, and will go."""
 
     def __setitem__( self, name, layers ):
@@ -187,7 +209,7 @@ class Machines( dict ):
         for l in layers[ 1 : ]:
             if isinstance( l, ( L.Micromamba, L.Conda, L.Venv, L.Uv, L.Apptainer, L.Docker, L.Podman ) ):
                 raise ValueError( f"machines[ {name!r} ]: {type( l ).__name__} says what runs there, which is an environment's: "
-                                  f"a machine is how it is reached ( Ssh, Store, Slurm, Module )" )
+                                  f"a machine is how it is reached ( Ssh, Store, Slurm, ModuleLoad )" )
         check_stack( layers, f" ( machines[ {name!r} ] )" )
         super().__setitem__( name, layers )
 

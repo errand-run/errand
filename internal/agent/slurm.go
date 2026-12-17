@@ -36,6 +36,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -53,6 +54,7 @@ import (
 	"github.com/errand-run/errand/internal/draw"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
+	"github.com/errand-run/errand/internal/means"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/queue"
 	"github.com/errand-run/errand/internal/reach"
@@ -902,11 +904,18 @@ func (a *Place) serveAllocation(dir string, looked chan struct{}) {
 				spec.Exclusive = true
 			}
 			_ = kit.AppendLine(runFile(dir, id), map[string]any{"taken": queue.Host()})
-			got, err := a.launch(spec)
+			var got runinfo.Launched
+			err := arrived(spec)
+			if err == nil {
+				got, err = a.launch(spec)
+			}
 			if err != nil { // said in the run's record: nobody is connected to hear it
 				if rec, ok := runinfo.ReadRecord(filepath.Join(spec.Leaf, runinfo.LaunchName)); ok {
-					why, code := err.Error(), 1
-					rec.Status, rec.Error, rec.Exit = "FAIL", &why, &code
+					why, status, code := err.Error(), "FAIL", 1
+					if errors.As(err, &notMadeFor{}) { // ( nothing ran: whoever asked sends it elsewhere )
+						status, code = "SKIP", 77
+					}
+					rec.Status, rec.Error, rec.Exit = status, &why, &code
 					_ = kit.WriteRecord(filepath.Join(spec.Leaf, runinfo.ResultName), rec)
 				}
 				_ = kit.AppendLine(runFile(dir, id), map[string]any{"done": 1})
@@ -946,6 +955,23 @@ func (a *Place) serveAllocation(dir string, looked chan struct{}) {
 		}
 	}
 }
+
+// arrived: what this node has, said in the directory of a run as it arrives ( ADR 0057 ) -> why it does not start here: its
+// environment was made for what is not there
+func arrived(s runinfo.LaunchSpec) error {
+	a := runinfo.Arrival{Facts: means.Here().There(nodeSaid(os.Getenv("SLURMD_NODENAME")))}
+	a.Unlike = a.Facts.Unlike(s.Assumes)
+	_ = kit.WriteRecord(filepath.Join(s.Leaf, runinfo.ArrivalName), a)
+	if len(a.Unlike) > 0 {
+		return notMadeFor{fmt.Sprintf("%s is not what the environment %s was made for: %s ( there: %s )", queue.Host(), s.Env, strings.Join(a.Unlike, ", "), a.Facts.Short())}
+	}
+	return nil
+}
+
+// notMadeFor: a node a run was sent to, that has not what its environment needs
+type notMadeFor struct{ why string }
+
+func (e notMadeFor) Error() string { return e.why }
 
 // attended: how a shell is started in an allocation -- by Slurm's own `srun --pty`, which links this machine to the node
 // for as long as the shell lasts: what a run handed over does without ( it outlives whoever asked )

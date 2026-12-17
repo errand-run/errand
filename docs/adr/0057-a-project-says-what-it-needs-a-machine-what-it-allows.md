@@ -15,23 +15,50 @@ in one order. Hugo, 17/12/2026, of `jz-*-img` and `win-*` that only run from `~/
 
 ## Decision
 
-**The project says what it needs, in named fields.** `pip`, `packages`, `compilers`, `builds`, `vars`, what a run takes ( `needs` ).
-Nothing of a machine, nothing of a tool that installs.
+**The project says what it needs, by modules**: one per language or tool, each with what is its own. Nothing of a machine, nothing of a
+tool that installs.
 
 ```python
-errand.envs[ "torch" ] = errand.Env(
-    python = "3.13", pip = [ "torch", "matplotlib" ],
-    compilers = [ "c++23", "cuda" ], packages = [ "gmp", "mpfr" ],
-    vars = { "LOOM_FRAMEWORK": "torch" }, needs = { "gpus": 1 } )
+errand.add_env( "torch",
+    errand.Python( "3.13", pip = [ "torch", "matplotlib" ] ), errand.Cpp( 23 ), errand.Cuda( ">=13.3, <13.4", optional = True ),
+    errand.Packages( "gmp", "mpfr" ), vars = { "LOOM_FRAMEWORK": "torch" } )
+errand.add_env( "sim", errand.Julia( "1.11" ) )
 ```
 
-**The machine says what it allows**: how it is reached, its store, its scheduler, its nodes.
+The first writing had named fields ( `python = `, `pip = `, `compilers = ` ): errand for Python and C++. Hugo, 17/12/2026: "errand s'adresse à
+beaucoup plus large. Il faudrait plutôt fonctionner avec des modules qui déclarent des capacités ( pour les machines ) ou des besoins
+( pour les environnements )." A module is data, as a runner is: a class whose fields say its packages, its variables, what it needs of a
+place. Those of errand ( `Python`, `C`, `Cpp`, `Fortran`, `Cuda`, `Julia`, `Rust`, `Packages`, `Gpu`, `Cpu` ) are written with nothing that one of
+one's own has not.
+
+**A module says what it needs of the place** ( `needs`, a condition ). Where it is not, the environment does not go there, another node is
+tried, and the refusal says what is missing. `optional = True`: the environment is made without it, and it is said.
+
+**The machine says what it allows**: how it is reached, its store, its scheduler, its nodes, and what they have, in the same words.
 
 ```python
-errand.machines[ "cinaps" ] = errand.Machine(
-    ssh = "cinaps", store = "/workdir2/$USER/errand", slurm = errand.Slurm( ),
-    nodes = { "n22": errand.Node( "node22", gpus = 2, cuda = "13" ), "n14": errand.Node( ssh = "node14" ) } )
+errand.add_machine( "cinaps", ssh = "cinaps", store = "/workdir2/$USER/errand", slurm = errand.Slurm( ), nodes = {
+    "n22": errand.Node( "node22", has = [ errand.Gpu( 2, arch = "sm86", ram = "48G", cuda = "13.2" ), errand.Cpu( 56, "avx2" ) ] ),
+    "n14": errand.Node( ssh = "node14" ) } )
 ```
+
+**What a node behind a scheduler has is written in the user's file**, by errand, the first time a run arrives there: such a node cannot be
+asked before. Hugo: "je n'aime pas trop les infos cachées". Only in `~/.errand/errand-conf.py`, only where `has` is missing, once a node, said in
+a line; from then on the line is the user's: if the node shows something else, errand says so and changes nothing. A node declared by a loop:
+the line to add is printed. Until it is seen, a node is not excluded: a run that arrives where it does not suit notes what is there, and
+goes to the next.
+
+**How many cards is the run's to say** ( `--gpus 1`, `0-1`, `errand.require( gpus = … )` ), not the environment's: `needs = { "gpus": 1 }` for torch was
+untrue. A run that says nothing takes one card when its environment can use one and the place has one. A run with no card reserved sees none.
+
+**A language's own files are the authority.** `Project.toml` and `Manifest.toml`, `Cargo.toml` and `Cargo.lock` say the packages, and the language's
+tool installs them before a run; they also say the version of the language. `errand-envs.lock` keeps the rest. A lock the tool has to write is
+handed back to the project. A directory that has such files and declares nothing has an environment ( ADR 0054 ).
+
+**Where a language comes from, in order**: the place's own, if it is the version wanted; what its site has ready to be unpacked ( Julia ), kept
+in errand's store by its hash; the packages that bring it ( Rust ). The version wanted is the one the locks have, so that every place has the
+same; with nothing locked, one that suits what is asked. The version is settled where the command is typed, for all systems at once, and the
+machine fetches exactly that. Behind a scheduler nothing is taken of the nodes: what answers is the login node.
 
 **errand finds the means**: *direct* ( the environment built there ), *image*, *modules*. A means is a base to which errand adds what is
 missing: nothing, an image or a `.def`, modules. Hugo: "L'idéal serait qu'errand trouve seul le mieux à faire si on ne précise pas, et qu'il
@@ -49,16 +76,17 @@ pip  = [ "optax", errand.when( "cuda >= 13", "jax[cuda13]", otherwise = "jax" ) 
 vars = { "G2K_DATASETS": errand.when( "machine = lmo", "/data/guitar_2000/datasets", otherwise = "data/datasets" ) }
 ```
 
-It is about what errand knows of the place: `macos`, `linux`, `windows`, `arm64`, `x86_64`, `cuda` ( a card whose driver goes to that CUDA ),
-`machine` ( the machine or the node, by its name ). `,` between two means both.
+It is about what errand knows of the place: `macos`, `linux`, `windows`, `arm64`, `x86_64`, `gpu`, `cuda` ( a card whose driver goes to that CUDA ),
+`sm >= 75`, `gpu_ram >= 24G`, the instructions of the processor ( `avx2`, `avx512vl`, `neon` ), `machine` ( the machine or the node, by its name ).
+`,` between two means both. These are the words of `needs` too.
 
-**A compiler is asked by its language**, `"c++23"`, `"c"`, `"fortran"`, `"cuda"`, and not by a program's name: Hugo, "on veut un compilateur
+**A compiler is asked by its language**, `Cpp( 23 )`, `C( )`, `Fortran( )`, `Cuda( )`, and not by a program's name: Hugo, "on veut un compilateur
 c++ […] errand devrait justement nous dire si le compilateur s'appelle vc++ ou g++ ou clang++". errand installs it, the same version
 everywhere, unless the means brings one; it says to the run where it is, `$CXX`, `$CC`, `$FC`, `$CUDACXX`, and of which family,
 `$ERRAND_CXX_KIND` ( `gcc`, `clang`, `msvc` ), since their flags differ. conda-forge's `cxx-compiler` does not set `$CXX` ( checked on macOS
 and node14: empty ), so errand does.
 
-**Packages have no manager in their name.** `packages = [ "cmake", "gmp" ]`: errand chooses who installs them. The names are those of
+**Packages have no manager in their name.** `errand.Packages( "cmake", "gmp" )`: errand chooses who installs them. The names are those of
 conda-forge's catalogue, the one that covers Linux, macOS and Windows with no administrator; a prefix names the manager when it matters,
 `"conda:pytorch=2.14.1=*cuda129*"`. What is already there is recognised by looking for it ( a program in the PATH, a library `pkg-config`
 knows ), so that a machine with no conda needs none for what it has. The neutral names of PEP 725 ( a draft; its table, PEP 804, deferred )
@@ -89,24 +117,33 @@ in what order a command is wrapped. They are no more what one writes.
 - **A new resolution keeps the lock's versions**, of the same environment in another place or before a change: uv takes them as preferences,
   micromamba is asked for them first, and again without them when they cannot be had together. Before it, node14 had Python 3.13.5 and the Mac
   3.13.18. The lock keeps what an environment comes to for every answer of its conditions, whichever machine writes it.
-- **A node of a scheduler says its `cuda`** when it has cards: it cannot be asked, and the login node would answer for another machine.
+- **`cuda >= 13` is what `Cuda( ">=13.3" )` needs**: a driver runs what a compiler of the same major version makes.
+- **On macOS the compiler is `clangxx`, not `cxx-compiler`**: the latter brings clang 21 there, whose ThreadSanitizer crashes on macOS 27 ( a
+  test of loom's; four lines are enough ), the former clang 23. On Linux it is g++, and nothing changes.
+- **An instruction implies others** ( `avx2`: `fma`, `bmi2`… ): the file says the fewest.
+- **The version of Rust is not written when none is asked** and the machine's own is taken: the first place that has to install it settles it,
+  and the others then take the same.
+- **A file of a language is started by it** ( `errand.Script( ".jl", [ "julia", "{file}", "{args}" ] )` ): until then, only Python's were.
 - **A run that does not say its processors gets its part of the node**, those that go with its cards. Slurm's default is one.
 - **The variables of a machine come under the project's.**
 
 ## Steps
 
-1. Named fields, `Machine`, `Node`, `errand.when`, what a machine has, the direct means.
-2. Compilers and packages.
-3. Images, and who makes them.
-4. Modules. ( PyTorch from a module can only be checked on Jean Zay, in maintenance on 17/12/2026. )
-5. Builds.
-6. Windows.
-7. The files of every project written again, at once, when Jean Zay is checked; lists of layers are then refused, with what to write.
+1. Modules: Python, C, C++, Fortran, CUDA, packages; `Machine`, `Node`, `errand.when`; the direct means. Done.
+2. Processors and cards: what each place has, the choice of a node, cards reserved and visible, `has` written. Done.
+3. Languages with tools of their own: Julia, Rust. Done.
+4. A real project written again in a copy ( loom ), looked at by Hugo.
+5. Images, and who makes them; modules of a cluster; builds; Windows.
+6. Jean Zay. ( PyTorch from a module can only be checked there; in maintenance on 17/12/2026. )
+7. The files of every project written again, at once; lists of layers are then refused, with what to write. Only then is it installed.
 
 Until the last step both are read, so that a project runs as before.
 
 ## Considered options
 
+- **Named fields** for each kind of need: a field of `Env` for every language to come, in errand's own code.
+- **What a node has, kept in a file of errand's**: hidden; where the machine is declared is where one reads it.
+- **A `Project.toml` read by errand**, which would resolve it: another resolution than the one Julia makes.
 - **An environment per machine and means**, as today: what it costs is above.
 - **A dictionary of errand's for system packages**: a table to keep, and another version on each system.
 - **The machine's own compiler when it suits**: lighter ( about 1 GB less per machine ), but lmo would compile with g++ 15.2, cinaps with 14.2

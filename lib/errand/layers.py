@@ -26,8 +26,8 @@ class Vars( Layer ):
 
 
 @dataclass( init = False )
-class Module( Layer ):
-    """Lmod / environment modules: how a cluster picks a toolchain. `Module( "gcc/13", "openmpi" )`"""
+class ModuleLoad( Layer ):
+    """`module load` ( Lmod, environment modules ): how a cluster picks a toolchain. `ModuleLoad( "gcc/13", "openmpi" )`"""
     names: list
 
     def __init__( self, *names ):

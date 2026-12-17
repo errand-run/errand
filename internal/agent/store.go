@@ -27,7 +27,7 @@ const (
 
 // StoreEntry: one thing of the store
 type StoreEntry struct {
-	Kind     string  `json:"kind"` // conda, uv, image, windows
+	Kind     string  `json:"kind"` // conda, uv, archive, image, windows
 	Path     string  `json:"path"`
 	Name     string  `json:"name"` // as a person reads it: the layer that made it, when it is known
 	Size     int64   `json:"size"`
@@ -86,7 +86,7 @@ func storeEntries(now time.Time, unused float64, drop bool) []StoreEntry {
 		e.Due = !e.Declared && !e.busy && e.Days >= days
 		out = append(out, e)
 	}
-	for _, kind := range []string{"mamba", "uv"} {
+	for _, kind := range []string{"mamba", "uv", "archive"} {
 		records, _ := filepath.Glob(filepath.Join(storeDir(kind), "*.json"))
 		for _, path := range records {
 			var rec storeRecord
@@ -107,7 +107,7 @@ func storeEntries(now time.Time, unused float64, drop bool) []StoreEntry {
 				days = storeReplacedDays
 			}
 			lock := filepath.Join(storeDir(rec.Kind), rec.ID+".lock")
-			add(StoreEntry{Kind: map[string]string{"mamba": "conda", "uv": "uv"}[kind], Path: prefix, Size: kit.TreeSize(prefix), Replaced: rec.Replaced,
+			add(StoreEntry{Kind: map[string]string{"mamba": "conda", "uv": "uv", "archive": "archive"}[kind], Path: prefix, Size: kit.TreeSize(prefix), Replaced: rec.Replaced,
 				busy: dirlock.InUse(prefix) || dirlock.Held(lock, dirlock.How{}), lock: lock}, used, days)
 		}
 	}
@@ -166,7 +166,7 @@ func tidyStore(entries []StoreEntry, dry bool) []string {
 			continue
 		}
 		switch e.Kind {
-		case "conda", "uv":
+		case "conda", "uv", "archive":
 			if !removeUnused(e, func() {
 				_ = os.Remove(filepath.Join(e.Path, builtMark)) // no longer complete: no setup takes it from now on
 				if aside := e.Path + ".gone"; os.Rename(e.Path, aside) == nil {
@@ -267,6 +267,8 @@ func usesOf(stack []project.Layer, root string) []string {
 					out = append(out, filepath.Dir(filepath.Dir(ref.Overlay)))
 				}
 			}
+		case l.Type() == "Archive":
+			out = append(out, layer.ArchivePrefix(l))
 		case l.Type() == "Apptainer":
 			if image := layer.ImageOf(l, root); image != "" && layer.InStore(image) {
 				out = append(out, image)

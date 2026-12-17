@@ -18,11 +18,12 @@ const ValuesMost = 100 << 10
 // LaunchSpec is what a run is, said before it exists.
 type LaunchSpec struct {
 	V       int      `json:"v"`
-	Root    string   `json:"root"`    // the project, where it runs ( as ssh's `cd` reads it: from the home folder )
-	Outputs string   `json:"outputs"` // where errand writes for it; "": `errand-outputs` in the root
-	Cwd     string   `json:"cwd"`     // where the command starts: from the root, unless absolute
-	File    string   `json:"file"`    // the target, from the root, when it is a file of the project
-	Words   []string `json:"words"`   // the target, and what is the target's
+	Root    string   `json:"root"`             // the project, where it runs ( as ssh's `cd` reads it: from the home folder )
+	Outputs string   `json:"outputs"`          // where errand writes for it; "": `errand-outputs` in the root
+	Cwd     string   `json:"cwd"`              // where the command starts: from the root, unless absolute
+	File    string   `json:"file"`             // the target, from the root, when it is a file of the project
+	Words   []string `json:"words"`            // the target, and what is the target's
+	Starts  []string `json:"starts,omitempty"` // what starts the target when it is a file of a language: `julia`
 	Env     string   `json:"env"`
 	// the checkouts it takes ( ADR 0056 ); and what the project is, for a run elsewhere: its copy there has no git
 	Checkouts []project.Checkout `json:"checkouts,omitempty"`
@@ -75,6 +76,7 @@ type LaunchSpec struct {
 	Values   map[string]any    `json:"values,omitempty"` // the plain values of the errand-conf.py files ( ADR 0055 )
 	BuildDir string            `json:"build_dir,omitempty"`
 	Requires *project.Requires `json:"requires,omitempty"`
+	Assumes  map[string]bool   `json:"assumes,omitempty"` // what its environment took for true of a node nobody had seen ( ADR 0057 )
 	Missing  string            `json:"missing,omitempty"` // what to say when its program is not there
 	Out      string            `json:"out,omitempty"`     // its directory, under another tree than the outputs' runs, or as a pattern
 	Mem      string            `json:"mem,omitempty"`     // a ceiling on its memory, where the system can hold one

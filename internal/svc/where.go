@@ -24,7 +24,7 @@ func (s ServiceSpec) Where() (project.Layer, ServiceSpec, error) {
 	}
 	for _, l := range on {
 		switch l.Type() {
-		case "Vars", "Module", "Venv", "Uv", "Micromamba", "Conda":
+		case "Vars", "ModuleLoad", "Venv", "Uv", "Micromamba", "Conda", "Archive", "Prepare":
 		case "Ssh":
 			return nil, s, fmt.Errorf("a server is reached by one machine: Ssh comes first, once ( Ssh( …, jump = … ) goes through another )")
 		default:

@@ -45,7 +45,7 @@ func buildDirMain(t *reach.Term, args []string) int {
 	}
 	envName, e, err := doc.Env(env)
 	if err == nil {
-		err = lookedAt(t, doc, false).ready(envName)
+		err = lookedAt(newSurvey(t, doc), false).ready(envName)
 	}
 	if err != nil {
 		t.Sayln("errand:", err)

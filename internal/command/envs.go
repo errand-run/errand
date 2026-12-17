@@ -89,9 +89,10 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 		t.Sayln("errand:", err)
 		return 1
 	}
+	where := newSurvey(t, doc)
 	if len(on) > 0 { // the environments on those machines ( ADR 0052 )
 		o := runOptions{envs: names, on: on, flags: map[string][]string{}}
-		all, err := envsToChoose(doc, &o)
+		all, err := envsToChoose(where, &o)
 		if err != nil {
 			t.Sayln("errand:", err)
 			return 1
@@ -132,9 +133,9 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 			return 1
 		}
 	}
-	checkouts := newCheckouts(t, doc, published, false)
+	checkouts := newCheckouts(where, published, false)
 	if verb == "envs" {
-		checkouts = lookedAt(t, doc, published)
+		checkouts = lookedAt(where, published)
 	}
 	if verb == "envs" {
 		var above []string

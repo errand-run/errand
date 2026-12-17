@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/errand-run/errand/internal/dirlock"
+	"github.com/errand-run/errand/internal/download"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/project"
@@ -65,7 +66,8 @@ type setting struct {
 	say           func(string)         // errand's own words about it
 	tell          func(map[string]any) // what whoever drives is to know: a resolution for the project's lock
 	force, dryRun bool
-	stop          <-chan struct{} // closed when whoever asked no longer wants it
+	stop          <-chan struct{}            // closed when whoever asked no longer wants it
+	want          func(download.Want) func() // a run's: what this machine has no way to is asked of whoever follows it
 }
 
 func (s setting) records() string { return filepath.Join(s.outputs, "builds", "records") }
@@ -86,10 +88,16 @@ func (s setting) line(text string, out io.Writer) (int, string) {
 			return 127, err.Error()
 		}
 	}
-	cmd.Dir = s.root
 	if s.environ != nil {
 		cmd.Env = s.environ
 	}
+	return s.started(cmd, out)
+}
+
+// started: a command run from the project's root until it ends, or until whoever asked no longer wants it -> its exit code, what
+// it printed
+func (s setting) started(cmd *exec.Cmd, out io.Writer) (int, string) {
+	cmd.Dir = s.root
 	cmd.SysProcAttr = system.Apart()
 	var said strings.Builder
 	if out != nil {
@@ -479,6 +487,12 @@ func ensure(stack []project.Layer, s setting) error {
 	}
 	said := false
 	for _, a := range artefacts {
+		if own, ok := s.ofLanguage(a, stack); ok { // what a language's own site and tool bring ( ADR 0057 )
+			if err := own.ensure(); err != nil {
+				return err
+			}
+			continue
+		}
 		if layer.StoreOwned(a.Layer) { // errand's, in its store ( ADR 0044 )
 			ensure := s.ensureMamba
 			if a.Layer.Type() == "Uv" {
@@ -621,6 +635,13 @@ func stateOf(stack []project.Layer, s setting) string {
 	artefacts := layer.Artefacts(stack)
 	found := map[string]bool{}
 	for _, a := range artefacts {
+		if own, ok := s.ofLanguage(a, stack); ok {
+			if state := own.state(); state != "ok" {
+				return state
+			}
+			found["ok"] = true
+			continue
+		}
 		if layer.StoreOwned(a.Layer) {
 			switch state := s.stateOfMamba(a); state {
 			case "ok":

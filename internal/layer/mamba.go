@@ -309,7 +309,8 @@ func requirementName(r string) string {
 // Lock: the file of resolutions of a project. JSON, indented and sorted: yaml reads it too.
 type Lock struct {
 	Format string                 `json:"format"`
-	Envs   map[string]*LockedDecl `json:"environments"` // by the hash of their declaration
+	Envs   map[string]*LockedDecl `json:"environments"`    // by the hash of their declaration
+	Tools  map[string]LockedTool  `json:"tools,omitempty"` // `julia 1.11`: what its language takes
 }
 
 // LockedDecl: what one declaration came to, machine by machine
@@ -352,7 +353,7 @@ func (r *Resolution) Identify() {
 
 // ReadLock: the lock of the project at `root`; an empty one when it has none
 func ReadLock(root string) (*Lock, error) {
-	l := &Lock{Format: lockFormat, Envs: map[string]*LockedDecl{}}
+	l := &Lock{Format: lockFormat, Envs: map[string]*LockedDecl{}, Tools: map[string]LockedTool{}}
 	data, err := os.ReadFile(filepath.Join(root, LockName))
 	if errors.Is(err, os.ErrNotExist) {
 		return l, nil
@@ -365,6 +366,9 @@ func ReadLock(root string) (*Lock, error) {
 	}
 	if l.Envs == nil {
 		l.Envs = map[string]*LockedDecl{}
+	}
+	if l.Tools == nil {
+		l.Tools = map[string]LockedTool{}
 	}
 	return l, nil
 }
@@ -388,7 +392,7 @@ func (l *Lock) Has(decl, id string) bool {
 			}
 		}
 	}
-	return false
+	return l.hasArchive(id)
 }
 
 // Add: a resolution of a declaration, unless it is there -> whether it was added
@@ -520,6 +524,12 @@ func (m Machine) meets(spec string, needed bool) bool {
 	}
 	return true
 }
+
+// VersionMatches: a version against what is asked of one: `1.11` is any of 1.11, `>=1.10,<2`, `==1.11.9`
+func VersionMatches(v, spec string) bool { return versionMatches(v, spec) }
+
+// CompareVersions: which of two is the later: 1, -1, or 0
+func CompareVersions(a, b string) int { return compareVersions(a, b) }
 
 // versionMatches: a version against a conda match spec's version part -- `|` or, `,` and, `>=`, `<`, `==`, `!=`, `=`,
 // a glob. Anything else does not match: the machine then resolves for itself, which costs a resolution, never a wrong
@@ -735,7 +745,7 @@ func wrapMamba(l project.Layer, c Command, ctx Context) (Command, error) {
 	} else if ctx.getenv("CONDA_PREFIX") == ref.Prefix {
 		return c, nil // already active: nothing to wrap
 	}
-	told := toldCompilers(Command{under(c.Argv, python), c.Env}, compilerVars(l, ref.Prefix))
+	told := toldPrograms(Command{under(c.Argv, python), c.Env}, programVars(l, ref.Prefix))
 	argv := []string{ref.Exe, "run", "-r", filepath.Join(MambaStore(), "root"), "-p", ref.Prefix}
 	return Command{append(argv, told.Argv...), c.Env}, nil
 }

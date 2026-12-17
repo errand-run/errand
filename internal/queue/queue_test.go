@@ -512,3 +512,31 @@ func TestDescribe(t *testing.T) {
 		t.Errorf("%q", lines)
 	}
 }
+
+// a run that asked for no card sees none of those of the machine: it would be in the way of whoever reserved them ( ADR 0057 )
+func TestNoCardAskedNoCardSeen(t *testing.T) {
+	q := machine(t, Capacity{CPUs: 8, RAM: 1000, GPUs: 2})
+	seen := func(q *Queue, r Request) (string, bool) {
+		g, err := q.Acquire(context.Background(), r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer g.Release()
+		v, said := g.Env()["CUDA_VISIBLE_DEVICES"]
+		return v, said
+	}
+	if v, said := seen(q, Request{Needs: Needs{CPUs: 1}}); v != "" || !said {
+		t.Errorf("it sees %q", v)
+	}
+	if v, _ := seen(q, Request{Needs: Needs{GPUs: 1}}); v != "0" {
+		t.Errorf("it sees %q", v)
+	}
+	for what, r := range map[string]Request{"the machine whole": {Exclusive: true}, "no queue": {NoQueue: true}} {
+		if v, said := seen(q, r); said && v == "" {
+			t.Errorf("%s: it sees no card", what)
+		}
+	}
+	if _, said := seen(machine(t, Capacity{CPUs: 8, RAM: 1000}), Request{Needs: Needs{CPUs: 1}}); said {
+		t.Error("told of cards on a machine that has none")
+	}
+}

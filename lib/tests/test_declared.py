@@ -231,7 +231,7 @@ errand.runners.replace( errand.Catch2( dir = "cpp", build = "make" ) )
 del errand.runners[ "cargo" ]
 ''' ) as root:
         got = D.document( root )[ "runners" ]
-        assert sorted( got ) == [ "bench", "catch2", "errand", "executable", "pytest", "python" ], got
+        assert sorted( got ) == [ "bench", "catch2", "errand", "executable", "julia", "pytest", "python" ], got
         assert got[ "bench" ][ "takes" ][ "dirs" ] == [ "bench" ] and got[ "bench" ][ "zones" ] == { "/htmlcov": "back" }
         assert got[ "catch2" ][ "build" ] == [ "make" ] and got[ "bench" ][ "type" ] == "Pytest"
 

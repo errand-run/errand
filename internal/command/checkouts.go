@@ -22,12 +22,14 @@ type checkoutsOf struct {
 	all   layer.Checkouts
 	quiet bool
 	looks bool // the command only says what there is: it writes nothing in the project
+	where *survey
 	said  map[string]bool
 	taken map[string]project.Checkout // by path: as they are now
 }
 
-func newCheckouts(t *reach.Term, doc *project.Document, published, quiet bool) *checkoutsOf {
-	c := &checkoutsOf{t: t, doc: doc, quiet: quiet, said: map[string]bool{}, taken: map[string]project.Checkout{}}
+func newCheckouts(where *survey, published, quiet bool) *checkoutsOf {
+	doc := where.doc
+	c := &checkoutsOf{t: where.t, doc: doc, where: where, quiet: quiet, said: map[string]bool{}, taken: map[string]project.Checkout{}}
 	if !published {
 		c.all = layer.CheckoutsOf(doc)
 	}
@@ -35,9 +37,9 @@ func newCheckouts(t *reach.Term, doc *project.Document, published, quiet bool) *
 }
 
 // lookedAt: the same, for a command that only looks
-func lookedAt(t *reach.Term, doc *project.Document, published bool) *checkoutsOf {
-	c := newCheckouts(t, doc, published, true)
-	c.looks = true
+func lookedAt(where *survey, published bool) *checkoutsOf {
+	c := newCheckouts(where, published, true)
+	c.looks, where.looks = true, true
 	return c
 }
 
@@ -59,9 +61,24 @@ func (c *checkoutsOf) ready(name string) error {
 	if len(env.Takes) > 0 { // ( chosen twice )
 		return nil
 	}
-	env, err := means.Lower(name, env, placeFor(c.t, c.doc, env))
+	asked := env
+	env, err := means.Lower(name, env, c.where.place(env))
 	if err != nil {
 		return err
+	}
+	for _, w := range env.Without {
+		c.say(name + " is made without " + w)
+	}
+	for _, p := range env.Found {
+		c.say(name + " takes the machine's " + p)
+	}
+	c.where.sizes(env, asked)
+	if c.where.ranged {
+		f, err := c.where.facts(asked)
+		if err != nil {
+			return err
+		}
+		env.Cards = f.Cards
 	}
 	env, took, said := c.all.Dress(env)
 	for _, s := range said {

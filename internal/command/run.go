@@ -67,6 +67,7 @@ type runOptions struct {
 	ranks            int            // --ranks: how many processes of the program
 	exclusive, batch bool
 	needs            queue.Needs
+	cards            *cardsAsked  // --gpus: none, 0, even where its environment can use one; a range, `0-2`: as many as there are where it runs
 	pull             []string     // --pull DIR: what else a run elsewhere brings back, from the project's root
 	data             []string     // --data ADDRESS: what the run reads, copied where it runs before it takes its turn ( ADR 0045 )
 	jobs             int          // -j N: how many runs of the command at a time
@@ -74,6 +75,9 @@ type runOptions struct {
 	words            []string     // the targets, and what is theirs
 	files            *launchFiles // the files every push of the command sends, taken when it is given ( ADR 0046 )
 }
+
+// cardsAsked: how many cards a command says its runs take
+type cardsAsked struct{ least, most int }
 
 // several: a value, split into several under `--grid=SEP`. Without a grid a value is one value; a comma where it
 // cannot be one -- an environment's name, a tag's value -- is an error that says how to ask for the grid.
@@ -209,13 +213,17 @@ func parseRun(args []string) (runOptions, error) {
 					err = fmt.Errorf("-j %s: how many runs at a time, 1 or more", v)
 				}
 			}
-		case name == "--gpus" || name == "--cpus" || name == "--ram" || name == "--gpu-ram":
+		case name == "--gpus":
+			if v, err = take(); err == nil {
+				o.cards = &cardsAsked{}
+				o.cards.least, o.cards.most, err = kit.GPURange(v)
+				o.needs.GPUs = o.cards.least
+			}
+		case name == "--cpus" || name == "--ram" || name == "--gpu-ram":
 			if v, err = take(); err == nil {
 				var one queue.Needs
 				if one, _, _, err = kit.NeedsFrom([]string{name, v}); err == nil {
 					switch name {
-					case "--gpus":
-						o.needs.GPUs = one.GPUs
 					case "--cpus":
 						o.needs.CPUs = one.CPUs
 					case "--ram":
@@ -327,9 +335,12 @@ type aRun struct {
 	when    time.Time // one stamp for the whole command, however many runs it turns into
 	envName string
 	env     project.Env
-	tags    map[string]any
-	words   []string // its target, and what is the target's
-	only    bool     // the command is this run alone
+	// what its environment was chosen with, to choose again where a node does not suit it
+	where     *survey
+	checkouts *checkoutsOf
+	tags      map[string]any
+	words     []string // its target, and what is the target's
+	only      bool     // the command is this run alone
 	// a set of a file's entries ( entries.go ): what it is filed under, what tells it from its siblings, its tool's
 	// report, the name it is shown by, and the place it runs in when the command reached it already
 	as, sel, shown string
@@ -414,7 +425,9 @@ func runMain(t *reach.Term, args []string) int {
 		t.Tee = f
 	}
 	// where: every environment that fits what was said, once per value of a tag asked for
-	declaredTags, err := envsToChoose(doc, &o)
+	where := newSurvey(t, doc)
+	where.ranged = o.cards != nil && o.cards.most > o.cards.least
+	declaredTags, err := envsToChoose(where, &o)
 	if err != nil {
 		t.Sayln("errand:", err)
 		return 1
@@ -440,7 +453,7 @@ func runMain(t *reach.Term, args []string) int {
 		t.Sayln("errand:", err)
 		return 1
 	}
-	checkouts := newCheckouts(t, doc, o.noCheckout, o.quiet)
+	checkouts := newCheckouts(where, o.noCheckout, o.quiet)
 	for _, c := range choices {
 		if err := checkouts.ready(c.Env); err != nil {
 			t.Sayln("errand:", err)
@@ -495,13 +508,13 @@ func runMain(t *reach.Term, args []string) int {
 	var runs []aRun
 	for _, name := range names {
 		for _, c := range choices {
-			runs = append(runs, aRun{t: t, o: o, doc: doc, cwd: cwd, envName: c.Env, env: doc.Envs[c.Env], tags: c.Tags,
+			runs = append(runs, aRun{t: t, o: o, doc: doc, where: where, checkouts: checkouts, cwd: cwd, envName: c.Env, env: doc.Envs[c.Env], tags: c.Tags,
 				words: append([]string{name}, rest...)})
 		}
 	}
 	if len(held) > 0 {
 		for _, c := range choices {
-			base := aRun{t: t, o: o, doc: doc, cwd: cwd, when: when, envName: c.Env, env: doc.Envs[c.Env], tags: c.Tags, only: len(choices) == 1}
+			base := aRun{t: t, o: o, doc: doc, where: where, checkouts: checkouts, cwd: cwd, when: when, envName: c.Env, env: doc.Envs[c.Env], tags: c.Tags, only: len(choices) == 1}
 			sets, code := base.entries(held, rest)
 			if code != 0 {
 				return code
@@ -660,7 +673,7 @@ func epilogue(t *reach.Term, o runOptions, runs []aRun) {
 }
 
 // needs: what a run takes of its machine -- what its environment says every run in it takes, and, over it, what the
-// command line asks ( ADR 0014 )
+// command line asks ( ADR 0014 ); one card in an environment that can use it, for a run that says nothing ( ADR 0057 )
 func (r aRun) needs() queue.Needs {
 	n := r.o.needs
 	said := func(name string) string {
@@ -693,6 +706,12 @@ func (r aRun) needs() queue.Needs {
 			n.CPUs = one.CPUs
 		}
 	}
+	if r.o.cards != nil && r.env.Cards > n.GPUs {
+		n.GPUs = min(r.o.cards.most, r.env.Cards)
+	}
+	if r.env.UsesCard && n.GPUs == 0 && n.GPURam.IsZero() && r.o.cards == nil { // ( it can use one, and there is one )
+		n.GPUs = 1
+	}
 	return n
 }
 
@@ -705,8 +724,8 @@ func (r aRun) notStarted(why string) int {
 	return 1
 }
 
-// run: the run started, followed to its end -> its exit code
-func (r aRun) run() int {
+// launched: the run started, followed to its end -> its exit code
+func (r aRun) launched() int {
 	t, o, doc, root := r.t, r.o, r.doc, r.doc.Root
 	cwd := r.cwd
 	if rel, err := filepath.Rel(root, cwd); err == nil && !strings.HasPrefix(rel, "..") {
@@ -735,13 +754,15 @@ func (r aRun) run() int {
 	project.MarkOutputs(doc.OutputsDir(), doc.Root) // ( a run found in the store leads back to its project )
 	spec := runinfo.LaunchSpec{V: 1, Root: root, Outputs: doc.OutputsDir(), Cwd: cwd, Words: r.words, Env: r.envName,
 		Stack: r.env.Stack, Tags: r.tags, Params: params, When: kit.Seconds(r.when), Label: label, Own: o.own, Needs: o.needs,
-		Exclusive: o.exclusive, NoQueue: o.noQueue, Keep: o.batch, Batch: o.batch, NoSetup: o.noSetup, Verbose: o.verbose, Time: o.time, Ranks: o.ranks, Checkouts: r.env.Takes}
+		Exclusive: o.exclusive, NoQueue: o.noQueue, Keep: o.batch, Batch: o.batch, NoSetup: o.noSetup, Verbose: o.verbose, Time: o.time, Ranks: o.ranks, Checkouts: r.env.Takes, Assumes: r.env.Assumes}
 	if !o.batch { // nobody types to a run that is launched and left: pipes, its input ended
 		spec.Tty = ttyOf(t, o.plain)
 	}
 	if r.as != "" || r.aside != "" { // what a file holds: started from the project's root, where its files are named from
 		spec.As, spec.Sel, spec.Shown, spec.Report, spec.Aside, spec.Cwd = r.as, r.sel, r.shown, r.report, r.aside, ""
 		spec.Redo = r.redo
+	} else {
+		spec.Starts = runinfo.Starts(doc.Runners, r.words[0])
 	}
 	spec.Out, spec.Mem, spec.Needs = o.out, o.mem, r.needs()
 	if o.raw && spec.Tty != nil {
@@ -1253,7 +1274,8 @@ func ending(t *reach.Term, note runinfo.RunNote, o view, cwd string, code int) i
 // envsToChoose: the environments a command chooses among, with the tags of each. With `--on`, those of the project that do
 // not say where they run, each on every machine asked ( ADR 0052 ): `--env torch --on lmo` is the environment `lmo-torch`,
 // and `--on lmo` alone the project's default there.
-func envsToChoose(doc *project.Document, o *runOptions) (map[string]map[string]any, error) {
+func envsToChoose(where *survey, o *runOptions) (map[string]map[string]any, error) {
+	doc := where.doc
 	out := map[string]map[string]any{}
 	if len(o.on) == 0 {
 		for name, e := range doc.Envs {
@@ -1267,7 +1289,7 @@ func envsToChoose(doc *project.Document, o *runOptions) (map[string]map[string]a
 	for name := range doc.Envs {
 		byTags[name] = doc.ByTags(name)
 	}
-	composed, err := doc.On(o.on, project.Share{GPUs: float64(o.needs.Normalized(1).GPUs), CPUs: o.needs.CPUs})
+	composed, err := doc.On(o.on, o.envs, where.suits(o))
 	if err != nil {
 		return nil, err
 	}

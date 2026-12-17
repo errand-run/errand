@@ -1,0 +1,232 @@
+package command
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/errand-run/errand/internal/dirlock"
+	"github.com/errand-run/errand/internal/download"
+	"github.com/errand-run/errand/internal/layer"
+	"github.com/errand-run/errand/internal/means"
+	"github.com/errand-run/errand/internal/project"
+	"github.com/errand-run/errand/internal/reach"
+	"github.com/errand-run/errand/internal/system"
+)
+
+// toolbox: the programs of the place of an environment, and what the project's lock says of them ( ADR 0057 ). Which version is
+// taken is settled here, where the command is typed: every machine then takes the same
+type toolbox struct {
+	*survey
+	env project.Env
+}
+
+// There: behind a scheduler, the nodes may not have what the machine that answers has: nothing is taken of them
+func (b toolbox) There(finds []string) string {
+	if scheduledOn(b.env) != nil {
+		return ""
+	}
+	at := hostOf(b.env)
+	key := fmt.Sprint(b.env.Place, at, finds)
+	if said, ok := b.programs[key]; ok {
+		return said
+	}
+	b.programs[key] = b.askProgram(at, finds)
+	return b.programs[key]
+}
+
+func (b toolbox) askProgram(at *reach.HostSpec, finds []string) string {
+	if at == nil || at.IsHere() { // ( found as whoever types would )
+		return layer.ProgramVersion(finds, b.t.Environ)
+	}
+	l, err := reach.LinkTo(b.t, at)
+	if err != nil {
+		return ""
+	}
+	got, err := l.Ask(map[string]any{"op": "program", "words": finds})
+	if err != nil { // ( an agent that does not know the question )
+		return ""
+	}
+	said, _ := got["version"].(string)
+	return said
+}
+
+// lock: the project's, then that of where the environment is declared, above it
+func (b toolbox) Locked(key string) (layer.LockedTool, bool) {
+	for _, at := range []string{b.doc.Root, b.env.Above} {
+		if at == "" {
+			continue
+		}
+		if lock, err := layer.ReadLock(at); err == nil {
+			if t, ok := lock.Tools[key]; ok {
+				return t, true
+			}
+		}
+	}
+	return layer.LockedTool{}, false
+}
+
+func (b toolbox) Installed(env, pkg string) string {
+	lock, err := layer.ReadLock(b.doc.Root)
+	if err != nil || pkg == "" {
+		return ""
+	}
+	return lock.VersionsOf("micromamba:" + env).Of(pkg)
+}
+
+func (b toolbox) Keep(key string, tool layer.LockedTool) {
+	if b.looks {
+		return
+	}
+	release, _, err := dirlock.Take(lockOfLock(b.doc), dirlock.Me(layer.LockName, ""), dirlock.How{Wait: time.Minute})
+	if err == nil {
+		defer release()
+	}
+	lock, err := layer.ReadLock(b.doc.Root)
+	if err == nil {
+		lock.Tools[key] = tool
+		lock.KeepTools(b.asked())
+		err = lock.Write(b.doc.Root)
+	}
+	if err != nil {
+		b.t.Say("errand: " + layer.LockName + " could not be written: " + err.Error())
+		return
+	}
+	b.t.Say("  " + key + ": " + tool.Version + ", written into " + layer.LockName + " ( to commit )")
+}
+
+// asked: what the environments of the project ask, as the lock calls it
+func (b toolbox) asked() map[string]bool {
+	out := map[string]bool{}
+	for _, e := range append(b.doc.Bare(), b.env) {
+		for _, key := range means.ToolKeys(e, b.doc.Root) {
+			out[key] = true
+		}
+	}
+	return out
+}
+
+// Resolve: what the site of a tool has: the newest version wanted, for every system at once. A command that only looks asks
+// nobody: it is then not known which
+func (b toolbox) Resolve(key, wants string, a project.Archive) (layer.LockedTool, error) {
+	if b.looks {
+		return layer.LockedTool{}, nil
+	}
+	var tool layer.LockedTool
+	var err error
+	if a.Index != "" {
+		tool, err = b.fromIndex(wants, a)
+	} else {
+		tool, err = b.fromURL(key, wants, a)
+	}
+	if err != nil {
+		return tool, fmt.Errorf("%s: %w", key, err)
+	}
+	b.Keep(key, tool)
+	return tool, nil
+}
+
+// systems: those errand runs on, with the names a site has for them
+func systems(a project.Archive, each func(name, system, arch string)) {
+	called := func(names map[string]string, name string) string {
+		if said, ok := names[name]; ok {
+			return said
+		}
+		return name
+	}
+	for _, system := range []string{"linux", "macos", "windows"} {
+		for _, arch := range []string{"arm64", "x86_64"} {
+			each(system+"-"+arch, called(a.System, system), called(a.Arch, arch))
+		}
+	}
+}
+
+// indexed: a file of a version, as an index says it
+type indexed struct {
+	OS     string `json:"os"`
+	Arch   string `json:"arch"`
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
+}
+
+func (b toolbox) fromIndex(wants string, a project.Archive) (layer.LockedTool, error) {
+	text, _, err := b.fetched(a.Index)
+	if err != nil {
+		return layer.LockedTool{}, err
+	}
+	var index map[string]struct {
+		Files []indexed `json:"files"`
+	}
+	if err := json.Unmarshal(text, &index); err != nil {
+		return layer.LockedTool{}, fmt.Errorf("%s is not an index of versions: %v", a.Index, err)
+	}
+	out := layer.LockedTool{Archives: map[string]layer.LockedArchive{}}
+	for v := range index {
+		before := strings.Contains(v, "-") && !strings.Contains(wants, "-") // ( a release to come is asked for by its name )
+		if !before && layer.VersionMatches(v, wants) && (out.Version == "" || layer.CompareVersions(v, out.Version) > 0) {
+			out.Version = v
+		}
+	}
+	if out.Version == "" {
+		return out, fmt.Errorf("no version %s in %s", wants, a.Index)
+	}
+	systems(a, func(name, system, arch string) {
+		for _, f := range index[out.Version].Files {
+			packed := strings.HasSuffix(f.URL, ".tar.gz") || strings.HasSuffix(f.URL, ".tar.xz")
+			if packed && f.OS == system && f.Arch == arch && !strings.Contains(f.URL, "musl") {
+				out.Archives[name] = layer.LockedArchive{URL: f.URL, SHA256: f.SHA256}
+			}
+		}
+	})
+	return out, nil
+}
+
+// fromURL: a site with no index: the version is the one asked, and the file of this place's system is read once for its hash
+func (b toolbox) fromURL(key, wants string, a project.Archive) (layer.LockedTool, error) {
+	out, known := b.Locked(key)
+	out.Version = strings.TrimLeft(wants, "=")
+	if out.Version == "" || strings.ContainsAny(out.Version, "<>,!") {
+		return out, errors.New("its site has no index: the version is to be said exactly")
+	}
+	if !known || out.Archives == nil {
+		out.Archives = map[string]layer.LockedArchive{}
+	}
+	f, err := b.facts(b.env)
+	if err != nil {
+		return out, err
+	}
+	systems(a, func(name, system, arch string) {
+		if name != f.System+"-"+f.Arch {
+			return
+		}
+		url := strings.NewReplacer("{version}", out.Version, "{system}", system, "{arch}", arch).Replace(a.URL)
+		var sha string
+		if _, sha, err = b.fetched(url); err == nil {
+			out.Archives[name] = layer.LockedArchive{URL: url, SHA256: sha}
+		}
+	})
+	return out, err
+}
+
+// fetched: a file of the internet, read here -> what it holds, and its hash
+func (b toolbox) fetched(url string) ([]byte, string, error) {
+	scratch := filepath.Join(system.Cache(), "tmp")
+	if err := os.MkdirAll(scratch, 0o755); err != nil {
+		return nil, "", err
+	}
+	dir, err := os.MkdirTemp(scratch, "fetched-")
+	if err != nil {
+		return nil, "", err
+	}
+	defer os.RemoveAll(dir)
+	sha, err := download.FetchURL(url, dir, "file", "", b.t.Environ, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	text, err := os.ReadFile(filepath.Join(dir, sha, "file"))
+	return text, sha, err
+}

@@ -21,7 +21,7 @@ from .condition import When
 
 V = 1
 # What writes the document: raised when it says more than it did, so that a document kept by an older writer is made again.
-REV = 10
+REV = 12
 
 
 class Writer:
@@ -129,7 +129,7 @@ class Writer:
         prepare = None
         if env.prepare is not None:
             prepare, _ = self.stack( env.prepare, f"envs.{name}.prepare", env.tags, same = at )
-        asks = env.asks and { k: self.value( v, f"envs.{name}.{k}" ) for k, v in env.asks.said().items() }
+        asks = env.asks and self.value( env.asks.said(), f"envs.{name}" )
         return { "stack": stack, "prepare": prepare, "asks": asks, "provided": id( env ) in config.provided,
                  **{ k: self.value( getattr( env, k ), f"envs.{name}.{k}" ) for k in ( "tags", "tools", "needs" ) } }
 

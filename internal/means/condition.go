@@ -1,8 +1,11 @@
 package means
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -12,10 +15,15 @@ type Place struct {
 	Vars  map[string]any                  // the variables of everything that runs there
 	Named func(name string) bool          // whether it is that machine, or that node
 	Facts func() (Facts, error)           // what it has
+	Tools Toolbox                         // the programs it has, and those the project has fixed
+	Root  string                          // the project's root, where its files are read
+	env   string                          // the environment, as the lock names it
 	terms func(term string) (bool, error) // ( the answers given, when there is no place: see Variants )
+	// what was answered of a node nobody has seen, as if it were the best there is: a run checks it as it arrives there
+	assumed map[string]bool
 }
 
-var cudaTerm = regexp.MustCompile(`^cuda\s*(>=|<=|>|<|=)\s*([0-9.]+)$`)
+var orderTerm = regexp.MustCompile(`^(cuda|sm|gpu_ram)\s*(>=|<=|>|<|=)\s*([0-9.]+)\s*([GT]?)$`)
 
 // holds: whether a condition of `errand.when` holds there: all that its commas separate
 func (p Place) holds(condition string) (bool, error) {
@@ -39,24 +47,69 @@ func (p Place) term(term string) (bool, error) {
 	}
 	f, err := p.Facts()
 	if err != nil {
-		return false, fmt.Errorf("`errand.when( %q, … )`: what the machine has could not be asked: %w", term, err)
+		return false, fmt.Errorf("`%s`: what the machine has could not be asked: %w", term, err)
 	}
-	if m := cudaTerm.FindStringSubmatch(term); m != nil {
-		if f.Cuda == "" {
-			return false, nil
-		}
-		order := compareVersions(f.Cuda, m[2])
-		return map[string]bool{">=": order >= 0, "<=": order <= 0, ">": order > 0, "<": order < 0, "=": order == 0}[m[1]], nil
+	is, seen, err := f.answer(term)
+	if err == nil && !seen && p.assumed != nil {
+		p.assumed[term] = is
+	}
+	return is, err
+}
+
+// answer: whether a term is true of what a place has -> and false when nobody has seen it, the answer being then that of the
+// best there is
+func (f Facts) answer(term string) (is, seen bool, err error) {
+	if m := orderTerm.FindStringSubmatch(term); m != nil {
+		return f.compared(m[1], m[2], m[3], m[4])
 	}
 	switch term {
-	case "cuda":
-		return f.Cuda != "", nil
+	case "gpu", "cuda":
+		if f.CardUnseen {
+			return true, term == "gpu" && f.Cards > 0, nil
+		}
+		return f.Cards > 0 && (term == "gpu" || f.Card.Cuda != ""), true, nil
 	case "macos", "linux", "windows":
-		return f.System == term, nil
+		return f.System == term, true, nil
 	case "arm64", "x86_64":
-		return f.Arch == term, nil
+		return f.Arch == term, true, nil
 	}
-	return false, fmt.Errorf("`errand.when( %q, … )`: not a condition this errand knows", term)
+	if isInstruction(term) {
+		return f.CPUUnseen || allOf(f.Flags)[term], !f.CPUUnseen, nil
+	}
+	return false, true, fmt.Errorf("`%s`: not a condition this errand knows", term)
+}
+
+// compared: `cuda >= 13`, `sm >= 75`, `gpu_ram >= 24G`: false with no card, whatever is compared
+func (f Facts) compared(what, op, to, unit string) (is, seen bool, err error) {
+	if f.CardUnseen {
+		return strings.HasPrefix(op, ">"), false, nil
+	}
+	has := map[string]string{"cuda": f.Card.Cuda, "sm": strings.TrimPrefix(f.Card.Arch, "sm"), "gpu_ram": strconv.Itoa(f.Card.RAM)}[what]
+	if f.Cards == 0 || has == "" {
+		return false, true, nil
+	}
+	order := 0
+	if what == "gpu_ram" {
+		size, _ := strconv.ParseFloat(to, 64)
+		if unit == "T" {
+			size *= 1024
+		}
+		order = cmp.Compare(float64(f.Card.RAM), size)
+	} else {
+		order = compareVersions(has, to)
+	}
+	return map[string]bool{">=": order >= 0, "<=": order <= 0, ">": order > 0, "<": order < 0, "=": order == 0}[op], true, nil
+}
+
+// Unlike: what was assumed of a node before it was seen, and is not so
+func (f Facts) Unlike(assumed map[string]bool) []string {
+	var out []string
+	for _, term := range slices.Sorted(maps.Keys(assumed)) {
+		if is, seen, err := f.answer(term); err == nil && seen && is != assumed[term] {
+			out = append(out, map[bool]string{true: "", false: "not "}[assumed[term]]+term)
+		}
+	}
+	return out
 }
 
 // compareVersions: as far as the second goes: 13.2 is 13

@@ -286,7 +286,7 @@ func (j *job) run() {
 	dataThere := j.fetchData(env)
 	// its environment, built or brought up to date first: by this agent, whether or not who asked stays ( ADR 0035 )
 	if !j.spec.NoSetup {
-		st := setting{root: j.rec.Project, outputs: j.outputs, tags: j.rec.Tags, environ: env, say: j.note, tell: j.tell, stop: j.quit}
+		st := setting{root: j.rec.Project, outputs: j.outputs, tags: j.rec.Tags, environ: env, say: j.note, tell: j.tell, stop: j.quit, want: j.a.leaveWant}
 		built := j.spec.Stack
 		if box := containerAt(built); box >= 0 { // ( the image is this agent's to build; what is inside is its own agent's )
 			built = built[:box+1]

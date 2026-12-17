@@ -63,6 +63,10 @@ func Artefacts(stack []project.Layer) []Artefact {
 			if StoreOwned(l) {
 				out = append(out, Artefact{l, MambaLabel(l)})
 			}
+		case "Archive":
+			out = append(out, Artefact{l, archiveName(l)})
+		case "Prepare":
+			out = append(out, Artefact{l, "what " + strings.Join(l.Strings("files"), ", ") + " says"})
 		case "Apptainer", "Docker", "Podman":
 			if l.String("image") != "" || (l.Type() == "Apptainer" && l.String("recipe") != "") { // ( a layer that only names where to find an image has nothing of its own )
 				out = append(out, Artefact{l, containerName(l)})
@@ -166,7 +170,10 @@ func venvPython(p string) string {
 
 // Simple: whether what makes it, and what it looks like, are lines with no shell in them: single commands, which Windows
 // can start
-func (a Artefact) Simple() bool { return a.Layer.Type() == "Uv" }
+func (a Artefact) Simple() bool {
+	t := a.Layer.Type()
+	return t == "Uv" || t == "Archive" || t == "Prepare"
+}
 
 // Probe: a line whose exit code says whether the thing is there
 func (a Artefact) Probe(ctx Context) string {
@@ -221,7 +228,7 @@ func MissingOf(stack []project.Layer) project.Layer {
 func Check(stack []project.Layer) error {
 	for _, l := range stack {
 		switch l.Type() {
-		case "Vars", "Venv", "Module", "Wrap", "Uv", "Slurm", "Mpi", "Nix", "Guix", "Preload", "WindowsTools":
+		case "Vars", "Venv", "ModuleLoad", "Wrap", "Uv", "Slurm", "Mpi", "Nix", "Guix", "Preload", "WindowsTools", "Archive", "Prepare":
 		case "Missing": // what this machine lacks to reach the environment: said, rather than nothing declared
 			return ErrDeclared(MissingSays(l))
 		case "Apptainer":

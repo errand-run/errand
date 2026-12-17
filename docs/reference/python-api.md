@@ -397,27 +397,51 @@ errand.local_store = errand.Store( "/Volumes/Data/errand" )   # or the path alon
 errand's store here ( ADR 0050 ): where it keeps the project's runs, its snapshots and what it builds for it, under
 `projects/<project>/`, never in the tree of the sources. `errand runs path` says where the runs are.
 
-### envs, Env, default_env
+### add_env, envs, Env, default_env
 
 ```python
-errand.envs[ name ] = errand.Env( python = None, pip = [ ], packages = [ ], compilers = [ ], develop = [ ], vars = { }, needs = None, **tags )
+errand.add_env( name, *modules, vars = { }, **tags )       # errand.envs[ name ] = errand.Env( *modules, … )
 errand.envs[ name ] = errand.Env( stack = ( ), prepare = None, tools = None, needs = None, **tags )
 errand.project( default_env = "name" )          # optional: else the first one the project's file declares
 ```
 
-Declares an [environment](/guide/environments); the key is its name. `stack` is a list of
+Declares an [environment](/guide/environments), by what it needs ( [modules](/guide/environments#said-by-what-it-needs) ) or by its layers; the key is its name. `stack` is a list of
 [layers](/guide/layers/), outermost first: `Ssh` must be first, `Windows` and `WindowsBox` first or
 right after an `Ssh`. `prepare`, when given, is the list the [preparation](/guide/environments#preparing-then-running)
 goes through instead, on the same machine or on another one, whose build is then carried to the
 run's copy. `tools` names what the runners start there,
 where the usual name is wrong ( [Tools](/guide/environments#tools-an-environment-names) ). `needs` is what
-every run in it takes of the machine, under the command line: `{ "gpus": 1, "gpu_ram": "75%", "ram": "16G" }`,
+every run in an environment of layers takes of the machine, under the command line: `{ "gpus": 1, "gpu_ram": "75%", "ram": "16G" }`,
 with `cpus` and `exclusive` too ( [Three ways to ask](/guide/machine#three-ways-to-ask-one-claim) ). Keyword arguments are its [tags](/guide/tags). A name or a
 tag value cannot hold a comma. Only an `Env` can be stored.
 
-### machines, checkout, uses
+### Tool
 
 ```python
+class Samtools( errand.Tool ):
+    packages = [ "samtools{version}", "htslib" ]
+```
+
+A module of an environment, of one's own. `Tool( version = None, optional = False )`; its fields, all optional:
+
+| Field | What it says |
+|---|---|
+| `packages` | what brings it, by conda-forge's names; `{version}`: the version it takes |
+| `pip` | packages of PyPI |
+| `programs` | the variables that say where its programs are: `{ "CXX": "c++" }` |
+| `vars` | variables of the run; `{root}`, `{project}` ( the directory of its files ), `{caches}`; a list is a path, as `PATH` is one |
+| `needs` | what the place must have, as a condition of `errand.when`: `"cuda >= 13"` |
+| `gpu` | it can use a card |
+| `files`, `lock` | the files of the project that say what it needs of it, and the one its tool writes from them |
+| `versions` | `[ ( file, pattern, "==" or ">=" ), … ]`: where those say its version |
+| `prepare` | the command that installs what they say |
+| `finds` | the command that says the version of the one a machine has |
+| `archive` | `errand.Archive( index = … )` or `( url = … )`: where its site has it, ready to be unpacked |
+
+### add_machine, machines, checkout, uses
+
+```python
+errand.add_machine( "lmo", ssh = "lmo", store = "/data/errand", slurm = None, nodes = { }, has = [ ], vars = { } )
 errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]
 errand.checkout( path, name = None )     # from the directory of the file that says it
 errand.uses( "name", … )

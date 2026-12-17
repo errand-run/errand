@@ -40,12 +40,13 @@ local_store = None
 
 _LAZY = {
     "main": "launcher",
-    **dict.fromkeys( ( "configure", "project", "checkout", "uses", "Env", "envs", "machines", "providers" ), "config" ),
+    **dict.fromkeys( ( "configure", "project", "checkout", "uses", "Env", "add_env", "envs", "add_machine", "machines", "providers" ), "config" ),
     **dict.fromkeys( ( "Machine", "Node" ), "machine" ),
     "when": "condition",
+    **dict.fromkeys( ( "Tool", "Archive", "Python", "C", "Cpp", "Fortran", "Julia", "Rust", "Cuda", "Packages", "Gpu", "Cpu" ), "tools" ),
     **dict.fromkeys( ( "serve", "http", "Server", "ServeError" ), "servers" ),
-    **dict.fromkeys( ( "runners", "Runner", "Errand", "Pytest", "Catch2", "Cargo", "Python", "Executable" ), "runner" ),
-    **dict.fromkeys( ( "Vars", "Venv", "Micromamba", "Conda", "Uv", "Nix", "Guix", "Module", "Apptainer", "Docker", "Podman",
+    **dict.fromkeys( ( "runners", "Runner", "Errand", "Pytest", "Catch2", "Cargo", "Script", "Executable" ), "runner" ),
+    **dict.fromkeys( ( "Vars", "Venv", "Micromamba", "Conda", "Uv", "Nix", "Guix", "ModuleLoad", "Apptainer", "Docker", "Podman",
                        "Ssh", "Slurm", "Mpi", "Preload", "Missing", "Windows", "WindowsBox", "Store", "StoreDir" ), "layers" ),
 }
 
@@ -55,15 +56,16 @@ __all__ = [ "Args", "Lin", "Log", "Param", "Skipped", "Static", "bench", "build_
 
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:                # the same names, for whoever cannot follow `__getattr__`
-    from .config import Env, checkout, envs, machines, project, providers, uses
+    from .config import Env, add_env, add_machine, checkout, envs, machines, project, providers, uses
     from .launcher import main
     from .machine import Machine, Node
     from .condition import when
     from .layers import (
-        Apptainer, Conda, Docker, Guix, Micromamba, Missing, Module, Mpi, Nix, Podman, Preload, Slurm, Ssh, Store, StoreDir, Uv, Vars, Venv,
+        Apptainer, Conda, Docker, Guix, Micromamba, Missing, ModuleLoad, Mpi, Nix, Podman, Preload, Slurm, Ssh, Store, StoreDir, Uv, Vars, Venv,
         Windows, WindowsBox,
     )
-    from .runner import Cargo, Catch2, Errand, Executable, Pytest, Python, Runner, runners
+    from .runner import Cargo, Catch2, Errand, Executable, Pytest, Runner, Script, runners
+    from .tools import Archive, C, Cpp, Cpu, Cuda, Fortran, Gpu, Julia, Packages, Python, Rust, Tool
     from .servers import ServeError, Server, http, serve
 
 
@@ -73,6 +75,8 @@ _GONE = { **dict.fromkeys( ( "services", "Service", "http_json" ), "a server is 
 
 
 def __getattr__( name ):
+    if name == "Module":             # ( read until every project's file is written again: ADR 0057, its last step )
+        name = "ModuleLoad"
     if name in _GONE:
         raise AttributeError( f"errand.{name} is not read any more: {_GONE[ name ]}" )
     if name in _LAZY:

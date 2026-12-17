@@ -5,6 +5,7 @@
 package command
 
 import (
+	"os"
 	"path"
 	"path/filepath"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/errand-run/errand/internal/means"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
+	"github.com/errand-run/errand/internal/system"
 )
 
 // lockTaker: what writes a resolution said by an agent into the lock of the project `doc` declares -- nil without one
@@ -27,8 +29,14 @@ func lockTaker(t *reach.Term, doc *project.Document) func(any) {
 			Name        string           `json:"name"`
 			Project     string           `json:"project"` // the directory it was deduced from ( ADR 0054 ): its lock is there
 			Resolution  layer.Resolution `json:"resolution"`
+			File        string           `json:"file"` // a language's own lock, as its tool wrote it, and its text
+			Text        string           `json:"text"`
 		}
-		if reach.DecodeInto(payload, &got) != nil || got.Declaration == "" || got.Resolution.ID == "" {
+		if reach.DecodeInto(payload, &got) == nil && got.File != "" {
+			takeFile(t, doc, got.File, got.Text)
+			return
+		}
+		if got.Declaration == "" || got.Resolution.ID == "" {
 			return
 		}
 		at := filepath.Join(doc.Root, filepath.FromSlash(got.Project))
@@ -141,4 +149,21 @@ func takeLocked(t *reach.Term, doc *project.Document, decl string, from *layer.L
 // lockOfLock: what is held to write the project's lock: two that resolve at once each keep the other's
 func lockOfLock(doc *project.Document) string {
 	return filepath.Join(doc.OutputsDir(), "state", "envs-lock.lock")
+}
+
+// takeFile: the lock a language's own tool wrote where the project had none ( `Manifest.toml`, ADR 0057 ), put in the project. One
+// that is there by now is whoever wrote it's
+func takeFile(t *reach.Term, doc *project.Document, file, text string) {
+	if !filepath.IsLocal(filepath.FromSlash(file)) {
+		return
+	}
+	at := filepath.Join(doc.Root, filepath.FromSlash(file))
+	if _, err := os.Stat(at); err == nil {
+		return
+	}
+	if err := system.WriteWhole(at, []byte(text), 0o644); err != nil {
+		t.Say("errand: " + file + " could not be written: " + err.Error())
+		return
+	}
+	t.Say("  " + file + ": written ( to commit )")
 }

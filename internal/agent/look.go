@@ -5,6 +5,7 @@ package agent
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -12,6 +13,7 @@ import (
 	"github.com/errand-run/errand/internal/caches"
 	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
+	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/means"
 	"github.com/errand-run/errand/internal/queue"
 	"github.com/errand-run/errand/internal/reach"
@@ -66,7 +68,9 @@ func (a *Place) uiOp(req map[string]any, f *reach.FarChan) {
 	case "run_look": // a run's directory, in one answer: what is in it, and what was added to its output and its journal
 		f.Reply(runLook(kit.Text(req["path"]), req["out"], req["steps"]))
 	case "facts": // what a declaration's conditions are about ( ADR 0057 )
-		f.Reply(map[string]any{"ok": true, "facts": means.Here()})
+		f.Reply(map[string]any{"ok": true, "facts": factsAsked(kit.Text(req["node"]))})
+	case "program": // the version a program of this machine says it is ( ADR 0057 )
+		f.Reply(map[string]any{"ok": true, "version": layer.ProgramVersion(kit.Strs(req["words"]), nil)})
 	case "resources":
 		f.Reply(map[string]any{"ok": true, "resources": kit.Measure(), "host": queue.Host()})
 	case "history":
@@ -107,6 +111,21 @@ func (a *Place) uiOp(req map[string]any, f *reach.FarChan) {
 		_ = system.Signal(pid, syscall.SIGTERM)
 		f.Reply(map[string]any{"ok": true})
 	}
+}
+
+// factsAsked: what this machine has, or, of a node of its scheduler, what the scheduler says
+func factsAsked(node string) means.Facts {
+	f := means.Here()
+	if node == "" {
+		return f
+	}
+	return f.OfNode(nodeSaid(node))
+}
+
+// nodeSaid: what the scheduler says of one of its nodes; "" when it says nothing
+func nodeSaid(node string) string {
+	out, _ := exec.Command("scontrol", "show", "node", node).Output()
+	return string(out)
 }
 
 // bring: a run's directory, from the machine that has it, to its place here
