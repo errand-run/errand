@@ -138,3 +138,29 @@ printf 'a\n1\n2\n3\n4\n5\nRUN\n' > both.txt; echo run > clash.txt; echo run > pi
 		t.Errorf("settled: %q %q", l.out, l.err)
 	}
 }
+
+// A cache both sides have with the same contents and two dates is compared once; one that changed since, again
+func TestACacheIsNotReadAgain(t *testing.T) {
+	p := homePlace(t)
+	p.write("errand-conf.py", "import errand\nerrand.project( zones = { '/kept': 'cache' } )\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
+	p.write("kept/a.bin", "same")
+	p.write("job.sh", "#!/bin/sh\nrm -f kept/a.bin; printf same > kept/a.bin; touch -d '2020-01-01 00:00:00' kept/a.bin 2>/dev/null || touch -t 202001010000 kept/a.bin\n")
+	known := func() string {
+		t.Helper()
+		found, _ := filepath.Glob(filepath.Join(p.cache(), "projects", "*", "state", "sync", "*.same.json"))
+		if len(found) != 1 {
+			return ""
+		}
+		return read(t, found[0])
+	}
+	if o := p.errand("", "run", "--env", "box", "./job.sh"); o.code != 0 {
+		t.Fatalf("exit %d, %q", o.code, o.err)
+	}
+	if !strings.Contains(known(), "kept/a.bin") {
+		t.Fatalf("what was compared is not written down: %q", known())
+	}
+	p.write("job.sh", "#!/bin/sh\nrm -f kept/a.bin; printf more > kept/a.bin\n")
+	if o := p.errand("", "run", "--env", "box", "./job.sh"); o.code != 0 || !strings.Contains(o.err, "kept/a.bin") {
+		t.Errorf("changed over there, and not said: exit %d, %q", o.code, o.err)
+	}
+}

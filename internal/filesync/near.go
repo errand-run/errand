@@ -544,16 +544,27 @@ func push(l *reach.Link, localRoot string, from *Snapshot, remoteRoot string, se
 // a directory here that is something else over there stays as it is. `keep`: the paths are caches ( ADR 0012 ) --
 // only what is missing here comes, and a file here with other contents is a conflict, left as it is.
 func Pull(l *reach.Link, remoteRoot, localRoot string, paths []string, sel *Selection, keep bool, where string, say func(string)) (r *Report, err error) {
-	return pull(l, remoteRoot, localRoot, paths, sel, keep, false, where, say)
+	return pull(l, remoteRoot, localRoot, paths, sel, keep, false, nil, where, say)
+}
+
+// PullCaches: what a cache zone lacks here. What both sides have with the same contents and two dates is left with them ( a
+// date is when its side made it ); `known` is where the comparison is written down, not to read both again at every run.
+func PullCaches(l *reach.Link, remoteRoot, localRoot string, paths []string, sel *Selection, known, where string, say func(string)) (*Report, error) {
+	same := loadSamePairs(known)
+	r, err := pull(l, remoteRoot, localRoot, paths, sel, true, false, same, where, say)
+	if err == nil {
+		same.save()
+	}
+	return r, err
 }
 
 // PullBack: a pull from a project's copy into the project. What errand wrote there, changed since, and is here now as it
 // is there, is no change behind errand's back any more.
 func PullBack(l *reach.Link, remoteRoot, localRoot string, paths []string, where string, say func(string)) (*Report, error) {
-	return pull(l, remoteRoot, localRoot, paths, nil, false, true, where, say)
+	return pull(l, remoteRoot, localRoot, paths, nil, false, true, nil, where, say)
 }
 
-func pull(l *reach.Link, remoteRoot, localRoot string, paths []string, sel *Selection, keep, back bool, where string, say func(string)) (r *Report, err error) {
+func pull(l *reach.Link, remoteRoot, localRoot string, paths []string, sel *Selection, keep, back bool, same *samePairs, where string, say func(string)) (r *Report, err error) {
 	r = &Report{}
 	if sel == nil {
 		sel, _ = NewSelection(nil, false, nil)
@@ -582,6 +593,10 @@ func pull(l *reach.Link, remoteRoot, localRoot string, paths []string, sel *Sele
 		for _, k := range inOrder(src.entries) {
 			s := src.entries[k]
 			if h, has := here.entries[k]; has && s.kind == "f" && h.kind == "f" && !s.same(h) && h.size == s.size {
+				if same.has(k, h, s) { // ( compared before, and neither changed since )
+					src.entries[k] = h
+					continue
+				}
 				sameSize = append(sameSize, k)
 			}
 		}
@@ -602,6 +617,9 @@ func pull(l *reach.Link, remoteRoot, localRoot string, paths []string, sel *Sele
 				return ""
 			}
 			d, _ := hashFile(w.path(k))
+			if d != "" && d == kit.Text(theirs[k]) {
+				same.add(k, here.entries[k], src.entries[k])
+			}
 			return d
 		}, nil)
 		drop := func(gone func(string) bool) {

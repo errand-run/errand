@@ -64,7 +64,7 @@ func Collect(t *reach.Term, l *reach.Link, note RunNote, quiet bool) error {
 	}
 	if len(far.Caches) > 0 {
 		keep, _ := filesync.NewSelection(NotCopied, false, nil)
-		if _, err := filesync.Pull(l, far.Root, note.Project, far.Caches, keep, true, far.Name, t.Say); err != nil {
+		if _, err := filesync.PullCaches(l, far.Root, note.Project, far.Caches, keep, note.comparedWith(), far.Name, t.Say); err != nil {
 			return err
 		}
 	}
@@ -75,6 +75,14 @@ func Collect(t *reach.Term, l *reach.Link, note RunNote, quiet bool) error {
 	Settled(note.Leaf, note.Host, far.Leaf)
 	_, _ = l.Ask(map[string]any{"op": "forget", "id": note.ID})
 	return nil
+}
+
+// comparedWith: where what the caches here and on the run's machine have in common is written down, "" when nowhere is
+func (n RunNote) comparedWith() string {
+	if n.Kept == "" || n.Host == nil {
+		return ""
+	}
+	return filepath.Join(n.Kept, "sync", n.Host.Key()+".same.json")
 }
 
 // State: how a run is, asked of the agent that holds it -- running, waiting ( and for what ), how it ended, "gone"
