@@ -400,6 +400,7 @@ errand's store here ( ADR 0050 ): where it keeps the project's runs, its snapsho
 ### envs, Env, default_env
 
 ```python
+errand.envs[ name ] = errand.Env( python = None, pip = [ ], packages = [ ], compilers = [ ], develop = [ ], vars = { }, needs = None, **tags )
 errand.envs[ name ] = errand.Env( stack = ( ), prepare = None, tools = None, needs = None, **tags )
 errand.project( default_env = "name" )          # optional: else the first one the project's file declares
 ```

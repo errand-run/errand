@@ -41,6 +41,8 @@ local_store = None
 _LAZY = {
     "main": "launcher",
     **dict.fromkeys( ( "configure", "project", "checkout", "uses", "Env", "envs", "machines", "providers" ), "config" ),
+    **dict.fromkeys( ( "Machine", "Node" ), "machine" ),
+    "when": "condition",
     **dict.fromkeys( ( "serve", "http", "Server", "ServeError" ), "servers" ),
     **dict.fromkeys( ( "runners", "Runner", "Errand", "Pytest", "Catch2", "Cargo", "Python", "Executable" ), "runner" ),
     **dict.fromkeys( ( "Vars", "Venv", "Micromamba", "Conda", "Uv", "Nix", "Guix", "Module", "Apptainer", "Docker", "Podman",
@@ -55,6 +57,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:                # the same names, for whoever cannot follow `__getattr__`
     from .config import Env, checkout, envs, machines, project, providers, uses
     from .launcher import main
+    from .machine import Machine, Node
+    from .condition import when
     from .layers import (
         Apptainer, Conda, Docker, Guix, Micromamba, Missing, Module, Mpi, Nix, Podman, Preload, Slurm, Ssh, Store, StoreDir, Uv, Vars, Venv,
         Windows, WindowsBox,

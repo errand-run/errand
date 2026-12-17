@@ -9,6 +9,7 @@ import (
 	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
+	"github.com/errand-run/errand/internal/means"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
 	"github.com/errand-run/errand/internal/runinfo"
@@ -57,6 +58,10 @@ func (c *checkoutsOf) ready(name string) error {
 	}
 	if len(env.Takes) > 0 { // ( chosen twice )
 		return nil
+	}
+	env, err := means.Lower(name, env, placeFor(c.t, c.doc, env))
+	if err != nil {
+		return err
 	}
 	env, took, said := c.all.Dress(env)
 	for _, s := range said {

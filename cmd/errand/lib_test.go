@@ -19,7 +19,7 @@ func TestErrandsPython(t *testing.T) {
 	if out, err := exec.Command("cp", "-R", src, p.root).CombinedOutput(); err != nil {
 		t.Fatalf("%s", out)
 	}
-	o := p.errand("", "run", "*.py::*")
+	o := p.errand("", "run", "test_*.py::*")
 	if o.code != 0 || !strings.Contains(o.out, "PASS a project's declarations are one document") || !strings.Contains(o.out, "PASS computed once, then read back") {
 		t.Errorf("exit %d\n%s\n%s", o.code, o.out, o.err)
 	}

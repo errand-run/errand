@@ -338,6 +338,7 @@ func (a *Place) hand(s runinfo.LaunchSpec, at int, id, leaf, root string) (alloc
 		want.GPUs = int(v)
 	}
 	want.Tasks = max(1, s.Ranks)
+	want.CPUs = layer.SlurmCPUs(sized, want.CPUs, want.GPUs, want.Tasks)
 	if nodes, ok := sized["nodes"].(float64); ok { // it outlives the command that asked for it: sized from what is declared
 		if per, ok := sized["ntasks_per_node"].(float64); ok {
 			want.Tasks = max(want.Tasks, int(nodes*per))
@@ -960,7 +961,7 @@ func attended(s runinfo.LaunchSpec, at int, root string) ([]string, error) {
 	if _, err := kit.LookIn("srun", environ, root); err != nil {
 		return nil, fmt.Errorf("the environment %s hands its work to Slurm, and there is no srun here", s.Env)
 	}
-	flags := layer.SlurmFlags(s.Stack[at], s.Needs.CPUs, s.Needs.RAM, int(s.Needs.GPUs), s.Exclusive, s.Time, 1)
+	flags := layer.SlurmFlags(s.Stack[at], layer.SlurmCPUs(s.Stack[at], s.Needs.CPUs, s.Needs.GPUs, 1), s.Needs.RAM, int(s.Needs.GPUs), s.Exclusive, s.Time, 1)
 	argv := append(append([]string{"srun"}, flags...), "--job-name", "errand-shell", "--chdir", root, "--pty")
 	if len(inner.Env) > 0 {
 		argv = append(argv, "env")

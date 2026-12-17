@@ -602,7 +602,7 @@ func (a *Place) serve(req map[string]any, f *reach.FarChan) {
 		a.serveService(req, f)
 	case "vm_hold", "vm_in", "vm_stop", "vm_state", "vm_install":
 		a.serveVM(req, f)
-	case "ls", "tail", "run_look", "resources", "history", "storage", "runs_size", "runs_remove", "kill_group":
+	case "ls", "tail", "run_look", "facts", "resources", "history", "storage", "runs_size", "runs_remove", "kill_group":
 		a.uiOp(req, f)
 	case "services_do":
 		a.servicesDo(req, f)

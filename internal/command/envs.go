@@ -16,6 +16,7 @@ import (
 
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
+	"github.com/errand-run/errand/internal/means"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
 	"github.com/errand-run/errand/internal/runinfo"
@@ -189,7 +190,7 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 			if i == 0 || doc.Envs[name].Above != doc.Envs[above[i-1]].Above {
 				t.Printf("\n  declared in %s, by name:\n", doc.Envs[name].Above)
 			}
-			line := layer.Describe(doc.Envs[name].Stack)
+			line := means.Describe(doc.Envs[name])
 			if doc.Envs[name].Bound != "" {
 				line += "  ( runs only from there )"
 			}

@@ -16,10 +16,12 @@ import sys
 from pathlib import Path
 
 from . import config, layers as L, local, runner
+from .machine import Machine
+from .condition import When
 
 V = 1
 # What writes the document: raised when it says more than it did, so that a document kept by an older writer is made again.
-REV = 9
+REV = 10
 
 
 class Writer:
@@ -35,6 +37,8 @@ class Writer:
             return v
         if isinstance( v, L.Layer ):
             return { "layer": self.layer( v, where, tags ) }
+        if isinstance( v, When ):
+            return v.data( lambda x: self.value( x, where, tags ) )
         if isinstance( v, Path ):
             return str( v )
         if isinstance( v, config.Env ) and v.name:      # an environment where one is wanted ( `build_on` ): by its name
@@ -125,7 +129,8 @@ class Writer:
         prepare = None
         if env.prepare is not None:
             prepare, _ = self.stack( env.prepare, f"envs.{name}.prepare", env.tags, same = at )
-        return { "stack": stack, "prepare": prepare, "provided": id( env ) in config.provided,
+        asks = env.asks and { k: self.value( v, f"envs.{name}.{k}" ) for k, v in env.asks.said().items() }
+        return { "stack": stack, "prepare": prepare, "asks": asks, "provided": id( env ) in config.provided,
                  **{ k: self.value( getattr( env, k ), f"envs.{name}.{k}" ) for k in ( "tags", "tools", "needs" ) } }
 
     def runner( self, name: str, r ) -> dict:
@@ -223,19 +228,25 @@ def document( root: Path ) -> dict:
         above = env.where is not None and env.where != root and id( env ) not in config.provided
         if above and not bound( env, root ):
             env.stack, env.prepare = moved( env.stack, env.where, root ), env.prepare and moved( env.prepare, env.where, root )
+            env.asks = env.asks and env.asks.seen_from( root, env.where )
         envs[ name ] = w.env( name, env )
         if above:
             envs[ name ][ "above" ] = str( env.where )
             envs[ name ][ "bound" ] = bound( env, root )
         elif not envs[ name ][ "provided" ]:
             own.append( name )
-    machines = { name: w.stack( layers, f"machines.{name}", None )[ 0 ] for name, layers in config.machines.items() }
+    machines, offers = { }, { }
+    for name, m in config.machines.items():
+        for at, ( layers, offer ) in ( m.places( name ) if isinstance( m, Machine ) else { name: ( m, None ) } ).items():
+            machines[ at ] = w.stack( layers, f"machines.{at}", None )[ 0 ]
+            if offer:
+                offers[ at ] = w.value( offer, f"machines.{at}" )
     return { "v": V, "rev": REV, "errand": errand.__version__, "root": str( root ),
              "files": files, "settings": w.value( dataclasses.asdict( config.settings ), "settings" ),
              "default_env": errand._default_env, "default_run": errand._default_run,
              "local_store": local_store( w, errand.local_store ),
              "first_env": own[ 0 ] if own else None,      # the default, when none is named: the project's own first
-             "envs": envs, "machines": machines, "checkouts": [ { "path": p, "name": n } for p, n in config.checkouts.items() ],
+             "envs": envs, "machines": machines, "offers": offers, "checkouts": [ { "path": p, "name": n } for p, n in config.checkouts.items() ],
              "uses": list( config.used ), "values": { k: plain( v ) for k, v in local.values().items() if plain( v ) is not None },
              "runners": { name: w.runner( name, r ) for name, r in runner.runners.items() }, "not_data": w.not_data }
 

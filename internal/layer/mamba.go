@@ -735,8 +735,9 @@ func wrapMamba(l project.Layer, c Command, ctx Context) (Command, error) {
 	} else if ctx.getenv("CONDA_PREFIX") == ref.Prefix {
 		return c, nil // already active: nothing to wrap
 	}
+	told := toldCompilers(Command{under(c.Argv, python), c.Env}, compilerVars(l, ref.Prefix))
 	argv := []string{ref.Exe, "run", "-r", filepath.Join(MambaStore(), "root"), "-p", ref.Prefix}
-	return Command{append(argv, under(c.Argv, python)...), c.Env}, nil
+	return Command{append(argv, told.Argv...), c.Env}, nil
 }
 
 // VenvPython: the interpreter of an environment, a venv or a conda prefix, as this system lays it out

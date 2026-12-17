@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1266,13 +1267,16 @@ func envsToChoose(doc *project.Document, o *runOptions) (map[string]map[string]a
 	for name := range doc.Envs {
 		byTags[name] = doc.ByTags(name)
 	}
-	composed, err := doc.On(o.on)
+	composed, err := doc.On(o.on, project.Share{GPUs: float64(o.needs.Normalized(1).GPUs), CPUs: o.needs.CPUs})
 	if err != nil {
 		return nil, err
 	}
-	for name, c := range composed {
-		if by, known := byTags[c.Env]; len(o.envs) > 0 || by || !known {
-			out[name] = doc.Envs[name].Tags
+	type pair struct{ machine, env string }
+	placed := map[pair]project.Composed{}
+	for _, c := range composed {
+		placed[pair{c.Machine, c.Env}] = c
+		if by, known := byTags[c.Env]; c.Why == nil && (len(o.envs) > 0 || by || !known) {
+			out[c.Name] = doc.Envs[c.Name].Tags
 		}
 	}
 	dflt := doc.DefaultEnv
@@ -1280,27 +1284,37 @@ func envsToChoose(doc *project.Document, o *runOptions) (map[string]map[string]a
 		dflt = "local"
 	}
 	var names []string
+	chosen := func(c project.Composed) error {
+		if c.Why == nil && !slices.Contains(names, c.Name) { // ( a machine and its node, both asked )
+			names = append(names, c.Name)
+		}
+		return c.Why
+	}
 	switch {
 	case len(o.envs) > 0:
 		for _, env := range o.envs {
 			for _, m := range o.on {
-				full := project.ComposedName(m, env)
-				if _, ok := composed[full]; !ok {
+				c, ok := placed[pair{m, env}]
+				if !ok {
 					if e, declared := doc.Envs[env]; declared && e.Says() {
 						return nil, fmt.Errorf("the environment %s already says where it runs: `--on` is for those that do not", env)
 					}
 					return nil, fmt.Errorf("no environment %q to run on %s: the project declares %s", env, m, strings.Join(envNames(doc), ", "))
 				}
-				names = append(names, full)
+				if err := chosen(c); err != nil {
+					return nil, err
+				}
 			}
 		}
 	case len(o.flags) == 0 && o.expr == "":
 		for _, m := range o.on {
-			full := project.ComposedName(m, dflt)
-			if _, ok := composed[full]; !ok {
+			c, ok := placed[pair{m, dflt}]
+			if !ok {
 				return nil, fmt.Errorf("the project's default environment, %s, already says where it runs: `--on` is for those that do not", dflt)
 			}
-			names = append(names, full)
+			if err := chosen(c); err != nil {
+				return nil, err
+			}
 		}
 	}
 	o.envs = names

@@ -12,6 +12,7 @@ import (
 	"github.com/errand-run/errand/internal/caches"
 	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
+	"github.com/errand-run/errand/internal/means"
 	"github.com/errand-run/errand/internal/queue"
 	"github.com/errand-run/errand/internal/reach"
 	"github.com/errand-run/errand/internal/runinfo"
@@ -64,6 +65,8 @@ func (a *Place) uiOp(req map[string]any, f *reach.FarChan) {
 		f.Reply(got)
 	case "run_look": // a run's directory, in one answer: what is in it, and what was added to its output and its journal
 		f.Reply(runLook(kit.Text(req["path"]), req["out"], req["steps"]))
+	case "facts": // what a declaration's conditions are about ( ADR 0057 )
+		f.Reply(map[string]any{"ok": true, "facts": means.Here()})
 	case "resources":
 		f.Reply(map[string]any{"ok": true, "resources": kit.Measure(), "host": queue.Host()})
 	case "history":

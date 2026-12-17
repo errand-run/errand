@@ -1,0 +1,114 @@
+---
+status: accepted
+date: 2026-12-17
+amends: 0044, 0052, 0054, 0056
+---
+
+# A project says what it needs, a machine what it allows, and errand finds the means
+
+An environment was a list of layers, read outside-in: how to reach a machine, what runs there, its variables. It mixed three things: what
+a project needs, what a machine allows, and the means that gets the one on the other ( an environment built there, an image, modules ). So
+each pair was written by hand: `lmo-torch`, `jz-h100-torch-img`, `win-jax`, an image's own `.def` with the packages again. ADR 0052 took
+the machine out, for the machines that need nothing else. Seen from six projects there were 235 environments, with 14 sequences of layers,
+in one order. Hugo, 17/12/2026, of `jz-*-img` and `win-*` that only run from `~/Projects`: the design is not orthogonal. ( Rounds:
+`rapports/projet-et-machine.view`, `-2`, `-3`, `-4`. )
+
+## Decision
+
+**The project says what it needs, in named fields.** `pip`, `packages`, `compilers`, `builds`, `vars`, what a run takes ( `needs` ).
+Nothing of a machine, nothing of a tool that installs.
+
+```python
+errand.envs[ "torch" ] = errand.Env(
+    python = "3.13", pip = [ "torch", "matplotlib" ],
+    compilers = [ "c++23", "cuda" ], packages = [ "gmp", "mpfr" ],
+    vars = { "LOOM_FRAMEWORK": "torch" }, needs = { "gpus": 1 } )
+```
+
+**The machine says what it allows**: how it is reached, its store, its scheduler, its nodes.
+
+```python
+errand.machines[ "cinaps" ] = errand.Machine(
+    ssh = "cinaps", store = "/workdir2/$USER/errand", slurm = errand.Slurm( ),
+    nodes = { "n22": errand.Node( "node22", gpus = 2, cuda = "13" ), "n14": errand.Node( ssh = "node14" ) } )
+```
+
+**errand finds the means**: *direct* ( the environment built there ), *image*, *modules*. A means is a base to which errand adds what is
+missing: nothing, an image or a `.def`, modules. Hugo: "L'idéal serait qu'errand trouve seul le mieux à faire si on ne précise pas, et qu'il
+permette aussi de préciser." It takes the first that gives the versions of the lock, then the simplest, and says which. `--via image`, or
+`Env( via = … )`, says it instead.
+
+**errand observes, the declaration completes and corrects.** What a machine has ( system, processor, glibc, cards and their driver,
+compilers, image tools, modules, the internet ) is asked of the machine, with nothing installed there and no conda. `Machine( images =
+"module:singularity" )` says what cannot be seen; `images = False`, that it must not be used.
+
+**A condition says a difference**, in the project, in any list or value:
+
+```python
+pip  = [ "optax", errand.when( "cuda >= 13", "jax[cuda13]", otherwise = "jax" ) ]
+vars = { "G2K_DATASETS": errand.when( "machine = lmo", "/data/guitar_2000/datasets", otherwise = "data/datasets" ) }
+```
+
+It is about what errand knows of the place: `macos`, `linux`, `windows`, `arm64`, `x86_64`, `cuda` ( a card whose driver goes to that CUDA ),
+`machine` ( the machine or the node, by its name ). `,` between two means both.
+
+**A compiler is asked by its language**, `"c++23"`, `"c"`, `"fortran"`, `"cuda"`, and not by a program's name: Hugo, "on veut un compilateur
+c++ […] errand devrait justement nous dire si le compilateur s'appelle vc++ ou g++ ou clang++". errand installs it, the same version
+everywhere, unless the means brings one; it says to the run where it is, `$CXX`, `$CC`, `$FC`, `$CUDACXX`, and of which family,
+`$ERRAND_CXX_KIND` ( `gcc`, `clang`, `msvc` ), since their flags differ. conda-forge's `cxx-compiler` does not set `$CXX` ( checked on macOS
+and node14: empty ), so errand does.
+
+**Packages have no manager in their name.** `packages = [ "cmake", "gmp" ]`: errand chooses who installs them. The names are those of
+conda-forge's catalogue, the one that covers Linux, macOS and Windows with no administrator; a prefix names the manager when it matters,
+`"conda:pytorch=2.14.1=*cuda129*"`. What is already there is recognised by looking for it ( a program in the PATH, a library `pkg-config`
+knows ), so that a machine with no conda needs none for what it has. The neutral names of PEP 725 ( a draft; its table, PEP 804, deferred )
+could be read from a `pyproject.toml` later.
+
+**Sources and what is built of them are errand's, in its store**, whatever the means: `errand.Build( sources = errand.Git( … ), run = … )`, given to
+the program by a variable, `builds = { "GEOGRAM_DIR": GEOGRAM }`. Never in the image: Hugo, "il ne faudrait pas que ça dépende de où ça atterrit".
+
+**An image says its content, the machine the tool.** `errand.Image( "containers/base.def", system = [ … ] )`, amended by `.plus( … )`, which makes
+another one. A machine that cannot make its image has it made by another of one's machines, of the same processor, through its queue; not by
+one that says `builds = False`.
+
+**A cluster is one machine with its nodes.** `--on cinaps` takes the first node that suits, in the order written; `--on n22`, that one. Two cards
+are what a run asks ( `--gpus 2` ), not a machine ( `n22x2` ).
+
+**The packages one works on** stay ADR 0056's `errand.checkout`, said in the user's own file, for every project: no `develop = [ "../loom" ]`.
+
+## How it is made
+
+A declaration is turned into the layers errand already runs ( `internal/means` ), once the place is known. The layers stay, inside: they say
+in what order a command is wrapped. They are no more what one writes.
+
+## Settled while building it
+
+- **CUDA's compiler is installed only where there is a card**: the same environment runs on the Mac, which can have none.
+- **The compilers' variables are set after conda's activation.** `cuda-nvcc` sets `CXX` as the environment is entered ( lmo ): said before it,
+  errand's value and the project's own were both lost.
+- **A new resolution keeps the lock's versions**, of the same environment in another place or before a change: uv takes them as preferences,
+  micromamba is asked for them first, and again without them when they cannot be had together. Before it, node14 had Python 3.13.5 and the Mac
+  3.13.18. The lock keeps what an environment comes to for every answer of its conditions, whichever machine writes it.
+- **A node of a scheduler says its `cuda`** when it has cards: it cannot be asked, and the login node would answer for another machine.
+- **A run that does not say its processors gets its part of the node**, those that go with its cards. Slurm's default is one.
+- **The variables of a machine come under the project's.**
+
+## Steps
+
+1. Named fields, `Machine`, `Node`, `errand.when`, what a machine has, the direct means.
+2. Compilers and packages.
+3. Images, and who makes them.
+4. Modules. ( PyTorch from a module can only be checked on Jean Zay, in maintenance on 17/12/2026. )
+5. Builds.
+6. Windows.
+7. The files of every project written again, at once, when Jean Zay is checked; lists of layers are then refused, with what to write.
+
+Until the last step both are read, so that a project runs as before.
+
+## Considered options
+
+- **An environment per machine and means**, as today: what it costs is above.
+- **A dictionary of errand's for system packages**: a table to keep, and another version on each system.
+- **The machine's own compiler when it suits**: lighter ( about 1 GB less per machine ), but lmo would compile with g++ 15.2, cinaps with 14.2
+  and node14 with none.
+- **Sources in the image**: made again at each change, and `-march=native` has to be compiled in place anyway.

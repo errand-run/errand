@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import layers as L, local, runner
+from .asks import Asks
+from .machine import Machine, check_name
 from .runner import check_zones
 
 CONF_FILE  = "errand-conf.py"
@@ -56,7 +58,12 @@ def _check_need( name, v ):
 
 
 class Env:
-    """Where work runs: a stack of layers, and the tags saying what it is.
+    """What work needs, in named fields ( ADR 0057 ), and the tags saying what it is. errand finds how to have it where it runs.
+
+        errand.envs[ "torch" ] = errand.Env( python = "3.13", pip = [ "torch", "matplotlib" ], packages = [ "cmake" ], compilers = [ "c++23" ],
+                                             vars = { "LOOM_FRAMEWORK": "torch" }, needs = { "gpus": 1 } )
+
+    The fields are those of `errand.asks.Asks`; any list or value may hold an `errand.when( … )`. The other way, a stack of layers, will go:
 
         errand.envs[ "gpu" ] = errand.Env( [ errand.Apptainer( ... ) ], driver = "cuda" )
 
@@ -71,6 +78,10 @@ class Env:
     "75%", "ram": "16G" }`; the command line is over it. The name is the key it is stored under."""
 
     def __init__( self, stack = ( ), prepare = None, tools = None, needs = None, **tags ):
+        said       = { k: tags.pop( k ) for k in Asks.FIELDS if k in tags }
+        self.asks  = Asks( **said ) if said else None
+        if said and ( stack or prepare ):
+            raise ValueError( f"Env( [ … ], {', '.join( said )} = … ): what it needs, in named fields, or a list of layers: not both" )
         for k, v in tags.items():
             if isinstance( v, str ) and "," in v:
                 raise ValueError( f"tag {k} = {v!r}: a tag value cannot hold a comma, which means several values on the command line" )
@@ -154,13 +165,18 @@ class Envs( dict ):
 
 
 class Machines( dict ):
-    """`errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]`: where work can run, written
-    once for whoever uses the machine ( ADR 0052 ). A machine is the layers that reach it, the first an `Ssh`; what runs there
-    is an environment's, and `errand run --on lmo` puts the one in front of the other."""
+    """`errand.machines[ "lmo" ] = errand.Machine( ssh = "lmo", store = "/data/errand" )`: where work can run, written once for whoever uses
+    the machine ( ADR 0052, 0057 ). What runs there is an environment's, and `errand run --on lmo` puts the one on the other. A list of
+    the layers that reach it, the first an `Ssh`, says it too, and will go."""
 
     def __setitem__( self, name, layers ):
-        if not isinstance( name, str ) or not re.fullmatch( r"[A-Za-z0-9][A-Za-z0-9_.\-]*", name ):
-            raise ValueError( f"machines[ {name!r} ]: a name of letters, digits, `-`, `_` and `.`" )
+        check_name( name, "machines" )
+        if isinstance( layers, Machine ):
+            for node in layers.nodes:
+                if node == name or any( node in m.nodes for n, m in self.items() if n != name and isinstance( m, Machine ) ):
+                    raise ValueError( f"machines[ {name!r} ]: a node named {node!r}, which is another machine's: `--on {node}` must say one" )
+            super().__setitem__( name, layers )
+            return
         if isinstance( layers, L.Layer ):
             layers = [ layers ]
         layers = list( layers )

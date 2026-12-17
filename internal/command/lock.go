@@ -11,6 +11,7 @@ import (
 
 	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/layer"
+	"github.com/errand-run/errand/internal/means"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
 )
@@ -59,20 +60,26 @@ func lockTaker(t *reach.Term, doc *project.Document) func(any) {
 	}
 }
 
-// mambaDeclared: the declarations of every environment of errand's the project has whose lock is in `at`, each with the checkouts
-// it takes and without ( `--no-checkout` ) -> false when one cannot be read here, and nothing is to be taken out of the lock
+// mambaDeclared: the declarations of every environment of errand's the project has whose lock is in `at`, each for every place it
+// can be on ( `errand.when` ), with the checkouts it takes and without ( `--no-checkout` ) -> false when one cannot be read here, and nothing is to be taken out of the lock
 func mambaDeclared(doc *project.Document, at string) (map[string]bool, bool) {
 	out := map[string]bool{}
 	all := layer.CheckoutsOf(doc)
-	for _, env := range doc.Envs {
-		with, _, _ := all.Dress(env)
-		for _, stack := range [][]project.Layer{env.Stack, env.Prepare, with.Stack, with.Prepare} {
-			for _, l := range locked(doc, stack, at) {
-				d, err := layer.DeclarationOf(l, doc.Root)
-				if err != nil {
-					return nil, false
+	for name, env := range doc.Envs {
+		places, known := means.Variants(name, env)
+		if !known {
+			return nil, false
+		}
+		for _, env := range places {
+			with, _, _ := all.Dress(env)
+			for _, stack := range [][]project.Layer{env.Stack, env.Prepare, with.Stack, with.Prepare} {
+				for _, l := range locked(doc, stack, at) {
+					d, err := layer.DeclarationOf(l, doc.Root)
+					if err != nil {
+						return nil, false
+					}
+					out[d.Hash()] = true
 				}
-				out[d.Hash()] = true
 			}
 		}
 	}

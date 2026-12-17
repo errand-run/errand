@@ -46,10 +46,10 @@ func (s setting) pythonVersion(asked string) (string, error) {
 	return strings.TrimSpace(v), nil
 }
 
-// resolveUv: what a declaration comes to, for every platform
-func (s setting) resolveUv(d layer.Declaration) (layer.Resolution, error) {
+// resolveUv: what a declaration comes to, for every platform, at the versions kept where it can
+func (s setting) resolveUv(d layer.Declaration, kept layer.Versions) (layer.Resolution, error) {
 	r := layer.Resolution{Resolved: nowSaid()[:10] + " on " + queue.Host()}
-	v, err := s.pythonVersion(d.Python)
+	v, err := s.pythonVersion(kept.PythonFor(d.Python))
 	if err != nil {
 		return r, err
 	}
@@ -63,6 +63,9 @@ func (s setting) resolveUv(d layer.Declaration) (layer.Resolution, error) {
 		defer os.RemoveAll(scratch)
 		in, out := filepath.Join(scratch, "in.txt"), filepath.Join(scratch, "out.txt")
 		if err := os.WriteFile(in, []byte(strings.Join(d.Pip, "\n")+"\n"), 0o644); err != nil {
+			return r, err
+		}
+		if err := keepPins(out, kept); err != nil {
 			return r, err
 		}
 		var log strings.Builder
@@ -83,6 +86,14 @@ func (s setting) resolveUv(d layer.Declaration) (layer.Resolution, error) {
 	}
 	r.Identify()
 	return r, nil
+}
+
+// keepPins: the versions uv is to keep where nothing refuses them: what is in the file it writes to, as it finds it
+func keepPins(out string, kept layer.Versions) error {
+	if len(kept.Pip) == 0 {
+		return nil
+	}
+	return os.WriteFile(out, []byte(strings.Join(kept.Pip, "\n")+"\n"), 0o644)
 }
 
 // buildUv: a venv made in the store, for a resolution or for the project's `uv.lock`, under its lock -> its record
@@ -227,7 +238,7 @@ func (s setting) ensureUv(a layer.Artefact) error {
 		return nil
 	}
 	if !found {
-		if res, err = s.resolveUv(d); err != nil {
+		if res, err = s.resolveUv(d, lock.VersionsOf(a.Name)); err != nil {
 			return fmt.Errorf("%s: %v", a.Name, err)
 		}
 		rec, built = builtFor("uv", res.ID)

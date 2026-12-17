@@ -38,8 +38,12 @@ func (l Layer) Strings(name string) []string {
 	return out
 }
 
-// Env is where work runs: a stack of layers, read outside in, and the tags saying what it is.
+// Env is where work runs: what it needs ( `Asks` ) until it is known where, then a stack of layers, read outside in; and the
+// tags saying what it is.
 type Env struct {
+	Asks     map[string]any `json:"asks"` // in named fields ( ADR 0057 ), which `means.Lower` turns into layers
+	Place    string         `json:"-"`    // the machine or the node it was put on ( `On` )
+	Bare     string         `json:"-"`    // what it is called wherever it is put: `torch`, of `lmo-torch`
 	Stack    []Layer        `json:"stack"`
 	Prepare  []Layer        `json:"prepare"`
 	Tags     map[string]any `json:"tags"`
@@ -98,7 +102,8 @@ type Document struct {
 	DefaultRun any                `json:"default_run"`
 	LocalStore string             `json:"local_store"` // `errand.local_store`, as said ( ADR 0050 ); "": ~/.cache/errand
 	Envs       map[string]Env     `json:"envs"`
-	Machines   map[string][]Layer `json:"machines"`  // where work can run, by name ( ADR 0052 )
+	Machines   map[string][]Layer `json:"machines"`  // where work can run, by name ( ADR 0052 ): machines, and nodes
+	Offers     map[string]Offer   `json:"offers"`    // what is said of those that are an `errand.Machine` ( ADR 0057 )
 	Checkouts  []Checkout         `json:"checkouts"` // where one's working copies are ( ADR 0056 )
 	Uses       []string           `json:"uses"`      // those the project says it needs
 	Values     map[string]any     `json:"values"`    // the plain values of the files, which a run is given
@@ -290,7 +295,7 @@ func (d *Document) Env(name string) (string, Env, error) {
 }
 
 func empty(root string) *Document {
-	return &Document{V: 1, Rev: 9, Root: root, Envs: map[string]Env{}, Runners: Builtin()}
+	return &Document{V: 1, Rev: 10, Root: root, Envs: map[string]Env{}, Runners: Builtin()}
 }
 
 // kept: the document as last read, in errand's directory here ( not the store: the store is said in it )
@@ -312,7 +317,7 @@ func hashOf(path string) string {
 // fresh: the document still says what the files say -- the same project files, each as it was ( its size and date,
 // or, its date having moved, its contents )
 func fresh(d *Document, root string, environ []string) bool {
-	if d.V != 1 || d.Rev < 9 || d.Root != root || len(d.NotData) > 0 { // ( an older writer said less: asked again )
+	if d.V != 1 || d.Rev < 10 || d.Root != root || len(d.NotData) > 0 { // ( an older writer said less: asked again )
 		return false
 	}
 	known := map[string]bool{}

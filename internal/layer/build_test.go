@@ -27,3 +27,19 @@ func TestAVenvOnWindows(t *testing.T) {
 		t.Error("a venv of errand's not built: said")
 	}
 }
+
+// ADR 0057: a run that does not say what it takes of a node of a cluster gets the processors that go with its cards
+func TestTheProcessorsOfANode(t *testing.T) {
+	node := project.Layer{"type": "Slurm", "node": map[string]any{"cpus": 64.0, "gpus": 2.0}}
+	two := project.Layer{"type": "Slurm", "nodes": 2.0, "node": map[string]any{"cpus": 56.0, "gpus": 0.0}}
+	for _, c := range []struct {
+		l           project.Layer
+		cpus        float64
+		gpus, ranks int
+		want        float64
+	}{{node, 0, 0, 1, 64}, {node, 0, 1, 1, 32}, {node, 0, 2, 1, 64}, {node, 0, 1, 2, 32}, {node, 8, 1, 1, 8}, {two, 0, 0, 8, 14}, {project.Layer{"type": "Slurm"}, 0, 1, 1, 0}} {
+		if got := SlurmCPUs(c.l, c.cpus, c.gpus, c.ranks); got != c.want {
+			t.Errorf("%v: %v", c, got)
+		}
+	}
+}

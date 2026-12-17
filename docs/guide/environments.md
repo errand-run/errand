@@ -136,6 +136,30 @@ errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "gpu-box" ) ] + CUDA
 
 `cluster` is `gpu` with a machine in front of it. The file says so, and the two cannot drift apart.
 
+## Said by what it needs
+
+A project can say what it needs, and leave to errand how to have it on each machine:
+
+```python
+errand.envs[ "torch" ] = errand.Env(
+    python = "3.13", pip = [ "torch", "matplotlib", errand.when( "cuda >= 13", "cupy-cuda13x" ) ],
+    packages = [ "gmp", "mpfr" ], compilers = [ "c++23", "cuda" ],
+    vars = { "DATA": errand.when( "machine = lmo", "/data/sets", otherwise = "{root}/data" ) }, needs = { "gpus": 1 } )
+```
+
+- `pip` are PyPI's packages, `packages` the others, under conda-forge's names. With PyPI's alone the environment is uv's, and no conda
+  is needed.
+- `compilers` are asked by their language, with its norm when it counts: `c`, `c++23`, `fortran`, `cuda` ( where there is a card ). errand
+  installs them, the same version everywhere, and the run reads where they are in `$CC`, `$CXX`, `$FC`, `$CUDACXX`. Their flags differ from
+  one family to another: `$ERRAND_CXX_KIND` is `gcc` or `clang`.
+- `develop` is the project itself, installed as you edit it: `[ "." ]`.
+- `errand.when( condition, value, …, otherwise = … )` goes in any list or value. A condition is about the system ( `macos`, `linux`,
+  `windows` ), the processor ( `arm64`, `x86_64` ), the card ( `cuda`, `cuda >= 13`: how far its driver goes ) or the machine ( `machine = lmo`,
+  or a node's name ). `not` denies one, a comma between two wants both. errand asks the machine only when a condition needs it.
+
+A place resolved after another keeps the versions `errand-envs.lock` has already, wherever it can: the same Python, the same packages. To take
+newer ones, remove the file. A list of layers, as above, says the same by hand. [ADR 0057](/adr/0057-a-project-says-what-it-needs-a-machine-what-it-allows).
+
 ## Machines
 
 Where work runs is written once, for whoever uses the machine, in your own file:
@@ -157,6 +181,19 @@ errand run --env gpu --on lmo python train.py       # the machine's layers, then
 errand run --on lmo,jz --grid=, python train.py     # the default environment, on each
 errand envs                                          # lists the machines too; `errand envs --on lmo` what is on it
 ```
+
+`errand.Machine` says the same by name, and the nodes of a cluster with it:
+
+```python
+errand.machines[ "lab" ] = errand.Machine( ssh = "login.lab", store = "/work/$USER/errand", slurm = errand.Slurm( time = "2:00:00" ), nodes = {
+    "fat":  errand.Node( "node21", cpus = 96 ),
+    "gpus": errand.Node( "node22", cpus = 64, gpus = 2, cuda = "13" ),
+    "desk": errand.Node( ssh = "node14" ) } )
+```
+
+`--on lab` takes the first node, in that order, that has what the run takes ( `needs`, `--gpus`, `--cpus` ); `--on gpus`, that one. Through the
+scheduler, a run that does not say its processors gets those that go with its cards, all of them without a card. `vars = { … }`, on a machine
+or a node, are for everything that runs there; the project's win.
 
 The pair is named `<machine>-<env>`; an environment the project declared under that name is used as written. In any
 `errand-conf.py` read after it, `errand.machines[ "lmo" ]` is there to build on:

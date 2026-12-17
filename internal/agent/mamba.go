@@ -363,7 +363,20 @@ func condaName(file string) string {
 
 // resolve: what a declaration comes to on this machine -- the conda part as micromamba solves it, the pip part as uv
 // resolves it over what conda gives
-func (s setting) resolve(exe string, d layer.Declaration, m layer.Machine) (layer.Resolution, error) {
+// -- at the versions kept, where they can be had together
+func (s setting) resolve(exe string, d layer.Declaration, m layer.Machine, kept layer.Versions) (layer.Resolution, error) {
+	if same, some := kept.CondaFor(d.Conda); some {
+		at := d
+		at.Conda = same
+		if r, err := s.resolveAs(exe, at, m, kept); err == nil {
+			return r, nil
+		}
+		s.say("    not at the versions " + layer.LockName + " has for it already: resolved again")
+	}
+	return s.resolveAs(exe, d, m, kept)
+}
+
+func (s setting) resolveAs(exe string, d layer.Declaration, m layer.Machine, kept layer.Versions) (layer.Resolution, error) {
 	r := layer.Resolution{Platform: m.Platform, Cuda: m.HasCuda(), Resolved: time.Now().Format("2006-01-02") + " on " + queue.Host()}
 	scratch := filepath.Join(layer.MambaStore(), "tmp", fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()))
 	defer os.RemoveAll(scratch)
@@ -411,7 +424,7 @@ func (s setting) resolve(exe string, d layer.Declaration, m layer.Machine) (laye
 	}
 	r.Requires, r.Constrains = keys(needs), keys(agrees)
 	if len(d.Pip) > 0 {
-		pins, err := s.resolvePip(exe, r, d, scratch)
+		pins, err := s.resolvePip(exe, r, d, scratch, kept)
 		if err != nil {
 			return r, err
 		}
@@ -437,7 +450,7 @@ func keys(m map[string]bool) []string {
 // built ( conda's torch 2.14.1 goes with its own mpmath; PyPI's asks for a sympy that refuses it ). When that leaves no
 // solution, what conda gives is left out of the resolution instead ( `--excludes` ): installed as conda made it, and what
 // the pip part asks of it no longer checked -- which is said.
-func (s setting) resolvePip(exe string, r layer.Resolution, d layer.Declaration, scratch string) ([]layer.PipPin, error) {
+func (s setting) resolvePip(exe string, r layer.Resolution, d layer.Declaration, scratch string, kept layer.Versions) ([]layer.PipPin, error) {
 	env := filepath.Join(scratch, "env")
 	if err := s.createFrom(exe, env, r.Conda, scratch, nil); err != nil {
 		return nil, err
@@ -453,6 +466,9 @@ func (s setting) resolvePip(exe string, r layer.Resolution, d layer.Declaration,
 		return nil, err
 	}
 	if err := os.WriteFile(cons, []byte(strings.Join(constraints, "\n")+"\n"), 0o644); err != nil {
+		return nil, err
+	}
+	if err := keepPins(out, kept); err != nil {
 		return nil, err
 	}
 	var names []string
@@ -696,7 +712,7 @@ func (s setting) ensureMamba(a layer.Artefact) error {
 		return nil
 	}
 	if !locked {
-		if res, err = s.resolve(exe, d, m); err != nil {
+		if res, err = s.resolve(exe, d, m, lock.VersionsOf(a.Name)); err != nil {
 			return fmt.Errorf("%s: %v", a.Name, err)
 		}
 		rec, built = builtFor("mamba", res.ID)

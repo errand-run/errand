@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -324,6 +325,25 @@ func SlurmSeconds(spelt string) int {
 		h, m, sec = parts[0], parts[1], parts[2]
 	}
 	return ((days*24+h)*60+m)*60 + sec
+}
+
+// SlurmCPUs: the processors asked of a batch system for each process of a run: what it says, or, of a node that is declared with
+// what it has ( `errand.Node`, ADR 0057 ), the part its cards are of the node's -- all of them without a card
+func SlurmCPUs(l project.Layer, cpus float64, gpus, ranks int) float64 {
+	node, _ := l["node"].(map[string]any)
+	if cpus > 0 || node == nil {
+		return cpus
+	}
+	per := 1.0 // ( how many processes a node has )
+	if ranks > 1 {
+		nodes, _ := l["nodes"].(float64)
+		per = math.Ceil(float64(ranks) / max(1, nodes))
+	}
+	has, _ := node["cpus"].(float64)
+	if cards, _ := node["gpus"].(float64); gpus > 0 && cards > 0 {
+		has *= min(1, float64(gpus)*per/cards)
+	}
+	return math.Floor(has / per)
 }
 
 // SlurmFlags: what a Slurm layer declares, filled in from what the work asks for. A batch system is a queue that
