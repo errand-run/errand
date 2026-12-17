@@ -20,8 +20,9 @@ from .machine import Machine
 from .condition import When
 
 V = 1
-# What writes the document: raised when it says more than it did, so that a document kept by an older writer is made again.
-REV = 12
+# What writes the document, by its contents ( the directory errand puts its Python in is named after them ): a document kept by
+# another writer is made again. A module says its packages here: the same files can mean something else to the next errand.
+WRITER = Path( __file__ ).parent.parent.name
 
 
 class Writer:
@@ -241,7 +242,7 @@ def document( root: Path ) -> dict:
             machines[ at ] = w.stack( layers, f"machines.{at}", None )[ 0 ]
             if offer:
                 offers[ at ] = w.value( offer, f"machines.{at}" )
-    return { "v": V, "rev": REV, "errand": errand.__version__, "root": str( root ),
+    return { "v": V, "writer": WRITER, "errand": errand.__version__, "root": str( root ),
              "files": files, "settings": w.value( dataclasses.asdict( config.settings ), "settings" ),
              "default_env": errand._default_env, "default_run": errand._default_run,
              "local_store": local_store( w, errand.local_store ),

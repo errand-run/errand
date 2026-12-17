@@ -385,7 +385,7 @@ func TestTheRunnersErrandComesWith(t *testing.T) {
 	if err := json.Unmarshal(out, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.Rev < 2 || !reflect.DeepEqual(doc.Runners, project.Builtin()) {
+	if doc.Writer == "" || !reflect.DeepEqual(doc.Runners, project.Builtin()) {
 		t.Errorf("the two say different things:\n python: %+v\n here:   %+v", doc.Runners, project.Builtin())
 	}
 }

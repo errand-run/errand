@@ -26,11 +26,6 @@ var files embed.FS
 //go:embed node/chan.cjs
 var ChanJS string
 
-var made struct {
-	sync.Mutex
-	key string
-}
-
 func paths() []string {
 	var out []string
 	_ = fs.WalkDir(files, ".", func(p string, d fs.DirEntry, err error) error {
@@ -51,23 +46,27 @@ func read(p string) ([]byte, error) {
 	return files.ReadFile(p)
 }
 
+// Key: what this Python is made of, its version included
+var Key = sync.OnceValue(func() string {
+	h := sha256.New()
+	for _, p := range paths() {
+		data, err := read(p)
+		if err != nil {
+			panic(err) // ( a file of the program itself )
+		}
+		fmt.Fprintf(h, "%s %d\n", p, len(data))
+		h.Write(data)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
+})
+
+var making sync.Mutex
+
 // Dir: the directory to put on a `PYTHONPATH`; it holds the package, and nothing else
 func Dir() (string, error) {
-	made.Lock()
-	defer made.Unlock()
-	if made.key == "" {
-		h := sha256.New()
-		for _, p := range paths() {
-			data, err := read(p)
-			if err != nil {
-				return "", err
-			}
-			fmt.Fprintf(h, "%s %d\n", p, len(data))
-			h.Write(data)
-		}
-		made.key = hex.EncodeToString(h.Sum(nil))[:16]
-	}
-	dir := filepath.Join(system.Cache(), "binding", made.key)
+	making.Lock()
+	defer making.Unlock()
+	dir := filepath.Join(system.Cache(), "binding", Key())
 	if st, err := os.Stat(dir); err == nil {
 		if now := time.Now(); now.Sub(st.ModTime()) > time.Hour { // it is used: what is not, for a week, goes
 			_ = os.Chtimes(dir, now, now)

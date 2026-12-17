@@ -13,7 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/project"
+	"github.com/errand-run/errand/lib"
 )
 
 // site: what the site of a language would have: an index, and its program in an archive. It writes its own lock when it installs
@@ -127,5 +129,33 @@ errand.runners[ "toy" ] = errand.Script( ".toy", [ "toy", "{file}", "{args}" ] )
 	p.write("toy.txt", "toy >= 1.1\nmore\n")
 	if o = p.errand("", "run", "a.toy", "z"); o.code != 0 || !strings.Contains(o.err, "installing") {
 		t.Errorf("exit %d, %q %q", o.code, o.out, o.err)
+	}
+}
+
+// a module says its packages in errand's Python: what an errand made of other files read of the project is read again
+func TestDeclarationsKeptByAnotherErrandAreReadAgain(t *testing.T) {
+	p := newPlace(t)
+	p.env = append(p.env, python(t)...)
+	p.write("errand-conf.py", "import errand\nerrand.envs[ \"mine\" ] = errand.Env( [ errand.Vars( { \"A\": \"1\" } ) ] )\n")
+	if o := p.errand("", "envs"); o.code != 0 || !strings.Contains(o.out, "mine") {
+		t.Fatalf("envs: %d %q %q", o.code, o.out, o.err)
+	}
+	kept := filepath.Join(p.outputs(), "state", "declared.json")
+	as := func(writer string) {
+		d := kit.ReadJSON(kept)
+		d["writer"], d["envs"].(map[string]any)["former"] = writer, d["envs"].(map[string]any)["mine"]
+		data, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = os.WriteFile(kept, data, 0o644)
+	}
+	as(lib.Key())
+	if o := p.errand("", "envs"); !strings.Contains(o.out, "former") {
+		t.Fatalf("what this errand read is not believed: %d %q %q", o.code, o.out, o.err)
+	}
+	as("another")
+	if o := p.errand("", "envs"); o.code != 0 || strings.Contains(o.out, "former") {
+		t.Errorf("what another errand read is still believed: %d %q %q", o.code, o.out, o.err)
 	}
 }

@@ -126,6 +126,8 @@ in what order a command is wrapped. They are no more what one writes.
 - **A file of a language is started by it** ( `errand.Script( ".jl", [ "julia", "{file}", "{args}" ] )` ): until then, only Python's were.
 - **A run that does not say its processors gets its part of the node**, those that go with its cards. Slurm's default is one.
 - **The variables of a machine come under the project's.**
+- **What was read of a project is kept for one errand's Python only**, known by its contents: a module says its packages there, so the
+  same file can mean something else to the next errand. Before it, loom kept clang 21 after the line above was corrected.
 
 ## Steps
 

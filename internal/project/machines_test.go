@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const cluster = `{ "v": 1, "rev": 11, "root": "/p", "envs": {
+const cluster = `{ "v": 1, "root": "/p", "envs": {
     "cpu": { "asks": { "tools": [ { "tool": "Python" } ] } }, "gpu": { "asks": { "tools": [ { "tool": "Cuda", "needs": "cuda" } ] } }, "big": { "asks": {} } },
   "machines": { "cinaps": [ { "type": "Ssh", "host": "cinaps" } ], "n15": [ { "type": "Ssh", "host": "cinaps" }, { "type": "Slurm", "nodelist": "node15" } ],
                 "n22": [ { "type": "Ssh", "host": "cinaps" }, { "type": "Slurm", "nodelist": "node22" } ] },

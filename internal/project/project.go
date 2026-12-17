@@ -100,7 +100,7 @@ type Checkout struct {
 // Document is everything a project declares.
 type Document struct {
 	V          int                `json:"v"`
-	Rev        int                `json:"rev"` // of what wrote it: 2 says the runners as data
+	Writer     string             `json:"writer"` // errand's Python that wrote it, by its contents ( `lib.Key` )
 	Root       string             `json:"root"`
 	Errand     string             `json:"errand"`
 	Files      []File             `json:"files"`
@@ -303,7 +303,7 @@ func (d *Document) Env(name string) (string, Env, error) {
 }
 
 func empty(root string) *Document {
-	return &Document{V: 1, Rev: 12, Root: root, Envs: map[string]Env{}, Runners: Builtin()}
+	return &Document{V: 1, Writer: lib.Key(), Root: root, Envs: map[string]Env{}, Runners: Builtin()}
 }
 
 // kept: the document as last read, in errand's directory here ( not the store: the store is said in it )
@@ -322,10 +322,10 @@ func hashOf(path string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// fresh: the document still says what the files say -- the same project files, each as it was ( its size and date,
-// or, its date having moved, its contents )
+// fresh: the document still says what the files say -- written by this errand's Python, of the same project files, each as it was
+// ( its size and date, or, its date having moved, its contents )
 func fresh(d *Document, root string, environ []string) bool {
-	if d.V != 1 || d.Rev < 12 || d.Root != root || len(d.NotData) > 0 { // ( an older writer said less: asked again )
+	if d.V != 1 || d.Writer != lib.Key() || d.Root != root || len(d.NotData) > 0 { // ( another writer says it otherwise )
 		return false
 	}
 	known := map[string]bool{}
