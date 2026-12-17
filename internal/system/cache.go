@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sync"
+	"time"
 )
 
 // Instances: errands of one account side by side, to try a build without touching the one in use. `ERRAND_INSTANCE=try`
@@ -131,27 +132,36 @@ func moveToMain(base string) bool {
 // Running: whether an agent or the page of the errand at `dir` runs
 func Running(dir string) bool { return running(dir) }
 
-// StopIn: the agents and the page of the errand at `dir`, asked to stop, then made to
+// StopIn: the agents and the page of the errand at `dir`, asked to stop, and waited for a while: what they write as they go
+// would come back after what is removed
 func StopIn(dir string) {
-	versions, _ := filepath.Glob(filepath.Join(dir, "place", "*", "*", "version"))
-	for _, f := range append(versions, filepath.Join(dir, "page", "said.json")) {
-		var said struct{ Pid int }
-		if data, err := os.ReadFile(f); err == nil && json.Unmarshal(data, &said) == nil && said.Pid > 0 && said.Pid != os.Getpid() && Alive(said.Pid) {
-			Terminate(said.Pid)
+	asked := programsIn(dir)
+	for _, pid := range asked {
+		Terminate(pid)
+	}
+	for until := time.Now().Add(5 * time.Second); time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
+		left := false
+		for _, pid := range asked {
+			left = left || Alive(pid)
+		}
+		if !left {
+			return
 		}
 	}
 }
 
-// running: whether an agent or the page of the errand at `dir` runs ( as their files say: pid, alive )
-func running(dir string) bool {
+func running(dir string) bool { return len(programsIn(dir)) > 0 }
+
+// programsIn: the agents and the page of the errand at `dir` that run, as their files say -> their pids
+func programsIn(dir string) (pids []int) {
 	versions, _ := filepath.Glob(filepath.Join(dir, "place", "*", "*", "version"))
 	for _, f := range append(versions, filepath.Join(dir, "page", "said.json")) {
 		var said struct{ Pid int }
 		if data, err := os.ReadFile(f); err == nil && json.Unmarshal(data, &said) == nil && said.Pid > 0 && said.Pid != os.Getpid() && Alive(said.Pid) {
-			return true
+			pids = append(pids, said.Pid)
 		}
 	}
-	return false
+	return pids
 }
 
 // ConfigDir: errand's configuration, of this user and instance ( `$XDG_CONFIG_HOME/errand/<instance>` ) -- what was there
