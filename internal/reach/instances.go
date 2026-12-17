@@ -19,7 +19,7 @@ func (h HostSpec) RemoveInstance(name string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		ready, base = "d="+at+"; ", `"$d"`
+		ready, base = "d="+at+`; export ERRAND_CACHE_DIR="$d"; `, `"$d"` // ( said to the program too: it looks in the home otherwise )
 	}
 	script := ready + system.CacheShell(base) + `if [ -x "$c/bin/errand" ]; then ERRAND_INSTANCE=` + name + ` "$c/bin/errand" instances remove ` + layer.Quote(name) +
 		` --here --yes; else echo "nothing of ` + name + ` there"; fi`

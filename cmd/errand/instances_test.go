@@ -57,3 +57,27 @@ func TestInstancesSideBySide(t *testing.T) {
 		t.Errorf("main goes on: %d %q %q", o.code, o.out, o.err)
 	}
 }
+
+// An instance whose directory on a machine is where a Store says goes from there too, not only from the home's.
+func TestAnInstanceInAStoreIsRemoved(t *testing.T) {
+	p := newPlace(t)
+	p.env = append(p.env, python(t)...)
+	store := filepath.Join(t.TempDir(), "disk")
+	p.write("errand-conf.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ), errand.Store( '"+store+"' ) ] )\n")
+	main := p.env
+	p.env = append(append([]string{}, main...), "ERRAND_INSTANCE=try")
+	if o := p.errand("", "run", "-q", "--env", "box", "echo", "try"); o.code != 0 || o.out != "try\n" {
+		t.Fatalf("try, in the store: %d %q %q", o.code, o.out, o.err)
+	}
+	if _, err := os.Stat(filepath.Join(store, "try", "bin")); err != nil {
+		t.Fatalf("not in the store: %v", err)
+	}
+	p.env = main
+	if o := p.errand("", "instances", "remove", "try", "--yes"); o.code != 0 {
+		t.Fatalf("removed: %d %q %q", o.code, o.out, o.err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(store, "try")); err == nil {
+		t.Error("still in the store")
+	}
+}
