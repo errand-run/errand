@@ -45,6 +45,8 @@ func command(t *reach.Term, verb string, args []string) int {
 		return buildDirMain(t, args)
 	case "runs":
 		return runsMain(t, args)
+	case "merge":
+		return mergeMain(t, args)
 	case "python":
 		return pythonMain(t, args)
 	case "check":

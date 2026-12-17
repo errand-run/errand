@@ -104,7 +104,13 @@ chosen. What a run replaced here is kept in its record, under `before/`.
 
 ```text
 errand: 1 file changed here since the launch, left as here: data/table.csv
-  the run's: …/runs/train.py/2026-09-25_18h04m11/left
+  to settle: errand merge 'train.py/2026-09-25_18h04m11-gpu@box'
+```
+
+```bash
+errand merge                       # the runs with files that wait
+errand merge RUN                   # merged into the project, as git merges a text
+errand merge RUN data.bin --theirs # the run's version; --mine: the one here
 ```
 
 A large result, or one per run, belongs in `$ERRAND_OUT_DIR`; what is built, in the build directory.

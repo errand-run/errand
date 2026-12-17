@@ -102,3 +102,39 @@ func TestTwoRunsWriteOneFile(t *testing.T) {
 		}
 	}
 }
+
+func TestMergeWhatARunWrote(t *testing.T) {
+	p := homePlace(t)
+	lines := func(first, last string) string { return first + "\n1\n2\n3\n4\n5\n" + last + "\n" }
+	p.write("both.txt", lines("a", "z"))
+	p.write("clash.txt", "one\n")
+	p.write("pick.txt", "one\n")
+	p.write("writes.sh", `#!/bin/sh
+h='`+p.root+`'
+printf 'HERE\n1\n2\n3\n4\n5\nz\n' > "$h/both.txt"; echo here > "$h/clash.txt"; echo here > "$h/pick.txt"
+printf 'a\n1\n2\n3\n4\n5\nRUN\n' > both.txt; echo run > clash.txt; echo run > pick.txt
+`)
+	o := p.errand("", "run", "--env", "box", "./writes.sh")
+	if o.code != 0 || !strings.Contains(o.err, "to settle: errand merge 'writes.sh/") {
+		t.Fatalf("exit %d, %q", o.code, o.err)
+	}
+	if l := p.errand("", "merge"); l.code != 0 || !strings.Contains(l.out, "both.txt") || !strings.Contains(l.out, "writes.sh/") {
+		t.Errorf("listed: %d %q %q", l.code, l.out, l.err)
+	}
+	run := "writes.sh/" + filepath.Base(o.leaf)
+	if m := p.errand("", "merge", run, "pick.txt", "--theirs"); m.code != 0 || read(t, filepath.Join(p.root, "pick.txt")) != "run\n" {
+		t.Errorf("the run's: %d %q", m.code, m.err)
+	}
+	if read(t, filepath.Join(o.leaf, filesync.BeforeDir, "pick.txt")) != "here\n" {
+		t.Error("what was here is not kept")
+	}
+	if m := p.errand("", "merge", run, "both.txt"); m.code != 0 || read(t, filepath.Join(p.root, "both.txt")) != lines("HERE", "RUN") {
+		t.Errorf("merged: %d %q %q", m.code, m.err, read(t, filepath.Join(p.root, "both.txt")))
+	}
+	if m := p.errand("", "merge", run); m.code != 1 || !strings.Contains(m.err, "1 conflict") || !strings.Contains(read(t, filepath.Join(p.root, "clash.txt")), "<<<<<<< here") {
+		t.Errorf("a conflict: %d %q", m.code, m.err)
+	}
+	if l := p.errand("", "merge"); l.code != 0 || !strings.Contains(l.err, "no run wrote a file that changed here too") {
+		t.Errorf("settled: %q %q", l.out, l.err)
+	}
+}

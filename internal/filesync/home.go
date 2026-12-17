@@ -84,9 +84,13 @@ func ComeHome(c Coming) (out []Wrote, backed []BackOut, err error) {
 			}
 			other.Written, other.Disputed = false, true
 			w.Here = "kept"
+			Coming{State: c.State, Leaf: other.Leaf}.keepBase(Wrote{Path: w.Path, Was: other.Was})
 		default:
 			w.Here = c.bring(w)
 			mine.Files[w.Path] = &cameHome{Leaf: c.Leaf, Now: w.Now, Was: w.Was, Written: w.Here == "written"}
+		}
+		if w.Here == "kept" {
+			c.keepBase(w)
 		}
 		out = append(out, w)
 	}
@@ -124,6 +128,16 @@ func (c Coming) bring(w Wrote) string {
 		return "kept"
 	}
 	return "written"
+}
+
+// Kept: the files of a run that wait for the person
+func Kept(wrote []Wrote) (out []Wrote) {
+	for _, w := range wrote {
+		if w.Here == "kept" {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // takeBack: what another run wrote here, back into its `left/`, and what was here before it -- unless it changed since

@@ -16,7 +16,7 @@ type Wrote struct {
 	How  string `json:"how"`            // made | changed | removed
 	Was  string `json:"was,omitempty"`  // what it was at the launch, as `stateOf` says it ( "": it was not there )
 	Now  string `json:"now,omitempty"`  // what the run left ( "": nothing )
-	Here string `json:"here,omitempty"` // once back: written | same | kept ( in `left/`, this side's having changed )
+	Here string `json:"here,omitempty"` // once back: written | same | kept ( in `left/`, this side's having changed ), then merged | theirs | mine
 }
 
 const unknownState = "?" // a file whose contents at the launch nobody wrote down: equal to nothing

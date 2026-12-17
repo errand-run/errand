@@ -138,8 +138,10 @@ whose files did not change, 0.25 s after one change.
    with its record and is put here by whoever collects it ( the command, `errand attach`, `errand status` ). What it replaces here is
    kept first, in the run's `before/`: that is how, when a second run of the command wrote the same file differently, the first one's is
    taken back, whatever the order they end in. The run is not WARN any more. A run that FAILs or is stopped brings back what it wrote, as
-   here. ADR 0048's search stays for a Windows, whose copy is no place. Not done: `errand merge`; what a run writes in a neighbour
-   ( `../loom` ) stays in its place.
+   here. ADR 0048's search stays for a Windows, whose copy is no place. `errand merge`
+   ( `internal/filesync/merge.go` ) settles what stayed in `left/`: git's merge of a file, over what it was at the launch, kept in the
+   run's `base/` from the snapshot while there is one; `--theirs`, `--mine`. Not done: what a run writes in a neighbour ( `../loom` )
+   stays in its place.
 5. The merge in `errand web`.
 6. Paths shown.
 7. Local runs in a place.

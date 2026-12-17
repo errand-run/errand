@@ -7,6 +7,7 @@ import (
 
 	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
+	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
 )
 
@@ -70,8 +71,16 @@ func sayHome(t *reach.Term, note RunNote, wrote []filesync.Wrote, backed []files
 		if len(twice) > 0 {
 			why = "also written by another run of the command, or changed here since the launch"
 		}
-		t.Sayf("errand: %s %s, left as here: %s\n  the run's: %s", filesCounted(len(kept)), why, named(kept), filepath.Join(note.Leaf, filesync.LeftDir))
+		t.Sayf("errand: %s %s, left as here: %s\n  to settle: errand merge %s", filesCounted(len(kept)), why, named(kept), reach.ShellQuote(RunNamed(note.Leaf)))
 	}
+}
+
+// RunNamed: a run by its path in the project's tree of runs, as `errand merge` takes it; its whole path when it is elsewhere
+func RunNamed(leaf string) string {
+	if _, rel, ok := project.RunsSplit(leaf); ok {
+		return rel
+	}
+	return leaf
 }
 
 func filesCounted(n int) string { return fmt.Sprintf("%d file%s", n, reach.Plural(n)) }

@@ -75,6 +75,9 @@ var verbs = []struct{ name, what, usage, options string }{
   --mine                       everything this project runs`},
 	{"forget", "drop a run that is over from the list, or every one: errand forget finished", "errand forget ID | errand forget finished", ""},
 	{"attach", "follow again what a command left running, and bring it back", "errand attach [ID]", ""},
+	{"merge", "the files a run wrote that changed here too: listed, then merged into the project", "errand merge [RUN [PATH…]] [--theirs | --mine]", `
+  --theirs                     the run's version
+  --mine                       the one here`},
 	{"machines", "the machines errand asks what runs there", "errand machines [forget NAME… | rename NAME LABEL | watch NAME on|off|auto | gauges NAME on|off]", ""},
 	{"agents", "what is kept between commands", "errand agents [stop [NAME]] [restart] [--force]", ""},
 	{"vm", "the virtual machines kept warm between commands", "errand vm stop", ""},
