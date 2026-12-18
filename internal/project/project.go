@@ -49,6 +49,7 @@ type Env struct {
 	Without  []string       `json:"-"`    // the modules it was made without there, and why
 	Found    []string       `json:"-"`    // the programs of that place it takes as they are
 	UsesCard bool           `json:"-"`    // it can use a card, and there is one
+	InImage  bool           `json:"-"`    // its environment goes there in an image errand makes ( `means.Carried` )
 	Cards    int            `json:"-"`    // how many there are, for a run that takes as many as it can
 	Stack    []Layer        `json:"stack"`
 	Prepare  []Layer        `json:"prepare"`
@@ -99,24 +100,25 @@ type Checkout struct {
 
 // Document is everything a project declares.
 type Document struct {
-	V          int                `json:"v"`
-	Writer     string             `json:"writer"` // errand's Python that wrote it, by its contents ( `lib.Key` )
-	Root       string             `json:"root"`
-	Errand     string             `json:"errand"`
-	Files      []File             `json:"files"`
-	Settings   Settings           `json:"settings"`
-	DefaultEnv string             `json:"default_env"`
-	FirstEnv   string             `json:"first_env"` // the default, when none is named
-	DefaultRun any                `json:"default_run"`
-	LocalStore string             `json:"local_store"` // `errand.local_store`, as said ( ADR 0050 ); "": ~/.cache/errand
-	Envs       map[string]Env     `json:"envs"`
-	Machines   map[string][]Layer `json:"machines"`  // where work can run, by name ( ADR 0052 ): machines, and nodes
-	Offers     map[string]Offer   `json:"offers"`    // what is said of those that are an `errand.Machine` ( ADR 0057 )
-	Checkouts  []Checkout         `json:"checkouts"` // where one's working copies are ( ADR 0056 )
-	Uses       []string           `json:"uses"`      // those the project says it needs
-	Values     map[string]any     `json:"values"`    // the plain values of the files, which a run is given
-	Runners    map[string]Runner  `json:"runners"`
-	NotData    []NotData          `json:"not_data"`
+	V            int                `json:"v"`
+	Writer       string             `json:"writer"` // errand's Python that wrote it, by its contents ( `lib.Key` )
+	Root         string             `json:"root"`
+	Errand       string             `json:"errand"`
+	Files        []File             `json:"files"`
+	Settings     Settings           `json:"settings"`
+	DefaultEnv   string             `json:"default_env"`
+	FirstEnv     string             `json:"first_env"` // the default, when none is named
+	DefaultRun   any                `json:"default_run"`
+	LocalStore   string             `json:"local_store"` // `errand.local_store`, as said ( ADR 0050 ); "": ~/.cache/errand
+	Envs         map[string]Env     `json:"envs"`
+	Machines     map[string][]Layer `json:"machines"`      // where work can run, by name ( ADR 0052 ): machines, and nodes
+	MachineOrder []string           `json:"machine_order"` // their names as declared, in that order
+	Offers       map[string]Offer   `json:"offers"`        // what is said of those that are an `errand.Machine` ( ADR 0057 )
+	Checkouts    []Checkout         `json:"checkouts"`     // where one's working copies are ( ADR 0056 )
+	Uses         []string           `json:"uses"`          // those the project says it needs
+	Values       map[string]any     `json:"values"`        // the plain values of the files, which a run is given
+	Runners      map[string]Runner  `json:"runners"`
+	NotData      []NotData          `json:"not_data"`
 	// the surroundings it was read in: those of whoever typed the command ( nil: this process's )
 	environ []string
 	// the environments as declared, before a Windows is folded into them: what `On` puts a machine in front of

@@ -128,6 +128,16 @@ in what order a command is wrapped. They are no more what one writes.
 - **A file of a language is started by it** ( `errand.Script( ".jl", [ "julia", "{file}", "{args}" ] )` ): until then, only Python's were.
 - **A run that does not say its processors gets its part of the node**, those that go with its cards. Slurm's default is one.
 - **The variables of a machine come under the project's.**
+- **An image holds the environment errand would build, as it is**: built in the builder's store, copied into the image at the same path ( a conda
+  prefix does not move ), named `/opt/errand/env` inside, on `debian:trixie-slim`. What is worked on ( `develop`, checkouts ) comes with the
+  project, and is found from a venv over the image's environment, in the store, with a `.pth` of their `src/`: what `pip install -e` does,
+  with no internet to fetch what builds them. ( On `PYTHONPATH` first: a test of loom that starts Python without errand's variables lost
+  them. ) The `PATH` is said to apptainer too ( `APPTAINERENV_PREPEND_PATH` ): it does not pass it into the image, and a run on a node of
+  Slurm, which enters the image without an agent of errand's inside, found no `python`. Hugo chose: an image where the place has no
+  internet and runs images, or where it is said ( `--via`, then the environment's `via`, then the machine's ); made by the first machine of
+  one's file that can; the machine's way of running them in `image_tool = errand.ImageTool( … )` ( Hugo: `images = errand.Images` "donne
+  l'impression qu'on va donner des images, alors que c'est une recette" ). Tried: loom's numpy on node14, its image ( 395 MB ) made on lmo;
+  loom's jax on node22, through Slurm, with a card and nvcc in the image.
 - **What was read of a project is kept for one errand's Python only**, known by its contents: a module says its packages there, so the
   same file can mean something else to the next errand. Before it, loom kept clang 21 after the line above was corrected.
 

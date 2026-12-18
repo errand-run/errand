@@ -17,6 +17,7 @@ type survey struct {
 	// the runs take as many cards as there are, up to a number: it has to be known
 	ranged   bool
 	looks    bool              // the command only says what there is: it writes nothing in the project
+	via      string            // how the command asks the environments to be put where they run: image, direct; "": as errand finds
 	programs map[string]string // the versions of the programs of the places, asked once
 }
 
@@ -40,9 +41,10 @@ func (s *survey) place(env project.Env) means.Place {
 			}
 			return !env.Says() && s.isHere(name)
 		},
-		Facts: func() (means.Facts, error) { return s.facts(env) },
-		Tools: toolbox{s, env},
-		Root:  s.doc.Root,
+		Facts:  func() (means.Facts, error) { return s.facts(env) },
+		Tools:  toolbox{s, env},
+		Root:   s.doc.Root,
+		Images: s.imaging(env, offer),
 	}
 }
 

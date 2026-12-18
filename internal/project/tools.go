@@ -42,6 +42,7 @@ type Archive struct {
 type Asks struct {
 	Tools []Tool         `json:"tools"`
 	Vars  map[string]any `json:"vars"`
+	Via   string         `json:"via"` // "image", "direct": how it is put on a place, said; "": as errand finds
 }
 
 // Has: what is said of a place that has it ( `has = [ errand.Gpu( … ), errand.Cpu( … ) ]` ); nil: not said

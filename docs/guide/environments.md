@@ -228,6 +228,31 @@ or a node, are for everything that runs there; the project's win.
 A machine is asked what it has. A node behind a scheduler cannot be, before a run is there: the first one that arrives looks, and errand
 writes `has = [ … ]` in your `~/.errand/errand-conf.py`, where you read it and correct it. It writes it once, and never touches a line that is there.
 
+### In an image
+
+An environment of modules goes to a machine that has no internet, and runs images, in an image errand makes: another of your machines builds
+the environment as it would for itself, with the versions of the lock, copies it into an image, and errand carries the image there. That
+machine is the first of your file of the same system and processor that has the internet and `apptainer`, not the head of a cluster, nor one
+that says `builds = False`. A cluster where an inode costs more than a file gains too: one file, however many packages.
+
+```bash
+errand run --env torch --on jz train.py         # jz has no internet: in an image, made on lmo
+errand run --env torch --on n22 --via image t.py # said: in an image all the same; --via direct, never
+```
+
+`via = "image"` says it on a machine or an environment too ( `errand.add_env( "torch", …, via = "image" )` ); the command wins, then the
+environment, then the machine. What the project works on is not in the image: the project, its `develop` and the checkouts come with the
+copy errand pushes, as everywhere, and are found from it ( `src/`, when a package has one ), through a venv over the image's environment. An image is made again only when what it holds
+changes. Where errand cannot see how a machine runs images, it is said there:
+
+```python
+errand.add_machine( "jz", ssh = "jz", store = "$WORK/errand", slurm = errand.Slurm( … ),
+    image_tool = errand.ImageTool( "singularity", module = "singularity", install = "idrcontmgr cp {image}", run_from = "$SINGULARITY_ALLOWED_DIR" ) )
+```
+
+`module`: what `module load` makes it, loaded before the scheduler; `install`, a command run once the image is there; `run_from`, the
+directory a site runs images from. A run that has a card is given it ( `--nv` ).
+
 The pair is named `<machine>-<env>`; an environment the project declared under that name is used as written. In any
 `errand-conf.py` read after it, `errand.machines[ "lmo" ]` is there to build on:
 `[ *errand.machines[ "lmo" ], errand.Micromamba( … ) ]`. [ADR 0052](/adr/0052-a-machine-is-declared-once-an-environment-runs-on-it).

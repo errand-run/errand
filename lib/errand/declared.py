@@ -247,7 +247,7 @@ def document( root: Path ) -> dict:
              "default_env": errand._default_env, "default_run": errand._default_run,
              "local_store": local_store( w, errand.local_store ),
              "first_env": own[ 0 ] if own else None,      # the default, when none is named: the project's own first
-             "envs": envs, "machines": machines, "offers": offers, "checkouts": [ { "path": p, "name": n } for p, n in config.checkouts.items() ],
+             "envs": envs, "machines": machines, "machine_order": list( machines ), "offers": offers, "checkouts": [ { "path": p, "name": n } for p, n in config.checkouts.items() ],
              "uses": list( config.used ), "values": { k: plain( v ) for k, v in local.values().items() if plain( v ) is not None },
              "runners": { name: w.runner( name, r ) for name, r in runner.runners.items() }, "not_data": w.not_data }
 

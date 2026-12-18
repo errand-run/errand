@@ -54,6 +54,7 @@ type runOptions struct {
 	verbose, noQueue bool
 	noSetup          bool
 	noCheckout       bool           // --no-checkout: what is published, not the checkouts ( ADR 0056 )
+	via              string         // --via image, --via direct: how the environments are put where they run ( ADR 0057 )
 	scratch          bool           // --scratch: a run's directory goes once nothing came of it but what it printed ( ADR 0053 )
 	force            bool           // --force: what is in the way of a push, and is not errand's, is moved aside
 	keep             *filesync.Keep // --keep-remote[=PATH,…]: what is in the way of a push, and is not errand's, is left there as it is
@@ -173,6 +174,10 @@ func parseRun(args []string) (runOptions, error) {
 				var more []string
 				more, err = o.several("--on", v)
 				o.on = append(o.on, more...)
+			}
+		case name == "--via":
+			if o.via, err = take(); err == nil && o.via != "image" && o.via != "direct" {
+				err = fmt.Errorf("--via %s: image, or direct", o.via)
 			}
 		case name == "-t" || name == "--env-tags":
 			o.expr, err = take()
@@ -426,7 +431,7 @@ func runMain(t *reach.Term, args []string) int {
 	}
 	// where: every environment that fits what was said, once per value of a tag asked for
 	where := newSurvey(t, doc)
-	where.ranged = o.cards != nil && o.cards.most > o.cards.least
+	where.ranged, where.via = o.cards != nil && o.cards.most > o.cards.least, o.via
 	declaredTags, err := envsToChoose(where, &o)
 	if err != nil {
 		t.Sayln("errand:", err)

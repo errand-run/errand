@@ -1,6 +1,7 @@
 package command
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"path/filepath"
@@ -86,6 +87,12 @@ func (c *checkoutsOf) ready(name string) error {
 	}
 	for _, k := range took {
 		env.Takes = append(env.Takes, c.asItIs(k))
+	}
+	if env.InImage { // ( with the checkouts: what they need is in the image, they are not )
+		if env, err = means.Carried(cmp.Or(env.Bare, name), env, c.where.place(asked)); err != nil {
+			return err
+		}
+		c.say(name + " goes there in an image, made on " + layer.BuilderOf(env.Stack))
 	}
 	if ok || len(env.Stack) > 0 {
 		c.doc.Envs[name] = env

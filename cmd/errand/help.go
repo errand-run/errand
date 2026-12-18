@@ -25,6 +25,7 @@ var verbs = []struct{ name, what, usage, options string }{
   --plain                      the output as the programs wrote it: no gutter, no colors
   --no-setup                   the environment used as it is
   --no-checkout                what is published, not the checkouts ( errand.checkout )
+  --via image|direct           the environment in an image errand makes, or built there
   --scratch                    the run's directory goes when nothing came of it but what it printed
   --no-queue                   this run does not wait, and does not hold
   --pull DIR                   on another machine: bring DIR back afterwards. Repeatable

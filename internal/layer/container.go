@@ -56,6 +56,9 @@ func apptainerExe(a Artefact) string {
 // in errand's cache by its recipe ( `apptainer:cuda.def` )
 func containerName(l project.Layer) string {
 	if l.Type() == "Apptainer" {
+		if _, ok := environmentOf(l); ok {
+			return "image:" + l.String("name")
+		}
 		if l.String("image") == "" {
 			return "apptainer:" + filepath.Base(l.String("recipe"))
 		}
@@ -83,10 +86,12 @@ func ImageOf(l project.Layer, root string) string {
 		return image
 	}
 	recipe := l.String("recipe")
-	if recipe == "" || strings.Contains(recipe, "://") {
+	stem := strings.TrimSuffix(filepath.Base(recipe), filepath.Ext(recipe))
+	if _, ok := environmentOf(l); ok {
+		stem = l.String("name")
+	} else if recipe == "" || strings.Contains(recipe, "://") {
 		return ""
 	}
-	stem := strings.TrimSuffix(filepath.Base(recipe), filepath.Ext(recipe))
 	return filepath.Join(ImagesStore(), stem+"-"+Artefact{Layer: l}.Fingerprint(Context{Root: root})+".sif")
 }
 
@@ -103,7 +108,9 @@ func InStore(image string) bool {
 func (a Artefact) ImagePath(root string) string { return ImageOf(a.Layer, root) }
 
 // Aside: what a build cannot harm, and so is attempted on a suspicion: an image made from a recipe
-func (a Artefact) Aside() bool { return a.isContainer() && a.Layer.String("recipe") != "" }
+func (a Artefact) Aside() bool {
+	return a.isContainer() && (a.Layer.String("recipe") != "" || madeByErrand(a.Layer))
+}
 
 // containerInputs: the recipe, when it is a file of the project ( a URI such as `docker://…` is the recipe itself ), and
 // what it copies from the project into the image ( ADR 0044 ): a file `%files` or `COPY` takes changes the image as much as
@@ -180,7 +187,7 @@ func recipeSources(root, recipe string, apptainer bool) []string {
 // and where it is built ( `scratch`, `fakeroot` ) do not change what comes out, and are not here.
 func (a Artefact) containerFields() []string {
 	if a.Layer.Type() == "Apptainer" { // ( not where it goes: an image moved is the same image )
-		return []string{"type", "recipe", "pip", "build_flags"}
+		return []string{"type", "recipe", "pip", "build_flags", "environment"}
 	}
 	return []string{"type", "image", "recipe", "pip", "engine"}
 }
@@ -271,11 +278,20 @@ func (a Artefact) Refusal() string {
 func (a Artefact) Built() project.Layer {
 	out := project.Layer{}
 	for k, v := range a.Layer {
-		if k != "build_on" && k != "install" && k != "run_from" && k != "exe" && k != "flags" {
+		if k != "build_on" && k != "install" && k != "run_from" && k != "run_in" && k != "exe" && k != "flags" {
 			out[k] = v
 		}
 	}
 	return out
+}
+
+// runFrom: where the image is run from, when a site runs images only from a place of its own: said whole ( `run_from` ), or as the
+// directory the image goes in, under its own name ( `run_in` )
+func runFrom(l project.Layer, root string) string {
+	if dir := l.String("run_in"); dir != "" {
+		return dir + "/" + filepath.Base(ImageOf(l, root))
+	}
+	return l.String("run_from")
 }
 
 // Installs: the lines run where the image is used, once it is there
@@ -355,7 +371,7 @@ func (a Artefact) containerSteps(root string) []string {
 		}
 		return steps
 	}
-	if recipe == "" {
+	if !madeByErrand(l) {
 		return nil // an image somebody else builds: nothing to say about it
 	}
 	if a.Builder() != "" {
@@ -375,10 +391,17 @@ func (a Artefact) containerSteps(root string) []string {
 		line := sh(argv...)
 		if scratch := l.String("scratch"); scratch != "" {
 			line = "mkdir -p " + Quote(scratch) + " && APPTAINER_TMPDIR=" + Quote(scratch) + " APPTAINER_CACHEDIR=" + Quote(scratch) + " " + line
+		} else if _, ok := environmentOf(l); ok {
+			line = "mkdir -p " + scratchOfEnvironment + " && APPTAINER_TMPDIR=" + scratchOfEnvironment + " " + line
 		}
 		return prefix + " && " + line
 	}
-	steps := []string{build(target, recipe)}
+	var steps []string
+	if _, ok := environmentOf(l); ok {
+		steps = environmentSteps(target, build)
+	} else {
+		steps = []string{build(target, recipe)}
+	}
 	if len(pip) > 0 {
 		// an image is read-only: what is installed into it is a layer made from it, by a definition of its own
 		def := target + ".pip.def"

@@ -58,6 +58,9 @@ func asLayers(e project.Env, at Place) (project.Env, []project.Layer, error) {
 	if len(a.vars) > 0 {
 		e.Stack = withVars(e.Stack, a.vars)
 	}
+	if e.InImage, err = inImage(e.Asks.Via, at); err != nil {
+		return e, nil, err
+	}
 	e.Asks, e.Without, e.Found, e.UsesCard = nil, a.without, a.found, a.card
 	return e, a.prepare, nil
 }

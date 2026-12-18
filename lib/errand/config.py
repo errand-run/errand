@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import layers as L, local, runner
-from .machine import Machine, check_name
+from .machine import Machine, check_name, check_via
 from .runner import check_zones
 from .tools import Asks, Tool
 
@@ -76,15 +76,19 @@ class Env:
     `needs` is what every run in it takes of the machine, known before anything starts ( ADR 0014 ): `{ "gpus": 1, "gpu_ram":
     "75%", "ram": "16G" }`; the command line is over it. An environment of modules does not say it: it is the run's to say.
 
-    `tools` names what the runners start in this environment, where its usual name is wrong: `{ "python": "python3.12" }`."""
+    `tools` names what the runners start in this environment, where its usual name is wrong: `{ "python": "python3.12" }`. `via = "image"`
+    puts it in an image errand makes, wherever it runs; `"direct"`, never."""
 
-    def __init__( self, *said, stack = None, prepare = None, tools = None, needs = None, vars = None, **tags ):
+    def __init__( self, *said, stack = None, prepare = None, tools = None, needs = None, vars = None, via = None, **tags ):
         if len( said ) == 1 and isinstance( said[ 0 ], ( list, tuple ) ) and stack is None:
             stack, said = said[ 0 ], ( )
         for t in said:
             if not isinstance( t, Tool ):
                 raise TypeError( f"Env( … {t!r} … ): a module, as errand.Python( \"3.13\" )" + ( ": a class, called to make one" if isinstance( t, type ) else "" ) )
-        self.asks  = Asks( said, vars ) if said or vars else None
+        check_via( via, "Env" )
+        if via and not said:
+            raise ValueError( f"Env( via = {via!r} ): an environment of modules is put in an image; a list of layers says its own" )
+        self.asks  = Asks( said, vars, via ) if said or vars else None
         if self.asks and ( stack or prepare ):
             raise ValueError( "Env( … ): modules, with their variables, or a list of layers: not both" )
         if self.asks and needs:

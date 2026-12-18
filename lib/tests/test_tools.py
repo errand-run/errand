@@ -91,6 +91,22 @@ if test( "a machine is refused where it is written: a node nobody leads to, a na
     refused( lambda: errand.Node( "node1", ssh = "node1", partition = "gpu" ), "no scheduler" )
     errand.add_machine( "a", ssh = "a", slurm = errand.Slurm(), nodes = { "n": errand.Node( "x" ) } )
     refused( lambda: errand.add_machine( "b", ssh = "b", slurm = errand.Slurm(), nodes = { "n": errand.Node( "y" ) } ), "another machine's" )
+    refused( lambda: errand.Machine( ssh = "h", via = "sif" ), "'direct' or 'image'" )
+    refused( lambda: errand.Machine( ssh = "h", image_tool = "singularity" ), "errand.ImageTool", kind = TypeError )
+    refused( lambda: errand.ImageTool( "docker" ), "apptainer or singularity" )
+    refused( lambda: errand.ImageTool( "singularity", install = "idrcontmgr cp {image}" ), "the two together" )
+    refused( lambda: errand.Env( [ errand.Vars( { } ) ], via = "image" ), "a list of layers says its own" )
+    C.reset()
+
+if test( "how a machine runs images, and how an environment goes there, are written for errand's program" ):
+    errand.add_machine( "jz", ssh = "jz", via = "image", image_tool = errand.ImageTool( "singularity", module = "singularity", install = "idrcontmgr cp {image}",
+                                                                                         run_from = "$SINGULARITY_ALLOWED_DIR" ) )
+    errand.add_machine( "lmo", ssh = "lmo", builds = False )
+    _, offer = C.machines[ "jz" ].places( "jz" )[ "jz" ]
+    assert offer[ "via" ] == "image" and "builds" not in offer and offer[ "image_tool" ] == {
+        "program": "singularity", "module": "singularity", "install": "idrcontmgr cp {image}", "run_from": "$SINGULARITY_ALLOWED_DIR" }, offer
+    assert C.machines[ "lmo" ].places( "lmo" )[ "lmo" ][ 1 ][ "builds" ] is False
+    assert errand.Env( errand.Python( "3.13" ), via = "image" ).asks.said()[ "via" ] == "image"
     C.reset()
 
 if test( "what is installed as it is edited is found from the project, wherever the environment is written" ):

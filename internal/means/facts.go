@@ -3,6 +3,7 @@ package means
 import (
 	"context"
 	"math"
+	"net"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -22,8 +23,10 @@ type Facts struct {
 	Cards  int      `json:"cards"`
 	Card   Card     `json:"card"` // one of them
 	// what a node of a scheduler cannot be asked before a run is there, and nobody said
-	CPUUnseen  bool `json:"cpu_unseen,omitempty"`
-	CardUnseen bool `json:"card_unseen,omitempty"`
+	CPUUnseen  bool   `json:"cpu_unseen,omitempty"`
+	CardUnseen bool   `json:"card_unseen,omitempty"`
+	Internet   bool   `json:"internet"` // it reaches conda-forge
+	Images     string `json:"images"`   // the program it runs images with, apptainer or singularity; "": none on its PATH
 }
 
 // Card: a card: what it can compute, its memory, how far its driver goes
@@ -35,7 +38,7 @@ type Card struct {
 
 // Here: the facts of this machine
 func Here() Facts {
-	f := Facts{System: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Flags: cpuFlags()}
+	f := Facts{System: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Flags: cpuFlags(), Internet: online(), Images: imageProgram()}
 	if f.System == "darwin" {
 		f.System = "macos"
 	}
@@ -163,4 +166,24 @@ func (f Facts) Short() string {
 		out += ", no card"
 	}
 	return out
+}
+
+// online: whether this machine reaches the internet -- conda-forge's, which an environment errand builds is made of
+func online() bool {
+	c, err := net.DialTimeout("tcp", "conda.anaconda.org:443", 3*time.Second)
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
+}
+
+// imageProgram: the program this machine runs images with, as its PATH has it
+func imageProgram() string {
+	for _, p := range []string{"apptainer", "singularity"} {
+		if _, err := exec.LookPath(p); err == nil {
+			return p
+		}
+	}
+	return ""
 }

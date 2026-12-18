@@ -68,7 +68,7 @@ func Artefacts(stack []project.Layer) []Artefact {
 		case "Prepare":
 			out = append(out, Artefact{l, "what " + strings.Join(l.Strings("files"), ", ") + " says"})
 		case "Apptainer", "Docker", "Podman":
-			if l.String("image") != "" || (l.Type() == "Apptainer" && l.String("recipe") != "") { // ( a layer that only names where to find an image has nothing of its own )
+			if l.String("image") != "" || madeByErrand(l) { // ( a layer that only names where to find an image has nothing of its own )
 				out = append(out, Artefact{l, containerName(l)})
 			}
 		}
@@ -92,7 +92,7 @@ var notAWord = regexp.MustCompile(`[^\w.+-]+`)
 func (a Artefact) Slug() string {
 	identity := a.Name + "\x00" + a.Layer.String("root_prefix") + "\x00" + a.Layer.String("executable")
 	if a.isContainer() { // a/cuda.sif and b/cuda.sif are two things
-		identity += "\x00" + a.Layer.String("image") + "\x00" + a.Layer.String("recipe")
+		identity += "\x00" + a.Layer.String("image") + "\x00" + a.Layer.String("recipe") + "\x00" + a.Layer.String("name")
 	}
 	sum := sha256.Sum256([]byte(identity))
 	return strings.Trim(notAWord.ReplaceAllString(a.Name, "-"), "-") + "-" + hex.EncodeToString(sum[:])[:8]
@@ -228,11 +228,11 @@ func MissingOf(stack []project.Layer) project.Layer {
 func Check(stack []project.Layer) error {
 	for _, l := range stack {
 		switch l.Type() {
-		case "Vars", "Venv", "ModuleLoad", "Wrap", "Uv", "Slurm", "Mpi", "Nix", "Guix", "Preload", "WindowsTools", "Archive", "Prepare":
+		case "Vars", "Venv", "ModuleLoad", "Wrap", "Uv", "Slurm", "Mpi", "Nix", "Guix", "Preload", "WindowsTools", "Archive", "Prepare", "Prefix":
 		case "Missing": // what this machine lacks to reach the environment: said, rather than nothing declared
 			return ErrDeclared(MissingSays(l))
 		case "Apptainer":
-			if l.String("image") == "" && l.String("run_from") == "" && l.String("recipe") == "" {
+			if l.String("image") == "" && l.String("run_from") == "" && !madeByErrand(l) {
 				return ErrDeclared("an Apptainer layer names its image")
 			}
 		case "Docker", "Podman":
@@ -288,7 +288,7 @@ func Enter(l project.Layer, ctx Context, binds []string, argv []string) (Command
 	for _, b := range binds {
 		enter = append(enter, "--bind", b)
 	}
-	if from := l.String("run_from"); from != "" { // a path to expand where it runs: through a shell
+	if from := runFrom(l, ctx.Root); from != "" { // a path to expand where it runs: through a shell
 		return Command{append([]string{"sh", "-c", "exec " + sh(enter...) + " " + from + ` "$@"`, "sh"}, argv...), map[string]string{}}, nil
 	}
 	image := ImageOf(l, ctx.Root)
@@ -296,7 +296,7 @@ func Enter(l project.Layer, ctx Context, binds []string, argv []string) (Command
 		image = filepath.Join(ctx.Root, image)
 	}
 	if _, err := os.Stat(image); err != nil {
-		return Command{}, ErrDeclared("the image " + image + " is not there" + map[bool]string{true: " ( errand setup builds it )", false: ", and no recipe builds it"}[l.String("recipe") != ""])
+		return Command{}, ErrDeclared("the image " + image + " is not there" + map[bool]string{true: " ( errand setup builds it )", false: ", and no recipe builds it"}[madeByErrand(l)])
 	}
 	return Command{append(append(enter, image), argv...), map[string]string{}}, nil
 }

@@ -14,10 +14,21 @@ import (
 
 // Offer: what a declaration says of a machine, or of a node
 type Offer struct {
-	Machine string         `json:"machine"`
-	Has     Has            `json:"has"`
-	Vars    map[string]any `json:"vars"`
-	Nodes   []string       `json:"nodes"` // those of a cluster, in the order they are tried
+	Machine   string         `json:"machine"`
+	Has       Has            `json:"has"`
+	Vars      map[string]any `json:"vars"`
+	Nodes     []string       `json:"nodes"`      // those of a cluster, in the order they are tried
+	Via       string         `json:"via"`        // how an environment is put there, said: "image", "direct"
+	ImageTool *ImageTool     `json:"image_tool"` // how it runs images, where that cannot be seen
+	Builds    *bool          `json:"builds"`     // false: it makes no image for the others
+}
+
+// ImageTool: how a machine runs images ( `errand.ImageTool` )
+type ImageTool struct {
+	Program string `json:"program"` // apptainer, singularity
+	Module  string `json:"module"`  // what `module load` makes it there
+	Install string `json:"install"` // run once an image is there, `{image}` its path
+	RunFrom string `json:"run_from"`
 }
 
 // Suits: why an environment cannot be put on a node, nil when it can

@@ -441,13 +441,17 @@ A module of an environment, of one's own. `Tool( version = None, optional = Fals
 ### add_machine, machines, checkout, uses
 
 ```python
-errand.add_machine( "lmo", ssh = "lmo", store = "/data/errand", slurm = None, nodes = { }, has = [ ], vars = { } )
+errand.add_machine( "lmo", ssh = "lmo", store = "/data/errand", slurm = None, nodes = { }, has = [ ], vars = { }, via = None,
+                    image_tool = None, builds = True )
+errand.ImageTool( "apptainer", module = None, install = None, run_from = None )
 errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]
 errand.checkout( path, name = None )     # from the directory of the file that says it
 errand.uses( "name", … )
 ```
 
-`machines`: where work can run, for `--on` ( [Machines](/guide/environments#machines) ). `checkout`: where your working copy of
+`machines`: where work can run, for `--on` ( [Machines](/guide/environments#machines) ). `via`: `"image"` or `"direct"`, how environments go
+there, unsaid as errand finds; `image_tool`: how it runs images where that cannot be seen; `builds = False`: it makes no image for the others
+( [In an image](/guide/environments#in-an-image) ). `checkout`: where your working copy of
 something is; an environment that needs it takes it. `uses`: the checkouts a project needs that no file of its own asks for; their
 paths are in `$ERRAND_CHECKOUT_<NAME>` ( [The packages you work on](/guide/environments#the-packages-you-work-on) ).
 
