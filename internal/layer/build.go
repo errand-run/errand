@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -353,6 +354,16 @@ func SlurmCPUs(l project.Layer, cpus float64, gpus, ranks int) float64 {
 	return math.Floor(has / per)
 }
 
+// takesTheNode: whether a run that said neither its processors nor its memory was given all the processors of its node
+// ( SlurmCPUs ) -- its memory then goes with them ( `--mem 0` ): with the processors alone, a site's DefMemPerCPU times
+// all of them may be more than the node has, and Slurm refuses it ( cinaps's node12: 40 x 4090 MB, 128 GB )
+func takesTheNode(l project.Layer, cpus float64) bool {
+	node, _ := l["node"].(map[string]any)
+	has, _ := node["cpus"].(float64)
+	saysMemory := slices.ContainsFunc(l.Strings("extra"), func(f string) bool { return strings.HasPrefix(f, "--mem") })
+	return l["cpus"] == nil && !saysMemory && has > 0 && cpus >= has
+}
+
 // SlurmFlags: what a Slurm layer declares, filled in from what the work asks for. A batch system is a queue that
 // already exists: errand holds none on top of it, and hands the numbers over. What the environment states wins: who
 // wrote `cpus = 16` knew something about the partition the work does not. `asked`: the time asked for this command.
@@ -439,6 +450,8 @@ func SlurmFlags(l project.Layer, cpus float64, ramMB float64, gpus int, exclusiv
 		out = append(out, "--mem-per-cpu", fmt.Sprintf("%dM", int64(ramMB/per+0.999)))
 	} else if ramMB > 0 {
 		out = append(out, "--mem", fmt.Sprintf("%dM", int64(ramMB)))
+	} else if takesTheNode(l, cpus) {
+		out = append(out, "--mem", "0")
 	}
 	if exclusive {
 		out = append(out, "--exclusive")

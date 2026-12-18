@@ -191,6 +191,12 @@ in what order a command is wrapped. They are no more what one writes.
 - **A program that does not say its version is not written**: node18's apptainer lacks `libsubid.so.5` and does not run.
 - **What was found of a compiler is kept in the store**, by its path, as long as its file is the same: a run that arrives on a node
   does not try it again.
+- **A node not seen yet builds with the compilers seen on another node of its partition** ( Hugo: « c'est pour ça qu'on fait des
+  partitions » ), not with errand's: its first run takes the compiler its next ones will. Only the compilers: an apptainer may be
+  broken on one node ( node18 ).
+- **A run given the whole node of a cluster takes its memory with it** ( `--mem 0` ): with the processors alone, cinaps's
+  `DefMemPerCPU = 4090` times node12's 40 processors is more than its 128 GB, and Slurm refused the job ( "Requested node
+  configuration is not available", taken earlier for a node outside the partition ). A refused job now says the options it was given.
 - **No lock by default** ( Hugo, 18/12: « j'aimerais qu'on aille chercher ce que l'utilisateur demande, pas plus » ), in place of
   `errand-envs.lock` for every project: an environment is resolved on each machine to the latest that suits, and kept in its store until
   the declaration changes or `errand setup --update`; the version of a language a place took is kept by errand where the command is

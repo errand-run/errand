@@ -408,7 +408,7 @@ func (a *Place) hand(s runinfo.LaunchSpec, at int, id, leaf, root string) (alloc
 		out, err := proc.Output()
 		number := strings.TrimSpace(strings.SplitN(strings.TrimSpace(string(out)), ";", 2)[0])
 		if err != nil || number == "" {
-			return allocation{}, "", false, fmt.Errorf("the run could not be submitted: %s", strings.TrimSpace(said.String()+" "+string(out)))
+			return allocation{}, "", false, fmt.Errorf("the run could not be submitted: %s ( sbatch %s )", strings.TrimSpace(said.String()+" "+string(out)), strings.Join(flags, " "))
 		}
 		al = want
 		al.Slurm, al.From = number, queue.Host()

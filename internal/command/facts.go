@@ -3,6 +3,7 @@ package command
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/errand-run/errand/internal/means"
@@ -94,7 +95,7 @@ func (s *survey) facts(env project.Env) (means.Facts, error) {
 		}
 		if scheduled { // ( what errand wrote of a node is what is known of it, until a run arrives there )
 			got.facts = got.facts.With(offer.Seen)
-			got.facts.Installed = offer.SeenTools
+			got.facts.Installed = s.seenTools(env.Place)
 		}
 		got.facts.Installed = append(slices.Clone(offer.SaidTools), got.facts.Installed...) // ( the first of a kind is heard )
 		got.facts = got.facts.With(offer.Has)
@@ -102,6 +103,41 @@ func (s *survey) facts(env project.Env) (means.Facts, error) {
 		s.seen[key] = got
 	}
 	return got.facts, got.err
+}
+
+// seenTools: what errand wrote of a node's tools; of a node not seen yet, or of a partition, the compilers seen on another node of
+// that partition -- its nodes are alike, that is what a partition is ( Hugo ), and a node's first run then builds with the compiler
+// its next runs will take
+func (s *survey) seenTools(place string) []project.Installed {
+	offer := s.doc.Offers[place]
+	if len(offer.SeenTools) > 0 {
+		return offer.SeenTools
+	}
+	partition := place
+	if offer.Kind != "partition" && len(offer.Through) > 0 {
+		partition = offer.Through[0]
+	}
+	for _, name := range slices.Sorted(maps.Keys(s.doc.Offers)) {
+		other := s.doc.Offers[name]
+		if name == place || len(other.Through) == 0 || other.Through[0] != partition {
+			continue
+		}
+		if compilers := compilersIn(other.SeenTools); len(compilers) > 0 {
+			return compilers
+		}
+	}
+	return nil
+}
+
+// compilersIn: the compilers among tools
+func compilersIn(tools []project.Installed) []project.Installed {
+	var out []project.Installed
+	for _, t := range tools {
+		if t.Kind == "Compiler" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 func (s *survey) ask(env project.Env) (means.Facts, error) {

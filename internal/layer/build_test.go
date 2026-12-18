@@ -2,6 +2,7 @@ package layer
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/errand-run/errand/internal/project"
@@ -40,6 +41,30 @@ func TestTheProcessorsOfANode(t *testing.T) {
 	}{{node, 0, 0, 1, 64}, {node, 0, 1, 1, 32}, {node, 0, 2, 1, 64}, {node, 0, 1, 2, 32}, {node, 8, 1, 1, 8}, {two, 0, 0, 8, 14}, {project.Layer{"type": "Slurm"}, 0, 1, 1, 0}} {
 		if got := SlurmCPUs(c.l, c.cpus, c.gpus, c.ranks); got != c.want {
 			t.Errorf("%v: %v", c, got)
+		}
+	}
+}
+
+// a run given the whole node takes its memory with it; a share of it, one that says its memory, or a layer that says its
+// processors, do not
+func TestTheWholeNodeTakesItsMemory(t *testing.T) {
+	node := func(more project.Layer) project.Layer {
+		l := project.Layer{"type": "Slurm", "node": map[string]any{"cpus": 40.0, "gpus": 0.0}}
+		for k, v := range more {
+			l[k] = v
+		}
+		return l
+	}
+	for _, c := range []struct {
+		l    project.Layer
+		cpus float64
+		ram  float64
+		want bool
+	}{{node(nil), 40, 0, true}, {node(nil), 10, 0, false}, {node(nil), 40, 8192, false}, {node(project.Layer{"cpus": 40.0}), 40, 0, false},
+		{node(project.Layer{"extra": []any{"--mem=64G"}}), 40, 0, false}, {project.Layer{"type": "Slurm"}, 4, 0, false}} {
+		flags := strings.Join(SlurmFlags(c.l, c.cpus, c.ram, 0, false, "", 1), " ")
+		if got := strings.Contains(flags, "--mem 0"); got != c.want {
+			t.Errorf("%v, %g cpus, %g MB: %s", c.l, c.cpus, c.ram, flags)
 		}
 	}
 }
