@@ -20,3 +20,17 @@ func TestTheSizeOfAWindows(t *testing.T) {
 		t.Error("smaller")
 	}
 }
+
+// a Windows still waiting for room, that whoever asked for no longer waits for, is not booted
+func TestAWindowsNobodyWaitsForIsNotBooted(t *testing.T) {
+	m := &vmMachine{state: "queued: room", changed: make(chan struct{}), quit: make(chan struct{})}
+	gone := make(chan struct{})
+	close(gone)
+	if _, err := m.hold(gone, func(string) {}); err == nil || !m.leaving() {
+		t.Fatalf("held: %v, told to go: %v", err, m.leaving())
+	}
+	m = &vmMachine{state: "queued: room", changed: make(chan struct{}), quit: make(chan struct{}), users: 1}
+	if _, err := m.hold(gone, func(string) {}); err == nil || m.leaving() {
+		t.Fatalf("another waits for it, and it was told to go")
+	}
+}

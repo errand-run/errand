@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
 )
 
@@ -23,7 +24,7 @@ func TestAnEnvironmentIsDeducedFromTheProject(t *testing.T) {
 	p.write("job.py", "pass\n")
 
 	o := p.errand("", "run", "-q", "job.py")
-	if o.code != 0 || !strings.HasPrefix(o.out, "the venv's python: ") || !strings.Contains(o.err, "written into "+layer.LockName) {
+	if o.code != 0 || !strings.HasPrefix(o.out, "the venv's python: ") || strings.Contains(o.err, "written into "+layer.LockName) || kit.IsFile(filepath.Join(p.root, layer.LockName)) {
 		t.Fatalf("here: exit %d, %q %q", o.code, o.out, o.err)
 	}
 	if !strings.Contains(o.leaf, "-"+name+"@") {

@@ -79,6 +79,7 @@ func TestAnEnvironmentInstallsTheCheckouts(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(base, "kit", "pyproject.toml"), []byte("[project]\nname = 'kit-lib'\nversion = '0'\ndependencies = [ 'sympy' ]\n[build-system]\nrequires = [ 'hatchling' ]\n"), 0o644)
 	_ = os.WriteFile(filepath.Join(base, "errand-conf.py"), []byte("import errand\nerrand.machines[ 'box' ] = [ errand.Ssh( host = 'box' ) ]\nerrand.checkout( './kit' )\n"), 0o644)
 	p.write("pyproject.toml", "[project]\nname = 'it'\nversion = '0'\ndependencies = [ 'scipy', 'kit-lib>=1' ]\n")
+	p.write("errand-conf.py", "import errand\nerrand.project( lock = True )\n") // ( what the environment came to is read there )
 	p.write("job.py", "pass\n")
 	for _, where := range [][]string{{}, {"--on", "box"}} {
 		o := p.errand("", append(append([]string{"run"}, where...), "job.py")...)
@@ -108,7 +109,7 @@ func TestTheLockAndTheCheckouts(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(base, "kit"), 0o755)
 	_ = os.WriteFile(filepath.Join(base, "kit", "pyproject.toml"), []byte("[project]\nname = 'kit-lib'\nversion = '0'\ndependencies = [ 'sympy' ]\n"), 0o644)
 	_ = os.WriteFile(filepath.Join(base, "errand-conf.py"), []byte("import errand\nerrand.checkout( './kit' )\n"), 0o644)
-	p.write("errand-conf.py", "import errand\nerrand.project( )\nfor n in ( 'a', 'b' ):\n    errand.envs[ n ] = errand.Env( [ errand.Uv( n, python = '3.12', pip = [ 'kit-lib', 'numpy' if n == 'a' else 'scipy' ] ) ] )\n")
+	p.write("errand-conf.py", "import errand\nerrand.project( lock = True )\nfor n in ( 'a', 'b' ):\n    errand.envs[ n ] = errand.Env( [ errand.Uv( n, python = '3.12', pip = [ 'kit-lib', 'numpy' if n == 'a' else 'scipy' ] ) ] )\n")
 	p.write("job.py", "pass\n")
 	resolved := func() int { return strings.Count(read(t, filepath.Join(tools, "uv.log")), "pip compile") }
 	run := func(more ...string) {
@@ -130,6 +131,7 @@ func TestTheLockAndTheCheckouts(t *testing.T) {
 	// a project below: `a` as it is locked above
 	up := p.root
 	p.write("sub/pyproject.toml", "[project]\nname = 'sub'\n")
+	p.write("sub/errand-conf.py", "import errand\nerrand.project( lock = True )\n")
 	p.root = filepath.Join(up, "sub")
 	p.write("job.py", "pass\n")
 	if o := p.errand("", "envs"); o.code != 0 {

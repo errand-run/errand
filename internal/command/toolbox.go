@@ -1,6 +1,8 @@
 package command
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +21,8 @@ import (
 )
 
 // toolbox: the programs of the place of an environment, and what the project's lock says of them ( ADR 0057 ). Which version is
-// taken is settled here, where the command is typed: every machine then takes the same
+// taken is settled here, where the command is typed: with a lock, every machine then takes the same; without, each place keeps its
+// own, in errand's store here, until `errand setup --update`
 type toolbox struct {
 	*survey
 	env project.Env
@@ -55,9 +58,34 @@ func (b toolbox) askProgram(at *reach.HostSpec, finds []string) string {
 	return said
 }
 
+// lockDir: where the versions taken are kept: the project's lock, else what errand keeps for this place
+func (b toolbox) lockDir() string {
+	if locks(b.doc) {
+		return b.doc.Root
+	}
+	place := b.env.Place
+	if place == "" {
+		place = "here"
+	}
+	return filepath.Join(system.Cache(), "kept", keptName(b.doc.Root), place)
+}
+
+// keptName: what a project's versions are kept under, here: its directory's name and what its path is
+func keptName(root string) string {
+	sum := sha256.Sum256([]byte(root))
+	return filepath.Base(root) + "-" + hex.EncodeToString(sum[:])[:12]
+}
+
 // lock: the project's, then that of where the environment is declared, above it
 func (b toolbox) Locked(key string) (layer.LockedTool, bool) {
-	for _, at := range []string{b.doc.Root, b.env.Above} {
+	if b.update {
+		return layer.LockedTool{}, false
+	}
+	above := b.env.Above
+	if !locks(b.doc) {
+		above = ""
+	}
+	for _, at := range []string{b.lockDir(), above} {
 		if at == "" {
 			continue
 		}
@@ -71,7 +99,7 @@ func (b toolbox) Locked(key string) (layer.LockedTool, bool) {
 }
 
 func (b toolbox) Installed(env, pkg string) string {
-	lock, err := layer.ReadLock(b.doc.Root)
+	lock, err := layer.ReadLock(b.lockDir())
 	if err != nil || pkg == "" {
 		return ""
 	}
@@ -86,17 +114,22 @@ func (b toolbox) Keep(key string, tool layer.LockedTool) {
 	if err == nil {
 		defer release()
 	}
-	lock, err := layer.ReadLock(b.doc.Root)
+	at := b.lockDir()
+	lock, err := layer.ReadLock(at)
 	if err == nil {
 		lock.Tools[key] = tool
 		lock.KeepTools(b.asked())
-		err = lock.Write(b.doc.Root)
+		if err = os.MkdirAll(at, 0o755); err == nil {
+			err = lock.Write(at)
+		}
 	}
 	if err != nil {
 		b.t.Say("errand: " + layer.LockName + " could not be written: " + err.Error())
 		return
 	}
-	b.t.Say("  " + key + ": " + tool.Version + ", written into " + layer.LockName + " ( to commit )")
+	if at == b.doc.Root {
+		b.t.Say("  " + key + ": " + tool.Version + ", written into " + layer.LockName + " ( to commit )")
+	}
 }
 
 // asked: what the environments of the project ask, as the lock calls it

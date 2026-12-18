@@ -762,6 +762,7 @@ func (a *Place) serve(req map[string]any, f *reach.FarChan) {
 		}
 		st := a.setting(req, say)
 		st.force, _ = req["force"].(bool)
+		st.update, _ = req["update"].(bool)
 		st.dryRun, _ = req["dry_run"].(bool)
 		st.stop = f.Said // told to stop, it stops; a connection that only drops stops nothing
 		st.tell = func(m map[string]any) {

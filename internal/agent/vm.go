@@ -604,8 +604,19 @@ func (m *vmMachine) hold(gone <-chan struct{}, say func(string)) (func(), error)
 		case <-wait:
 		case <-gone:
 			release()
+			m.forgotten()
 			return nil, errors.New("whoever asked went")
 		}
+	}
+}
+
+// forgotten: a machine still waiting for room that nobody waits for any more is not booted
+func (m *vmMachine) forgotten() {
+	m.mu.Lock()
+	waiting := m.users == 0 && strings.HasPrefix(m.state, "queued")
+	m.mu.Unlock()
+	if waiting {
+		m.stop()
 	}
 }
 

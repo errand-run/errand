@@ -34,6 +34,9 @@ if test( "what is seen goes between the marks, in a list of the call that declar
 if test( "the modules of a cluster are written as the tools it has" ):
     out = N.noted( CONF, "lmo", HW, '[ errand.Singularity(), errand.Module( "Julia/1.11.6" ) ]' )
     assert 'tools = [\n    # ---- written by errand ----\n    Singularity(),\n    Module( "Julia/1.11.6" ),\n' in out and "Module, Singularity" in out.splitlines()[ 1 ], out
+    out = N.noted( CONF, "lmo", HW, '[ errand.Module( "cuda/12.8.0", provides = [ errand.Cuda( "12.8" ) ] ), errand.Module( "Julia/1.11.6", provides = [ ] ) ]' )
+    assert '    Module( "cuda/12.8.0", provides = [ Cuda( "12.8" ) ] ),\n    Module( "Julia/1.11.6", provides = [ ] ),\n' in out, out
+    assert out.splitlines()[ 1 ].endswith( "Gpu, Cpu, Cuda, Module" ), "what a module provides, imported too"
 
 if test( "what errand wrote is written again when it sees otherwise, and not when it sees the same" ):
     once = N.noted( CONF, "lmo", HW, "[ ]" )

@@ -923,7 +923,7 @@ func TestAnEnvironmentIsBuiltInTheStore(t *testing.T) {
 	declare := func(pip string) {
 		p.write("errand-conf.py", `import errand
 errand.envs[ "v" ] = errand.Env( [ errand.Uv( name = "v", python = "3.12", requirements = "requirements.txt", pip = [ `+pip+` ] ) ] )
-errand.project( default_env = "v" )
+errand.project( default_env = "v", lock = True )
 `)
 	}
 	declare(`"numpy"`)
@@ -1076,6 +1076,7 @@ func TestBuiltWhereItRuns(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	p.uvTool()
 	p.write("errand-conf.py", `import errand
+errand.project( lock = True )
 errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Uv( requirements = "requirements.txt" ) ] )
 `)
 	p.write("requirements.txt", "scipy\n")

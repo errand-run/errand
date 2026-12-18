@@ -263,7 +263,8 @@ class Settings:
 
 def project( **kw ):
     """This directory is a project: where its runs are kept, and what a run brings to another machine. With what is true of it alone:
-    the fields of `Settings`, `default_env` ( the environment its work runs in ), `default_run` ( what a bare `errand run` runs ).
+    the fields of `Settings`, `default_env` ( the environment its work runs in ), `default_run` ( what a bare `errand run` runs ), `lock = True`
+    ( the versions an environment comes to, the same everywhere, written in `errand-envs.lock`; unsaid, each machine keeps what it took ).
 
     It is said for its own directory: read from a project below, it says nothing. A directory with a `pyproject.toml` is a
     project without it."""
@@ -272,6 +273,11 @@ def project( **kw ):
     if said and _root is not None and _reading != _root:
         return
     for k, v in kw.items():
+        if k == "lock":
+            if not isinstance( v, bool ):
+                raise TypeError( f"project( lock = {v!r} ): True, for the same versions everywhere, written in errand-envs.lock" )
+            errand._lock = v
+            continue
         if k in ( "default_env", "default_run" ):
             if v is not None and not isinstance( v, str if k == "default_env" else ( list, tuple ) ):
                 raise TypeError( f"project( {k} = {v!r} ): " + ( "the name of an environment" if k == "default_env" else "a list of targets" ) )
@@ -281,7 +287,7 @@ def project( **kw ):
             raise TypeError( f"project( outputs_directory = {v!r} ) is gone: what errand writes for a project ( runs, "
                              f"snapshots ) is in the store here, `errand.local_store` ( ADR 0050 ); `errand runs path` says where" )
         if not hasattr( settings, k ):
-            raise TypeError( f"project(): unknown setting {k!r}; expected one of {', '.join( [ 'default_env', 'default_run', *vars( settings ) ] )}" )
+            raise TypeError( f"project(): unknown setting {k!r}; expected one of {', '.join( [ 'default_env', 'default_run', 'lock', *vars( settings ) ] )}" )
         if k == "zones":
             check_zones( v, "project( zones = ... )" )
         if k == "output" and v not in ( "bar", "spaces", "off", "plain" ):
@@ -339,6 +345,7 @@ def reset( ):
         setattr( settings, f.name, getattr( Settings(), f.name ) )
     errand = sys.modules[ "errand" ]
     errand._default_env = errand._default_run = errand.local_store = None
+    errand._lock = False
     vars( errand ).pop( "default_env", None ), vars( errand ).pop( "default_run", None )
     envs.clear()
     machines.clear()

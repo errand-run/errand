@@ -146,8 +146,8 @@ class Python( Tool ):
 
 
 class _Compiled( Tool ):
-    """a language whose compiler errand installs, the same version everywhere; `norm`: the one the sources are written in, which the
-    compiler is told by the variable `flags` names, as make and CMake read it"""
+    """a compiled language; `norm`: the one the sources are written in, which the compiler is told by the variable `flags` names, as make and
+    CMake read it"""
 
     norms: tuple = ( )
     flags: tuple = ( )        # ( the variable, the flag with the norm as two digits ): ( "CXXFLAGS", "-std=c++{:02d}" )
@@ -165,15 +165,46 @@ class _Compiled( Tool ):
         return [ str( self.norm ) ] if self.norm is not None else [ ]
 
 
+# the families of compilers one may ask for: the program of each language, and conda-forge's package of it
+FAMILIES = { "gcc"  : { "C": ( "gcc", "gcc" ), "Cpp": ( "g++", "gxx" ) },
+             "clang": { "C": ( "clang", "clang" ), "Cpp": ( "clang++", "clangxx" ) } }
+
+
+class _OfTheMachine( _Compiled ):
+    """a language whose compiler is the machine's, the first that accepts the norm, else errand's ( conda-forge's ); `compiler = "gcc >=
+    14"` asks for a family, and a version of it"""
+
+    def __init__( self, norm: int | None = None, *, compiler: str | None = None, optional = False ):
+        super().__init__( norm, optional = optional )
+        self.compiler = compiler
+        if compiler is not None:
+            family, _, version = ( compiler if isinstance( compiler, str ) else "" ).strip().partition( " " )
+            if family not in FAMILIES:
+                raise ValueError( f"{type( self ).__name__}( compiler = {compiler!r} ): a family, {' or '.join( map( repr, FAMILIES ) )}, and a "
+                                  f"version if one is needed: \"gcc >= 14\"" )
+            clauses( version.strip(), type( self ).__name__ )
+            languages = FAMILIES[ family ]
+            program, package = languages[ type( self ).__name__ ]
+            spec = version.replace( " ", "" )
+            self.packages = [ package + ( "=" + spec if spec[ :1 ].isdigit() else spec ) ]
+            self.programs = { "CC": languages[ "C" ][ 0 ], **( { "CXX": program } if type( self ).__name__ == "Cpp" else { } ) }
+
+    def data( self ) -> dict:
+        return { **super().data(), **{ k: v for k, v in { "norm": self.norm, "compiler": self.compiler }.items() if v } }
+
+    def args( self ):
+        return [ *super().args(), *( [ f"compiler = {self.compiler!r}" ] if self.compiler else [ ] ) ]
+
+
 # conda-forge's `c-compiler` and `cxx-compiler` bring to macOS the clang its own packages are built with, two versions behind its newest:
 # what 21 makes with `-fsanitize=thread` crashes as it starts on macOS 27, where 23's runs
-class C( _Compiled ):
+class C( _OfTheMachine ):
     """`errand.C( 17 )`: the run reads `$CC`, and `$CFLAGS` says the norm"""
     norms, packages, programs = ( 89, 99, 11, 17, 23 ), [ when( "macos", "clang", otherwise = "c-compiler" ) ], { "CC": "cc" }
     flags = ( "CFLAGS", "-std=c{:02d}" )
 
 
-class Cpp( _Compiled ):
+class Cpp( _OfTheMachine ):
     """`errand.Cpp( 23 )`: the run reads `$CXX`, `$CC`, the norm in `$CXXFLAGS`, and the family of the compiler in `$ERRAND_CXX_KIND` ( gcc,
     clang, msvc ), since their flags differ"""
     norms, packages, programs = ( 98, 3, 11, 14, 17, 20, 23, 26 ), [ when( "macos", "clangxx", otherwise = "cxx-compiler" ) ], { "CC": "cc", "CXX": "c++" }

@@ -63,7 +63,8 @@ func guestOf(at Place) (Place, error) {
 		return at, err
 	}
 	if !f.Qemu {
-		return at, ErrUnsuited{"Windows is booted by QEMU, on an x86-64 machine with kvm ( there: " + f.Short() + "; `tools = [ errand.Qemu() ]` says it has it )"}
+		return at, ErrUnsuited{"Windows is booted by QEMU, on an x86-64 machine with kvm ( there: " + f.Short() + Installing(f, "qemu") +
+			"; `tools = [ errand.Qemu() ]` says it has it )"}
 	}
 	guest := Facts{System: "windows", Arch: "x86_64", CPUs: 4, Internet: f.Internet} // ( no card goes in it )
 	at.Facts = func() (Facts, error) { return guest, nil }

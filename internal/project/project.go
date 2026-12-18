@@ -109,6 +109,7 @@ type Document struct {
 	DefaultEnv   string             `json:"default_env"`
 	FirstEnv     string             `json:"first_env"` // the default, when none is named
 	DefaultRun   any                `json:"default_run"`
+	Lock         bool               `json:"lock"`        // `errand.project( lock = True )`: the versions in `errand-envs.lock`, the same everywhere
 	LocalStore   string             `json:"local_store"` // `errand.local_store`, as said ( ADR 0050 ); "": ~/.cache/errand
 	Envs         map[string]Env     `json:"envs"`
 	Machines     map[string][]Layer `json:"machines"`      // where work can run, by name ( ADR 0052 ): machines, and nodes

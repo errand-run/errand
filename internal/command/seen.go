@@ -42,17 +42,17 @@ func (s *survey) note(at string, f means.Facts) {
 		}
 	}
 	written := offer
-	written.Seen, written.SeenTools = f.Has(), toolsOf(f)
-	for _, m := range f.Modules {
-		if !slices.ContainsFunc(written.Modules, func(o project.Module) bool { return o.Name == m }) {
-			written.Modules = append(written.Modules, project.Module{Name: m, Seen: true})
+	written.Seen, written.SeenTools = f.Has(), f.Installed
+	for _, m := range f.Installed {
+		if m.Kind == "Module" && !slices.ContainsFunc(written.Modules, func(o project.Module) bool { return o.Name == m.Name }) {
+			written.Modules = append(written.Modules, project.Module{Name: m.Name, Seen: true, Provides: m.Provides})
 		}
 	}
 	s.doc.Offers[at] = written
 	if f.CPUUnseen || f.CardUnseen || s.looks { // ( a run that took no card of a node that has some: written when one does )
 		return
 	}
-	if offer.Asks || !reflect.DeepEqual(offer.Seen, written.Seen) || !slices.Equal(offer.SeenTools, written.SeenTools) {
+	if offer.Asks || !reflect.DeepEqual(offer.Seen, written.Seen) || !reflect.DeepEqual(offer.SeenTools, written.SeenTools) && len(offer.SeenTools)+len(written.SeenTools) > 0 {
 		s.write(at, offer.File, f)
 	}
 }
@@ -68,21 +68,6 @@ func (s *survey) seenAs(place, node string) string {
 		return node
 	}
 	return place
-}
-
-// toolsOf: what is seen installed, as the declaration says what errand wrote of it ( `places.py`, seen_names )
-func toolsOf(f means.Facts) []string {
-	out := []string{}
-	for _, m := range f.Modules {
-		out = append(out, "module:"+m)
-	}
-	if f.Images != "" {
-		out = append(out, f.Images)
-	}
-	if f.Qemu {
-		out = append(out, "qemu")
-	}
-	return out
 }
 
 // write: what a place has, in the file that declares it

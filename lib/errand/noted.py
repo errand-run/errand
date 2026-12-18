@@ -43,7 +43,7 @@ def noted( text: str, name: str, hardware: str, tools: str, like: str = "" ) -> 
             return None
     text = asked( text, name, seen[ "hardware" ] )
     if not prefix:
-        text = imported( text, sorted( { s.split( "(" )[ 0 ].strip() for s in seen[ "hardware" ] + seen[ "tools" ] } ) )
+        text = imported( text, names_in( seen[ "hardware" ] + seen[ "tools" ] ) )
     try:
         return text if len( marks.declaring( ast.parse( text ), name ) ) == 1 else None
     except SyntaxError:
@@ -59,9 +59,24 @@ def prefix_of( call: ast.Call ) -> str:
 
 
 def items( listed_source: str, prefix: str ) -> list[ str ]:
-    """`[ errand.Gpu( … ), errand.Cpu( … ) ]` -> each, as the file names them"""
+    """`[ errand.Gpu( … ), errand.Cpu( … ) ]` -> each, as the file names them, what is inside them too ( `provides = [ errand.Cuda( … ) ]` )"""
     tree = ast.parse( listed_source, mode = "eval" ).body
-    return [ ast.get_source_segment( listed_source, e ).replace( "errand.", prefix, 1 ) for e in tree.elts ]
+    return [ named( ast.get_source_segment( listed_source, e ), prefix ) for e in tree.elts ]
+
+
+def named( source: str, prefix: str ) -> str:
+    """`errand.X` in a piece of source, as the file names errand's"""
+    spots = sorted( ( ( n.col_offset, n.value.end_col_offset ) for n in ast.walk( ast.parse( source, mode = "eval" ) )
+                      if isinstance( n, ast.Attribute ) and isinstance( n.value, ast.Name ) and n.value.id == "errand" ), reverse = True )
+    out = source.encode()
+    for start, end in spots:                               # ( `errand` and its dot )
+        out = out[ : start ] + prefix.encode() + out[ end + 1 : ]
+    return out.decode()
+
+
+def names_in( said: list[ str ] ) -> list[ str ]:
+    """the names of errand's that what is written calls"""
+    return sorted( { n.func.id for s in said for n in ast.walk( ast.parse( s, mode = "eval" ) ) if isinstance( n, ast.Call ) and isinstance( n.func, ast.Name ) } )
 
 
 def block( indent: str, said: list[ str ] ) -> list[ str ]:

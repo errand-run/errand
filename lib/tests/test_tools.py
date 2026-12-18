@@ -18,11 +18,20 @@ class Samtools( errand.Tool ):
 errand.add_env( "bio", Samtools( "1.21" ) )
 '''
 MACHINES = '''
-from errand import add_machine, add_partition, Ssh, Slurm, Partition, Gpu, Cpu, Singularity, Module, Cuda, Qemu
-add_machine( "lmo", access = Ssh(), store = "/data/errand", vars = { "HF_HOME": "/data/hf" }, tools = [ Qemu() ] )
+from errand import add_machine, add_partition, Ssh, Slurm, Partition, Gpu, Cpu, Singularity, Module, Cuda, Qemu, Apptainer, Sudo, Apt, Compiler
+add_machine( "lmo", access = Ssh(), store = "/data/errand", vars = { "HF_HOME": "/data/hf" }, tools = [
+    # ---- written by errand ----
+    Apptainer( path = "/usr/bin/apptainer", version = "1.4.1", build = "fakeroot" ),
+    Qemu( path = "/usr/bin/qemu-system-x86_64", version = "8.2.2" ),
+    Compiler( "g++", path = "/usr/bin/g++", version = "13.3.0", cpp = 23, c = 17 ),
+    Sudo(),
+    Apt(),
+    # ---- end ----
+] )
 add_machine( "cinaps", access = Ssh( options = [ "-C" ] ), store = "/work/errand", computes = False, vars = { "SCRATCH": "/work" }, tools = [
     # ---- written by errand ----
-    Module( "Julia/1.11.6" ),
+    Module( "Julia/1.11.6", provides = [ ] ),
+    Module( "go/1.25.2" ),
     # ---- end ----
 ] )
 add_partition( "cinaps-gpu", access = Slurm( "cinaps", partition = "gpu", time = "2:00:00" ) )
@@ -37,7 +46,7 @@ add_machine( "node22", hardware = [
 add_machine( "node14", access = Ssh( jump = "cinaps" ), vars = { "OMP_NUM_THREADS": "8" } )
 add_machine( "jz", access = Ssh( hostname = "jean-zay.idris.fr" ), store = "$WORK/errand", computes = False, via = "image", tools = [
     Singularity( module = "singularity", install = "idrcontmgr cp {image}", run_from = "$SINGULARITY_ALLOWED_DIR" ),
-    Module( "cuda/12.8.0", gives = Cuda( "12.8" ) ) ] )
+    Module( "cuda/12.8.0", provides = [ Cuda( "12.8" ) ] ) ] )
 add_partition( "jz-h100", access = Slurm( "jz", partition = "gpu_p6", account = "vst@h100" ), builds = False )
 '''
 
@@ -48,7 +57,7 @@ if test( "an environment is a list of modules, each with what is its own, and wh
         assert doc[ "not_data" ] == [ ] and jax[ "stack" ] == [ ] and jax[ "tags" ] == { "fp": "32|64" } and doc[ "first_env" ] == "jax", jax
         assert jax[ "asks" ] == { "vars": { "SETS": { "when": [ [ "machine = lmo", "/data/sets" ], [ "linux, not cuda", "{root}/sets" ] ] } }, "tools": [
             { "tool": "Python", "said": "Python( '3.13' )", "python": "3.13", "pip": [ "optax", { "when": [ [ "cuda >= 13", "jax[cuda13]" ] ], "otherwise": "jax" } ] },
-            { "tool": "Cpp", "said": "Cpp( 23 )", "packages": [ { "when": [ [ "macos", "clangxx" ] ], "otherwise": "cxx-compiler" } ], "programs": { "CC": "cc", "CXX": "c++" }, "vars": { "CXXFLAGS": "-std=c++23" } },
+            { "tool": "Cpp", "said": "Cpp( 23 )", "packages": [ { "when": [ [ "macos", "clangxx" ] ], "otherwise": "cxx-compiler" } ], "programs": { "CC": "cc", "CXX": "c++" }, "vars": { "CXXFLAGS": "-std=c++23" }, "norm": 23 },
             { "tool": "Cuda", "said": "Cuda( '>=13.3, <13.4', optional = True )", "version": ">=13.3, <13.4", "optional": True, "needs": "cuda >= 13", "gpu": True,
               "packages": [ "cuda-nvcc{version}" ], "programs": { "CUDACXX": "nvcc" }, "modules": [ "cuda" ] },
             { "tool": "Packages", "said": "Packages( 'cmake' )", "packages": [ "cmake" ] },
@@ -102,11 +111,16 @@ if test( "a machine is written once; one reached through another takes what it s
         assert h100[ "kind" ] == "partition" and h100[ "via" ] == "image" and h100[ "builds" ] is False and h100[ "image_tool" ] == {
             "program": "singularity", "module": "singularity", "install": "idrcontmgr cp {image}", "run_from": "$SINGULARITY_ALLOWED_DIR" }, h100
         assert doc[ "machines" ][ "jz-h100" ][ 1 ] == { "type": "Slurm", "partition": "gpu_p6", "account": "vst@h100" }
-        assert h100[ "modules" ] == [ { "name": "cuda/12.8.0", "gives": { "tool": "Cuda", "version": "12.8" } } ], "a node takes the modules of its front"
+        assert h100[ "modules" ] == [ { "name": "cuda/12.8.0", "provides": [ { "tool": "Cuda", "version": "12.8" } ] } ], "a node takes the modules of its front"
         assert "modules" not in n22, "what errand saw on a front may not be on its nodes: a module of /usr/local"
-        assert doc[ "offers" ][ "cinaps" ][ "modules" ] == [ { "name": "Julia/1.11.6", "seen": True } ]
-        assert doc[ "offers" ][ "cinaps" ][ "seen_tools" ] == [ "module:Julia/1.11.6" ]
+        assert doc[ "offers" ][ "cinaps" ][ "modules" ] == [ { "name": "Julia/1.11.6", "provides": [ ], "seen": True }, { "name": "go/1.25.2", "seen": True } ]
+        assert doc[ "offers" ][ "cinaps" ][ "seen_tools" ] == [ { "kind": "Module", "name": "Julia/1.11.6", "provides": [ ] }, { "kind": "Module", "name": "go/1.25.2" } ]
         assert "builds" not in doc[ "offers" ][ "jz" ]
+        assert lmo[ "seen_tools" ] == [ { "kind": "Apptainer", "path": "/usr/bin/apptainer", "version": "1.4.1", "build": "fakeroot" },
+                                        { "kind": "Qemu", "path": "/usr/bin/qemu-system-x86_64", "version": "8.2.2" },
+                                        { "kind": "Compiler", "name": "g++", "path": "/usr/bin/g++", "version": "13.3.0", "cpp": 23, "c": 17 }, { "kind": "Sudo" },
+                                        { "kind": "Apt" } ], lmo[ "seen_tools" ]
+        assert lmo[ "image_tool" ] == { "program": "apptainer", "path": "/usr/bin/apptainer", "version": "1.4.1", "build": "fakeroot" }
         assert lmo[ "qemu" ] is True and "qemu" not in doc[ "offers" ][ "jz" ], "it boots the Windows errand installs"
 
 if test( "a machine is refused where it is written: what it is reached by, what is asked in place of what is had, a chain that leads nowhere" ):
@@ -117,6 +131,14 @@ if test( "a machine is refused where it is written: what it is reached by, what 
     refused( lambda: errand.add_machine( "h", tools = [ errand.Singularity( image = "x.sif" ) ] ), "which image is errand's" )
     refused( lambda: errand.add_machine( "h", tools = [ errand.Singularity( install = "idrcontmgr cp {image}" ) ] ), "the two together" )
     refused( lambda: errand.add_machine( "h", via = "sif" ), "'direct' or 'image'" )
+    refused( lambda: errand.add_machine( "h", tools = [ errand.Apptainer( build = "root" ) ] ), "'fakeroot' or 'sudo' or 'none'" )
+    refused( lambda: errand.add_machine( "h", tools = [ "apt" ] ), "errand.Apt()", kind = TypeError )
+    refused( lambda: errand.Module( "cuda/12.8.0", provides = errand.Cuda( "12.8" ) ), "a list of modules", kind = TypeError )
+    refused( lambda: errand.Cpp( 23, compiler = "icc" ), "'gcc' or 'clang'" )
+    refused( lambda: errand.Compiler( "g++", cpp = "23" ), "a norm is a number", kind = TypeError )
+    assert errand.Cpp( 23, compiler = "gcc >= 14" ).data()[ "packages" ] == [ "gxx>=14" ] and errand.C( 17, compiler = "clang 19" ).data()[ "packages" ] == [ "clang=19" ]
+    assert errand.Module( "gcc/14.2.0", provides = [ errand.Compiler( "g++", version = "14.2.0", cpp = 26 ) ] ).tool() == [
+        { "name": "gcc/14.2.0", "provides": [ { "tool": "Compiler", "name": "g++", "version": "14.2.0", "cpp": 26 } ] } ]
     refused( lambda: errand.add_partition( "p", access = errand.Slurm() ), "the scheduler of a machine", kind = TypeError )
     refused( lambda: errand.add_partition( "p*", access = errand.Slurm( "x" ) ), "a name of letters" )
     refused( lambda: errand.Env( [ errand.Vars( { } ) ], via = "image" ), "a list of layers says its own" )

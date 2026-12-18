@@ -389,6 +389,9 @@ func (a Artefact) containerSteps(root string) []string {
 		}
 		argv = append(append(argv, l.Strings("build_flags")...), out, from)
 		line := sh(argv...)
+		if l.String("build") == project.BuildsSudo { // ( as root, then one's own )
+			line = "sudo -n -E " + line + " && sudo -n chown \"$(id -u):$(id -g)\" " + Quote(out)
+		}
 		if scratch := l.String("scratch"); scratch != "" {
 			line = "mkdir -p " + Quote(scratch) + " && APPTAINER_TMPDIR=" + Quote(scratch) + " APPTAINER_CACHEDIR=" + Quote(scratch) + " " + line
 		} else if _, ok := environmentOf(l); ok {

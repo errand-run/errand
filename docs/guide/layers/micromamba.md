@@ -11,7 +11,7 @@ A conda environment. What it is depends on what the layer says
 ( [ADR 0044](https://github.com/errand-run/errand/blob/main/docs/adr/0044-what-a-layer-builds-is-named-by-what-defines-it.md) ):
 
 - **declared by its contents** ( `python`, `packages`, `pip`, `requirements`, `develop` ): it is **errand's**. errand resolves
-  it where it runs, writes the resolution down in the project's `errand-envs.lock`, builds it in its store on that machine,
+  it where it runs, keeps the resolution ( in the project's `errand-envs.lock` with `errand.project( lock = True )` ), builds it in its store on that machine,
   and never changes it once built;
 - **only named** ( `Micromamba( name = "x" )` ): it is **yours**, run as `micromamba run -n x …` and never built, updated nor
   judged.
@@ -35,7 +35,8 @@ errand.Env( [ errand.Micromamba( "demo", python = "3.12", packages = [ "numpy", 
 ## An environment of errand's
 
 **It is named by its resolution, not by its name.** The first command that needs it, on a machine, resolves the declaration
-there ( micromamba for the conda part, uv for the pip part ), and the side you typed on writes the result into
+there ( micromamba for the conda part, uv for the pip part ), and the machine keeps it until the declaration changes or
+`errand setup --update`. With `errand.project( lock = True )`, the side you typed on writes the result into
 `errand-envs.lock`, beside `errand-conf.py`. Commit it: another machine like that one installs exactly those packages,
 without resolving. A changed declaration is resolved again, and is another environment; the old one stays until nothing uses
 it. Nothing has to be run to pick up a change: the declaration's hash says when.

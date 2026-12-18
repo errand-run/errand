@@ -163,8 +163,11 @@ in what order a command is wrapped. They are no more what one writes.
   nothing of it: what is seen is written once, not asked at every command.
 - **A cluster's modules are seen with the rest, on the machine itself** ( `module -t avail` ), and written in its `tools` as
   `Module( … )`. A language with a module, Julia, Rust, CUDA, is taken from the latest that suits, by its name or what it is said to give
-  ( `gives = Cuda( "12.8" )` ); compilers are not, errand's own are ( Hugo ). A module errand saw is loaded before it is taken, and its program
-  asked: cinaps's Julia/1.11.6 points to a directory that is not there, on the front as on the nodes. What is seen on a front does not go
+  ( `provides = [ Cuda( "12.8" ) ]` ). A module errand knows by its name is loaded when the
+  machine is looked at, its program asked, and what it provides written ( `provides = [ ]` for one that leads nowhere: cinaps's
+  Julia/1.11.6 points to a directory that is not there, on the front as on the nodes ); what was found is kept in the store, and only a
+  new module is loaded. A module errand saw and knows nothing of is never taken; one written without `provides` is read by its name
+  ( Hugo: `provides`, a list, rather than `gives` ). What is seen on a front does not go
   down to its nodes ( they may not have `/usr/local` ); what one writes does, unchecked. A node behind a scheduler cannot be asked before
   a run is there: it takes only the modules said of it.
 - **Windows is a need of the environment** ( `system = "windows"`, `--system windows` ): a machine whose tools have `Qemu()`, seen as
@@ -175,6 +178,28 @@ in what order a command is wrapped. They are no more what one writes.
   installed there yet: refused, or left out when optional, and CUDA too, since no card goes in. The variables of the machine are not those
   of the Windows it boots. Its size is what the run asks, else half of the machine ( Hugo ); one that is up and smaller is stopped once
   idle and boots again larger. One image per environment, the union of several only when it is asked ( Hugo ).
+- **A tool is written with what errand found of it** ( Hugo ): `Apptainer( path = …, version = …, build = "fakeroot" )`, `Qemu( path = …,
+  version = … )`. `build` is how apptainer builds an image with a `%post` there: in a namespace of one's own where the system gives one ( a
+  line of `/etc/subuid`, or namespaces anybody may make: apptainer ≥ 1.1 then needs no `--fakeroot`, lmo ), else as root through
+  `sudo`, else `none`, and a machine that cannot makes no image for the others. `Sudo()` and `Apt()`, `Dnf()`, `Brew()` are seen and
+  written, and only say what to install where something is missing ( `sudo apt install qemu-system-x86 qemu-utils` ): errand installs
+  nothing by itself ( Hugo ). Sudo is tried only by one in a group of administrators: a refused one is reported to them.
+  A Windows still waiting for room that nobody waits for any more is not booted.
+- **No lock by default** ( Hugo, 18/12: « j'aimerais qu'on aille chercher ce que l'utilisateur demande, pas plus » ), in place of
+  `errand-envs.lock` for every project: an environment is resolved on each machine to the latest that suits, and kept in its store until
+  the declaration changes or `errand setup --update`; the version of a language a place took is kept by errand where the command is
+  typed, for that place. Two machines may have different versions, and an image those of the machine that made it.
+  `errand.project( lock = True )` writes the lock as before, and a place resolved after another keeps its versions. The project's own
+  locks ( `Manifest.toml`, `Cargo.lock`, `uv.lock` ) still decide. A project that has the file already keeps using it; at the migration,
+  the files are removed, but where Hugo says `lock = True` ( Hugo ).
+- **The compiler is the machine's that accepts the norm** ( Hugo, 18/12: « je ne tiens pas à forcer les compilateurs sur les machines à
+  distance » ), in place of errand's everywhere: the compilers on the PATH ( g++, clang++, and the C compiler of the same family beside
+  each ) and those of the modules of gcc and llvm are tried once on an empty file, from the newest norm down, and written
+  `Compiler( "g++", path = …, version = …, cpp = 23, c = 17 )`. `Cpp( 23 )` takes the first on the PATH that accepts it, then the
+  latest module; errand's ( conda-forge's ) only where none does. `Cpp( 23, compiler = "gcc >= 14" )` asks for a family and a version,
+  conda-forge's `gxx>=14` where the machine has none. A Python + C++ environment that finds its compiler needs no conda: uv is enough.
+  In an image, errand's: it holds what it needs. A node behind a scheduler takes errand's until a run has seen it. On the Mac it is
+  Apple's clang ( 21 on macOS 27 ), whose ThreadSanitizer was not tried with loom.
 - **`module` is read by bash** ( `bash -lc` ): on Debian `sh` is dash, which cannot read the modules' profile ( cinaps's nodes ).
 - **What was read of a project is kept for one errand's Python only**, known by its contents: a module says its packages there, so the
   same file can mean something else to the next errand. Before it, loom kept clang 21 after the line above was corrected.
@@ -185,7 +210,7 @@ in what order a command is wrapped. They are no more what one writes.
 2. Processors and cards: what each place has, the choice of a node, cards reserved and visible, what is seen written. Done.
 3. Languages with tools of their own: Julia, Rust. Done.
 4. A real project written again in a copy ( loom ), looked at by Hugo.
-5. Images, and who makes them ( done ); machines said by named arguments, partitions ( done ); modules of a cluster ( done ); Windows as a need ( done ); builds.
+5. Images, and who makes them ( done ); machines said by named arguments, partitions ( done ); modules of a cluster ( done ); Windows as a need ( done ); tools written with what is found of them ( done ); what a module provides ( done ); the compiler that is found ( done ); no lock by default ( done ); builds.
 6. Jean Zay. ( PyTorch from a module can only be checked there; in maintenance on 17/12/2026. )
 7. The files of every project written again, at once; lists of layers are then refused, with what to write. Only then is it installed.
 

@@ -68,7 +68,7 @@ func (a *Place) uiOp(req map[string]any, f *reach.FarChan) {
 	case "run_look": // a run's directory, in one answer: what is in it, and what was added to its output and its journal
 		f.Reply(runLook(kit.Text(req["path"]), req["out"], req["steps"]))
 	case "facts": // what a declaration's conditions are about ( ADR 0057 )
-		f.Reply(map[string]any{"ok": true, "facts": factsAsked(kit.Text(req["node"]))})
+		f.Reply(map[string]any{"ok": true, "facts": factsAsked(kit.Text(req["node"]), filepath.Join(a.Root, "modules-provided.json"))})
 	case "program": // the version a program of this machine says it is ( ADR 0057 )
 		f.Reply(map[string]any{"ok": true, "version": layer.ProgramVersion(kit.Strs(req["words"]), nil)})
 	case "resources":
@@ -113,11 +113,12 @@ func (a *Place) uiOp(req map[string]any, f *reach.FarChan) {
 	}
 }
 
-// factsAsked: what this machine has, or, of a node of its scheduler, what the scheduler says
-func factsAsked(node string) means.Facts {
+// factsAsked: what this machine has, or, of a node of its scheduler, what the scheduler says. `known`: what its modules were found to
+// provide, kept
+func factsAsked(node, known string) means.Facts {
 	f := means.Here()
 	if node == "" {
-		f.Modules = means.ModulesHere()
+		f.Installed = append(f.Installed, means.ModulesHere(known)...)
 		return f
 	}
 	return f.OfNode(nodeSaid(node))

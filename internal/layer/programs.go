@@ -59,6 +59,9 @@ func sortedKeys(m map[string]string) []string {
 
 var versionSaid = regexp.MustCompile(`\d+(\.\d+)+([-+][0-9A-Za-z.]+)?`)
 
+// VersionIn: the first version a program's words say, `julia version 1.11.6` -> 1.11.6; "" when they say none
+func VersionIn(said string) string { return versionSaid.FindString(said) }
+
 // ProgramVersion: the version a program of this machine says it is, asked with these words; "" when there is none. `environ`: the
 // surroundings it is looked for in, nil for this process's
 func ProgramVersion(words, environ []string) string {

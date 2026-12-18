@@ -34,27 +34,8 @@ func (f Facts) Declared() string {
 	return "[ " + strings.Join(append(parts, cpu+" )"), ", ") + " ]"
 }
 
-// DeclaredTools: what is installed there that errand uses, as it is written in an `errand-conf.py`: the program that runs images,
-// the modules of a cluster
-func (f Facts) DeclaredTools() string {
-	var parts []string
-	switch f.Images {
-	case "apptainer":
-		parts = append(parts, "errand.Apptainer()")
-	case "singularity":
-		parts = append(parts, "errand.Singularity()")
-	}
-	if f.Qemu {
-		parts = append(parts, "errand.Qemu()")
-	}
-	for _, m := range f.Modules {
-		parts = append(parts, fmt.Sprintf("errand.Module( %q )", m))
-	}
-	if len(parts) == 0 {
-		return "[ ]"
-	}
-	return "[ " + strings.Join(parts, ", ") + " ]"
-}
+// DeclaredTools: what is installed there that errand makes use of, as it is written in an `errand-conf.py`
+func (f Facts) DeclaredTools() string { return project.DeclaredAll(f.Installed) }
 
 // Differs: what is declared of a place and is not what was seen there; "" when all that is said is so
 func (f Facts) Differs(has project.Has) string {

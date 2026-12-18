@@ -13,7 +13,7 @@ func TestAnEnvironmentInAnImage(t *testing.T) {
 	builder := []project.Layer{{"type": "Ssh", "host": "lmo"}}
 	jz := place(Facts{System: "linux", Arch: "x86_64", Cards: 4, Card: Card{"sm90", 80, "13.0"}}, "jz")
 	jz.Images = Imaging{Tool: &project.ImageTool{Program: "singularity", Module: "singularity", Install: "idrcontmgr cp {image}", RunFrom: "$SINGULARITY_ALLOWED_DIR"},
-		Builder: func(Facts) (string, []project.Layer, error) { return "lmo", builder, nil }}
+		Builder: func(Facts) (Builder, error) { return Builder{Name: "lmo", Reach: builder}, nil }}
 	env := envOf(t, tools(`{ "tool": "Python", "python": "3.13", "pip": [ "numpy" ], "develop": [ "." ] }`, cpp, cudaToo))
 	env.Stack = []project.Layer{{"type": "Ssh", "host": "jz"}, {"type": "Slurm"}}
 	got, err := Lower("torch", env, jz)

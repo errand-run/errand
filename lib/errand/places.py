@@ -12,13 +12,7 @@ import fnmatch
 from dataclasses import dataclass, field
 
 from . import layers as L
-from .machine import Group, Machine, Partition, Qemu, asks, hardware_of, image_tool_of, is_pattern, modules_of
-
-
-def seen_names( tools: list ) -> list:
-    """what errand wrote of a machine's tools, as errand's program compares it with what it sees"""
-    return [ f"module:{n}" for t in tools if isinstance( t, L.ModuleLoad ) for n in t.names ] + \
-           [ t.exe for t in tools if isinstance( t, L.Apptainer ) ] + [ "qemu" for t in tools if isinstance( t, Qemu ) ]
+from .machine import Group, Machine, Partition, Qemu, asks, hardware_of, image_tool_of, is_pattern, modules_of, seen_of
 
 
 @dataclass
@@ -75,7 +69,8 @@ class Lowering:
                  "kind": "partition" if isinstance( d, Group ) else "pattern" if is_pattern( name ) else None,
                  "asks": asks( d.hardware ) or None, "qemu": True if any( isinstance( t, Qemu ) for t in tools + d.seen_tools ) else None }
         return { "machine": name, "through": r.through, "has": hardware_of( d.hardware, d.KIND ), "seen": hardware_of( d.seen_hardware, d.KIND ),
-                 "seen_tools": seen_names( d.seen_tools ), "vars": { **r.vars, **d.vars }, "nodes": self.reached_through( name ), "file": d.file,
+                 "seen_tools": [ x for t in d.seen_tools for x in seen_of( t ) ],
+                 "said_tools": [ x for t in tools for x in seen_of( t ) ], "vars": { **r.vars, **d.vars }, "nodes": self.reached_through( name ), "file": d.file,
                  **{ k: v for k, v in said.items() if v is not None } }
 
     def reached_through( self, name: str ) -> list:

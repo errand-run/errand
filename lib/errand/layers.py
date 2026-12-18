@@ -29,22 +29,30 @@ class Vars( Layer ):
 class ModuleLoad( Layer ):
     """`module load` ( Lmod, environment modules ): how a cluster picks a toolchain. `ModuleLoad( "gcc/13", "openmpi" )`.
 
-    `errand.Module( "cuda/12.8.0", gives = errand.Cuda( "12.8" ) )`, in the `tools` of a machine ( ADR 0057 ): a module there, and what
-    it gives in the words of an environment; unsaid, errand reads it from its name."""
-    names: list
-    gives: object = None
+    `errand.Module( "cuda/12.8.0", provides = [ errand.Cuda( "12.8" ) ] )`, in the `tools` of a machine ( ADR 0057 ): a module there,
+    and what it provides in the words of an environment, `[ ]` for nothing; unsaid, errand reads it from its name. errand writes what
+    it found the modules it knows provide, loaded one by one."""
+    names   : list
+    provides: list | None = None
 
-    def __init__( self, *names, gives = None ):
-        self.names, self.gives = list( names ), gives
-        if gives is not None and ( len( names ) != 1 or not hasattr( gives, "data" ) ):
-            raise TypeError( f"Module( {', '.join( map( repr, names ) )}, gives = {gives!r} ): one module, and a module of an environment, "
-                             f"errand.Julia( \"1.11\" )" )
+    def __init__( self, *names, provides = None ):
+        self.names, self.provides = list( names ), provides
+        if provides is not None and ( len( names ) != 1 or not isinstance( provides, ( list, tuple ) ) or
+                                      not all( hasattr( p, "data" ) or type( p ).__name__ == "Compiler" for p in provides ) ):
+            raise TypeError( f"Module( {', '.join( map( repr, names ) )}, provides = {provides!r} ): one module, and a list of modules of an "
+                             f"environment, [ errand.Julia( \"1.11.6\" ) ]" )
+
+    def provided( self ) -> list | None:
+        """what it is said to provide, as errand's program reads it"""
+        if self.provides is None:
+            return None
+        fields = ( "name", "version", "cpp", "c" )
+        return [ { "tool": type( p ).__name__, **{ f: getattr( p, f ) for f in fields if getattr( p, f, None ) } } for p in self.provides ]
 
     def tool( self ) -> list:
         """as the `tools` of a machine say it"""
-        g = self.gives
-        return [ { "name": n, **( { "gives": { "tool": type( g ).__name__, **( { "version": g.version } if g.version else { } ) } } if g else { } ) }
-                 for n in self.names ]
+        p = self.provided()
+        return [ { "name": n, **( { "provides": p } if p is not None else { } ) } for n in self.names ]
 
 
 @dataclass
@@ -162,6 +170,13 @@ class Apptainer( Container ):
     run_from   : str | None = None
     exe        : str = "apptainer"
     module     : str | None = None
+    # in the `tools` of a machine, what errand saw of it: where it is, its version, how it builds an image there ( `fakeroot`, in a
+    # namespace of one's own; `sudo`; `none` )
+    path       : str | None = None
+    version    : str | None = None
+    build      : str | None = None
+
+    BUILDS = ( "fakeroot", "sudo", "none" )
 
     def tool( self ) -> dict:
         """as one of the `tools` of a machine ( ADR 0057 ): how it runs images, `errand.Singularity( module = "singularity" )`"""
@@ -172,7 +187,11 @@ class Apptainer( Container ):
         if ( self.install is None ) != ( self.run_from is None ):
             raise ValueError( f"{type( self ).__name__}( install = …, run_from = … ): the two together, a command that puts the image somewhere "
                               f"and that place" )
-        return { k: v for k, v in { "program": self.exe, "module": self.module, "install": self.install, "run_from": self.run_from }.items() if v }
+        if self.build is not None and self.build not in self.BUILDS:
+            raise ValueError( f"{type( self ).__name__}( build = {self.build!r} ): how it builds an image there, "
+                              f"{' or '.join( map( repr, self.BUILDS ) )}" )
+        return { k: v for k, v in { "program": self.exe, "module": self.module, "install": self.install, "run_from": self.run_from,
+                                    "path": self.path, "version": self.version, "build": self.build }.items() if v }
 
 
 @dataclass

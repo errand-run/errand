@@ -16,12 +16,13 @@ import (
 // Offer: what a declaration says of a machine, or of a partition
 type Offer struct {
 	Machine   string         `json:"machine"`
-	Through   []string       `json:"through"` // the partition and the machine it is reached through, nearest first
-	Has       Has            `json:"has"`     // what is said of its hardware: it wins over what is seen
-	Seen      Has            `json:"seen"`    // what errand wrote of it, between its marks
-	Asks      bool           `json:"asks"`    // something said is a "?", for errand to write what it sees in its place
-	SeenTools []string       `json:"seen_tools"`
-	File      string         `json:"file"` // where it is declared, where errand writes what it sees
+	Through   []string       `json:"through"`    // the partition and the machine it is reached through, nearest first
+	Has       Has            `json:"has"`        // what is said of its hardware: it wins over what is seen
+	Seen      Has            `json:"seen"`       // what errand wrote of it, between its marks
+	Asks      bool           `json:"asks"`       // something said is a "?", for errand to write what it sees in its place
+	SeenTools []Installed    `json:"seen_tools"` // what errand wrote of its tools, between its marks
+	SaidTools []Installed    `json:"said_tools"` // what one wrote of them, outside the marks: it wins
+	File      string         `json:"file"`       // where it is declared, where errand writes what it sees
 	Vars      map[string]any `json:"vars"`
 	Nodes     []string       `json:"nodes"`    // of a front where nothing runs: what is reached through it, in the order tried
 	Kind      string         `json:"kind"`     // "partition": nodes alike a scheduler chooses among; "pattern": a name with a `*`
@@ -33,21 +34,41 @@ type Offer struct {
 	Qemu      bool           `json:"qemu"`    // it boots the Windows errand installs, said or seen ( `errand.Qemu()` )
 }
 
-// Module: a module of a cluster, and what it gives ( `errand.Module( "cuda/12.8.0", gives = errand.Cuda( "12.8" ) )` )
+// Module: a module of a cluster, and what it provides ( `errand.Module( "cuda/12.8.0", provides = [ errand.Cuda( "12.8" ) ] )` )
 type Module struct {
-	Name  string `json:"name"`
-	Seen  bool   `json:"seen"` // written by errand, as seen: what it gives is to be checked where it is loaded
-	Gives *struct {
-		Tool    string `json:"tool"`
-		Version string `json:"version"`
-	} `json:"gives"`
+	Name     string     `json:"name"`
+	Seen     bool       `json:"seen"`     // written by errand, which loaded it and asked its programs
+	Provides []Provided `json:"provides"` // nil: unsaid; empty: nothing errand knows
 }
 
-// Giving: the module of an environment it gives, and its version: as said, else as its name says it, `julia/1.11.6`, for a
-// module whose names are `names`
+// Provided: what a module provides, in the words of an environment: `errand.Cuda( "12.8" )`; or a compiler, `errand.Compiler( "g++",
+// version = "14.2.0", cpp = 23, c = 17 )`
+type Provided struct {
+	Tool    string `json:"tool"`
+	Version string `json:"version"`
+	Name    string `json:"name,omitempty"` // of a compiler, its program
+	Cpp     int    `json:"cpp,omitempty"`
+	C       int    `json:"c,omitempty"`
+}
+
+// Declared: as it is written in an `errand-conf.py`
+func (p Provided) Declared() string {
+	if p.Tool == "Compiler" {
+		return Installed{Kind: p.Tool, Name: p.Name, Version: p.Version, Cpp: p.Cpp, C: p.C}.Declared()
+	}
+	return fmt.Sprintf("errand.%s( %q )", p.Tool, p.Version)
+}
+
+// Giving: the version of a module of an environment it provides: as said; unsaid, as its name says it, `julia/1.11.6`, for a module
+// whose names are `names` -- of a module one wrote, errand having said what those it saw provide
 func (m Module) Giving(tool string, names []string) (string, bool) {
-	if m.Gives != nil {
-		return m.Gives.Version, m.Gives.Tool == tool
+	if m.Provides != nil || m.Seen {
+		for _, p := range m.Provides {
+			if p.Tool == tool {
+				return p.Version, true
+			}
+		}
+		return "", false
 	}
 	name, version, _ := strings.Cut(m.Name, "/")
 	return version, slices.Contains(names, strings.ToLower(name))
@@ -59,6 +80,9 @@ func (o Offer) Runs() bool { return o.Computes == nil || *o.Computes }
 // ImageTool: how a machine runs images ( `errand.Singularity( … )` in its tools )
 type ImageTool struct {
 	Program string `json:"program"` // apptainer, singularity
+	Path    string `json:"path"`    // where it is, said or seen
+	Version string `json:"version"`
+	Build   string `json:"build"`   // how it builds images there: fakeroot, sudo, none; "": as errand sees
 	Module  string `json:"module"`  // what `module load` makes it there
 	Install string `json:"install"` // run once an image is there, `{image}` its path
 	RunFrom string `json:"run_from"`

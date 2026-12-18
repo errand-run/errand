@@ -17,8 +17,15 @@ import (
 type Imaging struct {
 	Command, Machine string             // "image", "direct", as the command and the machine say it; "": as errand finds
 	Tool             *project.ImageTool // how it runs them, where that cannot be seen
-	// Builder: the first of one's machines that can make an image a place of these facts runs -> its name and the layers that reach it
-	Builder func(for_ Facts) (string, []project.Layer, error)
+	// Builder: the first of one's machines that can make an image a place of these facts runs
+	Builder func(for_ Facts) (Builder, error)
+}
+
+// Builder: a machine that makes images for others
+type Builder struct {
+	Name  string
+	Reach []project.Layer // the layers that lead there
+	Build string          // how its apptainer builds them: fakeroot, sudo
 }
 
 // inImage: whether an environment goes to the place in an image -- said by the command, the environment or the machine, else where the
@@ -60,7 +67,7 @@ func Carried(name string, e project.Env, at Place) (project.Env, error) {
 	if err != nil {
 		return e, err
 	}
-	builder, reach, err := at.Images.Builder(f)
+	builder, err := at.Images.Builder(f)
 	if err != nil {
 		return e, err
 	}
@@ -73,7 +80,10 @@ func Carried(name string, e project.Env, at Place) (project.Env, error) {
 		tool.Program = "apptainer"
 	}
 	image := project.Layer{"type": "Apptainer", "name": name, "environment": map[string]any(baked), "exe": tool.Program,
-		"build_on": layersAsData(append(append([]project.Layer{}, reach...), baked)), "builder": builder}
+		"build_on": layersAsData(append(append([]project.Layer{}, builder.Reach...), baked)), "builder": builder.Name}
+	if builder.Build == project.BuildsSudo {
+		image["build"] = builder.Build
+	}
 	if e.UsesCard {
 		image["flags"] = []any{"--nv"}
 	}

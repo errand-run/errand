@@ -83,3 +83,16 @@ func TestAnInstalledImageIsEnteredWithItsCommand(t *testing.T) {
 		t.Fatalf("entered as %q ( %v )", got, err)
 	}
 }
+
+// An image is built as root where the builder's apptainer builds it through sudo, and is then one's own
+func TestAnImageIsBuiltThroughSudoWhereThatIsHow(t *testing.T) {
+	a := Artefact{Name: "x.sif", Layer: project.Layer{"type": "Apptainer", "image": "c/x.sif", "recipe": "c/x.def", "build": "sudo"}}
+	steps := strings.Join(a.containerSteps(t.TempDir()), "\n")
+	if !strings.Contains(steps, "sudo -n -E apptainer build") || !strings.Contains(steps, "sudo -n chown") {
+		t.Fatalf("built through sudo: %s", steps)
+	}
+	delete(a.Layer, "build")
+	if steps := strings.Join(a.containerSteps(t.TempDir()), "\n"); strings.Contains(steps, "sudo") {
+		t.Fatalf("built as oneself: %s", steps)
+	}
+}

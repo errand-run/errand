@@ -25,7 +25,8 @@ A venv of errand's, made by uv in errand's store on the machine where it runs, a
   says: `uv sync --frozen` into the store, and the project itself installed `-e` over it, in an overlay. The `uv.lock`
   and `pyproject.toml` are its identity: changed, they make another venv.
 - **With them**, they are resolved once for every platform ( `uv pip compile --universal`, with the hashes of every
-  file ), written down in the project's `errand-envs.lock`, and installed exactly so on every machine.
+  file ), kept by the machine, or with `errand.project( lock = True )` written down in the project's `errand-envs.lock` and installed
+  exactly so on every machine.
 
 | | |
 |---|---|

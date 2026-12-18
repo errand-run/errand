@@ -1,6 +1,9 @@
 // The project's lock ( ADR 0044 ): a machine that resolves an environment of errand's says what it came to, and the side
 // that drives the command writes it into `errand-envs.lock`, where the next push carries it. Only this side writes it:
 // a file of the project changed over there would stop the next push ( ADR 0038 ).
+//
+// Only a project that asks for it has one ( `errand.project( lock = True )`, ADR 0057 ), or one that has the file already: elsewhere,
+// each machine keeps what it took, in its store, until the declaration changes or `errand setup --update`.
 
 package command
 
@@ -36,7 +39,7 @@ func lockTaker(t *reach.Term, doc *project.Document) func(any) {
 			takeFile(t, doc, got.File, got.Text)
 			return
 		}
-		if got.Declaration == "" || got.Resolution.ID == "" {
+		if got.Declaration == "" || got.Resolution.ID == "" || !locks(doc) {
 			return
 		}
 		at := filepath.Join(doc.Root, filepath.FromSlash(got.Project))
@@ -66,6 +69,12 @@ func lockTaker(t *reach.Term, doc *project.Document) func(any) {
 			t.Say("  " + got.Name + ": resolved on " + got.Resolution.Resolved[len("2006-01-02 on "):] + ", written into " + path.Join(got.Project, layer.LockName) + " ( to commit )")
 		}
 	}
+}
+
+// locks: whether the project keeps what its environments come to in `errand-envs.lock`: it asks for it, or has one already
+func locks(doc *project.Document) bool {
+	_, err := os.Stat(filepath.Join(doc.Root, layer.LockName))
+	return doc.Lock || err == nil
 }
 
 // mambaDeclared: the declarations of every environment of errand's the project has whose lock is in `at`, each for every place it
@@ -108,7 +117,7 @@ func locked(doc *project.Document, stack []project.Layer, at string) []project.L
 // lockedAbove: an environment declared above the project, whose lock there says what it came to: said in the project's as well,
 // which goes with it, rather than resolved again to other versions
 func lockedAbove(t *reach.Term, doc *project.Document, env project.Env) {
-	if env.Above == "" {
+	if env.Above == "" || !locks(doc) {
 		return
 	}
 	var above *layer.Lock

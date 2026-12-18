@@ -24,6 +24,7 @@ type survey struct {
 	system   string            // the system the command asks the runs to be on: windows; "": as the environments say
 	run      queue.Needs       // what the command asks of the machine for each run
 	programs map[string]string // the versions of the programs of the places, asked once
+	update   bool              // what was taken is taken again: the latest that suits ( `errand setup --update` )
 }
 
 type factsOrNot struct {
@@ -93,7 +94,9 @@ func (s *survey) facts(env project.Env) (means.Facts, error) {
 		}
 		if scheduled { // ( what errand wrote of a node is what is known of it, until a run arrives there )
 			got.facts = got.facts.With(offer.Seen)
+			got.facts.Installed = offer.SeenTools
 		}
+		got.facts.Installed = append(slices.Clone(offer.SaidTools), got.facts.Installed...) // ( the first of a kind is heard )
 		got.facts = got.facts.With(offer.Has)
 		got.facts.Qemu = got.facts.Qemu || offer.Qemu
 		s.seen[key] = got

@@ -24,7 +24,8 @@ environment builds it first, and `errand shell` does too.
 ## An environment of errand's is never updated
 
 A [`Micromamba`](./layers/micromamba) layer that declares its contents, and every [`Uv`](./layers/venv) layer, is
-resolved once, written down in the project's `errand-envs.lock` ( or named by the project's `uv.lock` ), built in
+resolved once on each machine, kept there ( in the project's `errand-envs.lock` with `errand.project( lock = True )`, or named by the
+project's `uv.lock` ), built in
 errand's store on the machine, and **never changed once built**. A changed declaration makes another environment;
 nothing is half updated, and a change by hand stops the run, saying what to declare
 ( [ADR 0044](https://github.com/errand-run/errand/blob/main/docs/adr/0044-what-a-layer-builds-is-named-by-what-defines-it.md) ). A conda environment that is only named,

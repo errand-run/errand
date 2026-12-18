@@ -54,6 +54,11 @@ func asLayers(e project.Env, at Place) (project.Env, []project.Layer, error) {
 	if e.Asks == nil {
 		return e, nil, nil
 	}
+	var err error
+	if e.InImage, err = inImage(e.Asks.Via, at); err != nil {
+		return e, nil, err
+	}
+	at.inImage = e.InImage
 	a, err := settled(e.Asks, at)
 	if err != nil {
 		return e, nil, err
@@ -72,9 +77,6 @@ func asLayers(e project.Env, at Place) (project.Env, []project.Layer, error) {
 	e.Stack = append(append(append([]project.Layer{}, e.Stack...), direct...), a.archives...)
 	if len(a.vars) > 0 {
 		e.Stack = withVars(e.Stack, a.vars)
-	}
-	if e.InImage, err = inImage(e.Asks.Via, at); err != nil {
-		return e, nil, err
 	}
 	e.Asks, e.Without, e.Found, e.UsesCard = nil, a.without, a.found, a.card
 	return e, a.prepare, nil

@@ -169,18 +169,15 @@ func TestALanguageFromAModuleOfTheCluster(t *testing.T) {
 	if got, err = Lower("e", env, p); err != nil || !reflect.DeepEqual(got.Stack[0].Strings("names"), []string{"Julia/1.11.2"}) {
 		t.Errorf("the one fixed: %v %v", got.Stack, err)
 	}
-	// what a module is said to give is heard over its name
-	modules = []project.Module{{Name: "lang/x", Gives: &struct {
-		Tool    string `json:"tool"`
-		Version string `json:"version"`
-	}{"Julia", "1.11.2"}}}
+	// what a module is said to provide is heard over its name
+	modules = []project.Module{{Name: "lang/x", Provides: []project.Provided{{Tool: "Julia", Version: "1.11.2"}}}}
 	if got, err = Lower("e", env, p); err != nil || !reflect.DeepEqual(got.Stack[0].Strings("names"), []string{"lang/x"}) {
 		t.Errorf("said: %v %v", got.Stack, err)
 	}
-	// what errand saw is loaded first: a module seen on a front may lead nowhere
+	// of those errand saw, what it found they provide: one that leads nowhere is never taken, nor one it knows nothing of
 	delete(s.locked, "julia 1.11")
-	modules = []project.Module{{Name: "Julia/1.11.6", Seen: true}, {Name: "Julia/1.11.2", Seen: true}}
-	s.there["bash -lc module load Julia/1.11.2 >/dev/null 2>&1 && exec julia --version"] = "1.11.2"
+	modules = []project.Module{{Name: "Julia/1.11.6", Seen: true, Provides: []project.Provided{}}, {Name: "Julia/1.11.5", Seen: true},
+		{Name: "Julia/1.11.2", Seen: true, Provides: []project.Provided{{Tool: "Julia", Version: "1.11.2"}}}}
 	if got, err = Lower("e", env, p); err != nil || !reflect.DeepEqual(got.Stack[0].Strings("names"), []string{"Julia/1.11.2"}) {
 		t.Errorf("seen: %v %v", got.Stack, err)
 	}

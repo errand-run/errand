@@ -370,7 +370,7 @@ In an `errand-conf.py`; see [Configuration](/guide/configuration).
 ### project
 
 ```python
-errand.project( default_env = None, default_run = None, builds_directory = None, build = None,
+errand.project( default_env = None, default_run = None, lock = False, builds_directory = None, build = None,
                 src = [ ], exclude = [ ], zones = { }, output = "bar", open = False )
 ```
 
@@ -378,6 +378,7 @@ This directory is a project, with what is true of it alone: read from a project 
 
 | | |
 |---|---|
+| `lock` | `True`: what the environments come to is written in `errand-envs.lock`, to commit, and every machine takes the same versions. Unsaid, each machine keeps what it took, until the declaration changes or `errand setup --update`; a project that has the file already keeps using it |
 | `builds_directory` | what errand builds for the project that is not the project's own, elsewhere than `errand-outputs/builds/`; today only a `Windows` layer's disk image. Relative to the root, or absolute |
 | `build` | where what the project builds goes, one directory per environment: `<build>/<env>/`, from the root, the project's to tidy. `None`: errand's caches for the project, `errand-outputs/caches/build/<env>/main`, which errand tidies ( [`build_dir`](#build-dir) ) |
 | `src` | paths prepended to every child's `PYTHONPATH` |
@@ -447,8 +448,10 @@ errand.add_partition( "lab-h100", access = errand.Slurm( "lab", partition = "h10
                       builds = None, vars = { } )
 errand.Ssh( hostname = None, user = None, jump = None, options = [ ] )   # access: the machine's name unsaid; jump may name a machine
 errand.Partition( "lab-nodes" )                                       # access of a node behind a scheduler
-errand.Singularity( module = None, install = None, run_from = None )  # in tools; errand.Apptainer( … ) the same
-errand.Qemu()                                                          # in tools: it boots the Windows errand installs
+errand.Singularity( module = None, install = None, run_from = None, path = None, version = None, build = None )  # in tools; errand.Apptainer( … ) the same
+errand.Qemu( path = None, version = None )                             # in tools: it boots the Windows errand installs
+errand.Sudo(), errand.Apt(), errand.Dnf(), errand.Brew()               # in tools: sudo without a password, what installs packages
+errand.Compiler( "g++", path = None, version = None, cpp = None, c = None )  # in tools, or a module's provides: the newest norms it accepts
 errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]
 errand.checkout( path, name = None )     # from the directory of the file that says it
 errand.uses( "name", … )
@@ -457,7 +460,8 @@ errand.uses( "name", … )
 `machines`: where work can run, for `--on` ( [Machines](/guide/environments#machines) ). A name of `add_machine` may hold a `*`: it stands
 for each node it matches. `store`: a directory, or an `errand.Store( … )`; unsaid, that of the machine it is reached through, else
 `~/.cache/errand` there. `hardware`: `errand.Gpu( … )`, `errand.Cpu( … )`, the first of each kind winning, a `"?"` for errand to fill; errand
-writes what it sees between its marks. `tools`: what is installed there. `computes = False`: a front. `via`: `"image"` or `"direct"`, how
+writes what it sees between its marks. `tools`: what is installed there; errand writes what it sees of it, a program with its `path` and `version`, apptainer with how it
+builds an image there ( `build = "fakeroot"`, `"sudo"` or `"none"` ), and only says what to install where something is missing. `computes = False`: a front. `via`: `"image"` or `"direct"`, how
 environments go there, unsaid as errand finds; `builds = False`: it makes no image for the others
 ( [In an image](/guide/environments#in-an-image) ). `checkout`: where your working copy of
 something is; an environment that needs it takes it. `uses`: the checkouts a project needs that no file of its own asks for; their
@@ -507,7 +511,7 @@ Every argument is a keyword with a default unless shown otherwise.
 | `Conda` | the same arguments as `Micromamba`, through `conda` | [Micromamba](/guide/layers/micromamba) |
 | `Nix` | `Nix( flake = ".", shell = None )` | [Nix and Guix](/guide/layers/nix-guix) |
 | `Guix` | `Guix( manifest = None, packages = [ ] )` | [Nix and Guix](/guide/layers/nix-guix) |
-| `Module` | `Module( "gcc/13", "openmpi" )`, `Module( "nvhpc", gives = Cuda( "12.8" ) )` | [Module](/guide/layers/module) |
+| `Module` | `Module( "gcc/13", "openmpi" )`, `Module( "nvhpc", provides = [ Cuda( "12.8" ) ] )` | [Module](/guide/layers/module) |
 | `Apptainer` | `Apptainer( image = "", recipe = None, flags = [ ], mounts = { }, pip = [ ], fakeroot = False, scratch = None, build_flags = [ ], build_on = None, install = None, run_from = None, exe = "apptainer" )` | [Containers](/guide/layers/containers) |
 | `Docker` | `Docker( image = "", recipe = None, flags = [ ], mounts = { }, pip = [ ], engine = "docker", user = "caller" )` | [Containers](/guide/layers/containers) |
 | `Podman` | `Docker` with `engine = "podman"`, `user = None` | [Containers](/guide/layers/containers) |

@@ -81,6 +81,7 @@ func TestALanguageOfOnesOwn(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	index, packed := site(t)
 	p.write("errand-conf.py", `import errand
+errand.project( lock = True )
 class Toy( errand.Tool ):
     files, lock = [ "toy.txt" ], "toy.lock"
     versions    = [ ( "toy.txt", r"(?m)^toy >= ([\d.]+)", ">=" ) ]

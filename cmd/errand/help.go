@@ -59,8 +59,9 @@ var verbs = []struct{ name, what, usage, options string }{
   --no-checkout                what is published, not the checkouts ( errand.checkout )`},
 	{"envs", "the declared environments, and the state they are in", "errand envs [--json]", `
   --json                       everything the project declares, as one document`},
-	{"setup", "build or update environments now, and nothing else", "errand setup [NAME,…] [--env NAME] [--force] [--dry-run]", `
+	{"setup", "build or update environments now, and nothing else", "errand setup [NAME,…] [--env NAME] [--force] [--update] [--dry-run]", `
   --force                      rebuild from scratch
+  --update                     the latest versions that suit, in place of those each machine kept
   --dry-run                    say what it would run, and run nothing
   --no-checkout                what is published, not the checkouts ( errand.checkout )`},
 	{"init", "write a starting errand-conf.py, and suggest runners for what is here", "errand init [--force]", ""},

@@ -66,8 +66,17 @@ type setting struct {
 	say           func(string)         // errand's own words about it
 	tell          func(map[string]any) // what whoever drives is to know: a resolution for the project's lock
 	force, dryRun bool
+	update        bool                       // resolved again, the latest that suits, in place of what was kept
 	stop          <-chan struct{}            // closed when whoever asked no longer wants it
 	want          func(download.Want) func() // a run's: what this machine has no way to is asked of whoever follows it
+}
+
+// kept: the versions a lock has for an environment already, which a new resolution keeps where it can; none when updating
+func (s setting) kept(lock *layer.Lock, name string) layer.Versions {
+	if s.update || lock == nil {
+		return layer.Versions{}
+	}
+	return lock.VersionsOf(name)
 }
 
 func (s setting) records() string { return filepath.Join(s.outputs, "builds", "records") }

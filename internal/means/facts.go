@@ -23,12 +23,14 @@ type Facts struct {
 	Cards  int      `json:"cards"`
 	Card   Card     `json:"card"` // one of them
 	// what a node of a scheduler cannot be asked before a run is there, and nobody said
-	CPUUnseen  bool     `json:"cpu_unseen,omitempty"`
-	CardUnseen bool     `json:"card_unseen,omitempty"`
-	Internet   bool     `json:"internet"` // it reaches conda-forge
-	Images     string   `json:"images"`   // the program it runs images with, apptainer or singularity; "": none on its PATH
-	Modules    []string `json:"modules"`  // the modules of a cluster it offers ( modules.go ): of a machine one logs in to
-	Qemu       bool     `json:"qemu"`     // it boots the Windows errand installs ( windows.go )
+	CPUUnseen  bool   `json:"cpu_unseen,omitempty"`
+	CardUnseen bool   `json:"card_unseen,omitempty"`
+	Internet   bool   `json:"internet"` // it reaches conda-forge
+	Images     string `json:"images"`   // the program it runs images with, apptainer or singularity; "": none on its PATH
+	Qemu       bool   `json:"qemu"`     // it boots the Windows errand installs ( windows.go )
+	// what is installed there that errand makes use of, as it is written ( installed.go ); the modules of a cluster, of a machine one
+	// logs in to ( modules.go )
+	Installed []project.Installed `json:"installed"`
 }
 
 // Card: a card: what it can compute, its memory, how far its driver goes
@@ -41,7 +43,7 @@ type Card struct {
 // Here: the facts of this machine
 func Here() Facts {
 	f := Facts{System: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Flags: cpuFlags(), Internet: online(), Images: imageProgram(),
-		Qemu: bootsWindows()}
+		Qemu: bootsWindows(), Installed: InstalledHere()}
 	if f.System == "darwin" {
 		f.System = "macos"
 	}

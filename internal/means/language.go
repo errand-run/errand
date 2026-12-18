@@ -105,6 +105,9 @@ func (a *asks) install(said project.Tool, at Place) error {
 	if a.loads(t) {
 		return nil
 	}
+	if compiled, err := a.compiles(t); err != nil || compiled {
+		return err
+	}
 	if t.Archive != nil && at.Tools != nil {
 		if there, err := a.unpacks(t); err != nil || there {
 			return err
@@ -177,32 +180,17 @@ func (a *asks) loads(t tool) bool {
 		vb, _ := b.Giving(t.Tool.Tool, t.Modules)
 		return layer.CompareVersions(vb, va)
 	})
-	best, version := "", ""
-	for _, m := range suits {
-		if v, _ := m.Giving(t.Tool.Tool, t.Modules); !m.Seen || t.gives(m.Name, v) {
-			best, version = m.Name, v
-			break
-		}
-	}
-	if best == "" {
+	if len(suits) == 0 {
 		return false
 	}
+	best := suits[0].Name
+	version, _ := suits[0].Giving(t.Tool.Tool, t.Modules)
 	a.modules = added(a.modules, best)
 	a.found = append(a.found, "module "+best)
 	if t.Archive != nil && version != "" && t.at.Tools != nil && !strings.HasPrefix(wants, "==") {
 		t.at.Tools.Keep(t.key(), layer.LockedTool{Version: version})
 	}
 	return true
-}
-
-// gives: whether a module errand saw gives it there, in that version: loaded, its program asked -- which cannot be before a run
-// is on a node behind a scheduler
-func (t tool) gives(module, version string) bool {
-	if len(t.Finds) == 0 || t.at.Tools == nil {
-		return false
-	}
-	said := t.at.Tools.There([]string{"bash", "-lc", "module load " + layer.Quote(module) + " >/dev/null 2>&1 && exec " + layer.ShellWords(t.Finds)})
-	return said != "" && (version == "" || strings.HasPrefix(said, version))
 }
 
 // foundTerm: that a place has a program already, as a condition among the others ( see Variants )

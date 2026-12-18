@@ -205,7 +205,9 @@ func (s setting) ensureUv(a layer.Artefact) error {
 		if lock, err = layer.ReadLock(layer.LockDir(s.root, l)); err != nil {
 			return err
 		}
-		if res, found = lock.Choose(decl, layer.Machine{}); !found {
+		if res, found = lock.Choose(decl, layer.Machine{}); s.update {
+			res, found = layer.Resolution{}, false
+		} else if !found {
 			if ref, err := layer.ReadRef(s.root, l); err == nil && ref.Declaration == decl {
 				if rec, ok := readStore("uv", filepath.Base(ref.Prefix)); ok {
 					res, found = rec.Res, true
@@ -238,7 +240,7 @@ func (s setting) ensureUv(a layer.Artefact) error {
 		return nil
 	}
 	if !found {
-		if res, err = s.resolveUv(d, lock.VersionsOf(a.Name)); err != nil {
+		if res, err = s.resolveUv(d, s.kept(lock, a.Name)); err != nil {
 			return fmt.Errorf("%s: %v", a.Name, err)
 		}
 		rec, built = builtFor("uv", res.ID)

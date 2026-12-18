@@ -128,6 +128,7 @@ and exits 2.
 | `--system windows` | the runs are [on Windows](/guide/environments#on-windows), the one errand boots on a machine that has QEMU. `run` |
 | `--no-checkout` | the published packages, not the [checkouts](/guide/environments#the-packages-you-work-on). `run`, `list`, `shell`, `setup`, `envs` |
 | `--no-setup` | skip the freshness check for this run |
+| `--update` | the latest versions that suit, resolved again, in place of those each machine kept ( or the lock has ). `setup` |
 | `--scratch` | the run's directory is removed once the command is over, if nothing is in it but what the run printed ( no file in its outputs, no result, no curve ), here and on the machine it ran on; the code is the run's, `--batch` refuses it ( [ADR 0053](/adr/0053-a-scratch-run-leaves-no-directory-when-nothing-came-of-it) ). `run` only |
 | `--force` | on another machine: what is in the way of the push and is not errand's is moved aside, where the push stops otherwise ( [Smart sync](/guide/sync#the-copy-follows-the-project-carefully) ) |
 | `--keep-remote[=PATH,…]` | on another machine: what is in the way of the push and is not errand's is left there as it is, not pushed nor removed, and the push goes on around it; each is named. With paths ( from the copy's root; a directory names what is under it ), only those: anything else in the way still stops the push. Over `--force` for what it names ( [Smart sync](/guide/sync#the-copy-follows-the-project-carefully) ) |

@@ -70,7 +70,8 @@ in one of them, a project says so in its `errand-conf.py` ( `errand.project( def
 env = "gpu"        # a declared environment, or "local"
 ```
 
-What it resolved to is written beside the file, in `errand-envs.lock` ( a `uv.lock` is used as it is ).
+Each machine keeps what it resolved to in its store ( a `uv.lock` is used as it is ); `errand.project( lock = True )` writes it beside the
+file, in `errand-envs.lock`, for the same versions everywhere.
 [ADR 0054](/adr/0054-the-project-s-own-files-say-its-environment).
 
 ## The layers
@@ -151,7 +152,7 @@ errand.add_env( "sim", errand.Julia( "1.11" ) )
 | Module | What it brings |
 |---|---|
 | `Python( version, pip = [ ], develop = [ ] )` | PyPI's packages; `develop`, the project itself, installed as you edit it |
-| `C( 17 )`, `Cpp( 23 )`, `Fortran( )` | the compiler, the same version everywhere, in `$CC`, `$CXX`, `$FC`; the norm in `$CFLAGS`, `$CXXFLAGS` ( `-std=c++23` ); `$ERRAND_CXX_KIND` is `gcc` or `clang`, since their flags differ |
+| `C( 17 )`, `Cpp( 23 )`, `Fortran( )` | the compiler, in `$CC`, `$CXX`, `$FC`: the machine's that accepts the norm, else errand's; `Cpp( 23, compiler = "gcc >= 14" )` asks for one. The norm in `$CFLAGS`, `$CXXFLAGS` ( `-std=c++23` ); `$ERRAND_CXX_KIND` is `gcc` or `clang`, since their flags differ |
 | `Cuda( ">=13.3" )` | CUDA's compiler, in `$CUDACXX`, where a card's driver goes that far |
 | `Julia( "1.11" )` | Julia, and the packages of `Project.toml`, as `Manifest.toml` says them |
 | `Rust( "1.92" )` | `cargo` and `rustc`, and the packages of `Cargo.toml`, as `Cargo.lock` says them |
@@ -167,8 +168,9 @@ one where its environment can use one and there is one; a run that takes none se
 or the machine ( `machine = lmo`, or a node's name ). `not` denies one, a comma between two wants both. errand asks the machine only when a
 condition needs it.
 
-A language is the machine's own when it is the version wanted; else errand brings it. `errand-envs.lock` then says which version it was,
-and every machine takes that one. The language's own lock, when its tool writes one, comes back to the project.
+A language is the machine's own when it is the version wanted; else errand brings it, the latest that suits. Each place keeps the version
+it took until the declaration changes or `errand setup --update`. The language's own lock, when its tool writes one ( `Manifest.toml`,
+`Cargo.lock` ), comes back to the project, and is what decides.
 
 ### A module of one's own
 
@@ -187,8 +189,11 @@ errand.add_env( "mesh", Mesher( "4.2.0" ) )
 Its fields are those errand's own modules are written with: `packages`, `pip`, `programs`, `vars`, `needs`, `gpu`, and for a language `files`, `lock`,
 `versions`, `prepare`, `finds`, `archive` ( [Tool](/reference/python-api#tool) ).
 
-A place resolved after another keeps the versions `errand-envs.lock` has already, wherever it can: the same Python, the same packages. To take
-newer ones, remove the file. A list of layers, as above, says the same by hand. [ADR 0057](/adr/0057-a-project-says-what-it-needs-a-machine-what-it-allows).
+errand takes what you ask, and no more: an environment is resolved on each machine to the latest that suits, and kept there until its
+declaration changes; `errand setup --update` takes the latest again. Two machines may so have different versions. For the same ones
+everywhere, `errand.project( lock = True )`: what an environment comes to is written in `errand-envs.lock`, to commit, and a place resolved
+after another keeps those versions wherever it can, the same Python, the same packages; to take newer ones, `--update`, or remove the file.
+A list of layers, as above, says the same by hand. [ADR 0057](/adr/0057-a-project-says-what-it-needs-a-machine-what-it-allows).
 
 ## Machines
 
@@ -250,18 +255,49 @@ add_machine( "node22", hardware = [
 What is outside the marks is yours, and wins: move a line out of them to correct it. A `"?"` asks errand to write what it sees in its place;
 removing the marks and what is between them, to look again.
 
-A cluster's modules are among what errand sees, in `tools`: `Module( "Julia/1.11.6" )`. A language that one of them gives, Julia, Rust,
-CUDA, is taken from it rather than installed, the latest that suits, its version written in the lock; a compiler never is, errand's own
-are. A module errand saw is loaded first, and taken only if it gives what its name says: cinaps has one of Julia that leads nowhere. Those
-seen on a front stay there, its nodes may not have them; those you write go down to the machines reached through it, and your word is taken.
-When the name does not say what it gives, say it:
+In `tools`, errand writes what it found of each program it makes use of: where it is, its version, and how apptainer builds an image there,
+in a namespace of your own ( `fakeroot` ), as root through `sudo`, or not at all ( `none` ). `Sudo()` says sudo runs there without a
+password, `Apt()`, `Dnf()` or `Brew()` what installs the system's packages; errand installs nothing by itself, it says what to type where
+something is missing: `lmo has no qemu: sudo apt install qemu-system-x86 qemu-utils`. Sudo is only tried by one in a group of
+administrators, so that elsewhere nobody is told of a refused one.
 
 ```python
-add_machine( "jz", access = Ssh( hostname = "jean-zay" ), computes = False, tools = [
-    Module( "cuda/12.8.0" ),
-    Module( "nvhpc-cuda", gives = Cuda( "12.8" ) ),
+add_machine( "lmo", access = Ssh(), store = "/data/errand", tools = [
+    # ---- written by errand ----
+    Apptainer( path = "/usr/bin/apptainer", version = "1.4.1", build = "fakeroot" ),
+    Qemu( path = "/usr/bin/qemu-system-x86_64", version = "8.2.2" ),
+    Sudo(),
+    Apt(),
+    # ---- end ----
 ] )
 ```
+
+A cluster's modules are among what errand sees, in `tools`, with what they provide. Those whose name errand knows ( julia, rust, cuda )
+are loaded one by one when the machine is looked at, and their program asked its version; the answer is kept, and a module is loaded
+again only when it is new. One that leads nowhere provides nothing ( cinaps has one of Julia like that ), one errand knows nothing of says
+nothing:
+
+```python
+add_machine( "cinaps", access = Ssh(), computes = False, tools = [
+    # ---- written by errand ----
+    Module( "go/1.25.2" ),
+    Module( "Julia/1.11.6", provides = [ ] ),
+    Module( "cuda/12.8.0", provides = [ Cuda( "12.8" ) ] ),
+    # ---- end ----
+] )
+```
+
+A language a module provides, Julia, Rust, CUDA, is taken from it rather than installed, the latest that suits, its version written in the
+lock. Those seen on a front stay there, its nodes may not have them; those you write go down to the
+machines reached through it, and your word is taken. A module you write without `provides` is read by its name, `Module( "julia/1.11.6" )`;
+when the name does not say it, say it: `Module( "nvhpc-cuda", provides = [ Cuda( "12.8" ) ] )`.
+
+A machine's compilers are seen too, each tried once on an empty file for the newest norms it accepts, and those of the modules of gcc and
+llvm: `Compiler( "g++", path = "/usr/bin/g++", version = "13.3.0", cpp = 23, c = 17 )`, `Module( "gcc/14.2.0", provides = [ Compiler(
+"g++", version = "14.2.0", cpp = 26, c = 23 ) ] )`. `Cpp( 23 )` takes the first on the PATH that accepts C++ 23, then the latest module
+that provides one; only where there is none does errand install its own, conda-forge's. `compiler = "gcc >= 14"` asks for a family, and a
+version of it, which errand installs where the machine has none. In an image, the compiler is errand's: the image holds what it needs.
+A node behind a scheduler is seen when a run arrives there: until then, it takes errand's.
 
 ### In an image
 

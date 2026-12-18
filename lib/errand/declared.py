@@ -243,7 +243,7 @@ def document( root: Path ) -> dict:
             offers[ at ] = w.value( offer, f"machines.{at}" )
     return { "v": V, "writer": WRITER, "errand": errand.__version__, "root": str( root ),
              "files": files, "settings": w.value( dataclasses.asdict( config.settings ), "settings" ),
-             "default_env": errand._default_env, "default_run": errand._default_run,
+             "default_env": errand._default_env, "default_run": errand._default_run, "lock": getattr( errand, "_lock", False ),
              "local_store": local_store( w, errand.local_store ),
              "first_env": own[ 0 ] if own else None,      # the default, when none is named: the project's own first
              "envs": envs, "machines": machines, "machine_order": list( machines ), "offers": offers, "checkouts": [ { "path": p, "name": n } for p, n in config.checkouts.items() ],

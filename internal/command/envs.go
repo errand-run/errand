@@ -1,7 +1,7 @@
 // The environments of a project, from the command line ( the guide's "Automatic installations" ):
 //
 //	errand envs                           what is declared, and what state it is in
-//	errand setup [ENV…] [--force] [--dry-run]   build or update now, and nothing else
+//	errand setup [ENV…] [--force] [--update] [--dry-run]   build or update now, and nothing else
 //
 // Both are asked of the agent of the place each environment lives on: this machine's, or the one its `Ssh` reaches
 // ( the project pushed there first, since what an environment is built from are files of the project ).
@@ -50,12 +50,14 @@ func placeOf(t *reach.Term, doc *project.Document, name string, env project.Env,
 }
 
 func envsMain(t *reach.Term, verb string, args []string) int {
-	root, force, dry, asJSON, published := "", false, false, false, false
+	root, force, dry, asJSON, published, update := "", false, false, false, false, false
 	var names, on []string
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
 		case a == "--force":
 			force = true
+		case a == "--update" && verb == "setup":
+			update = true
 		case a == "--dry-run":
 			dry = true
 		case a == "--json" && verb == "envs":
@@ -90,6 +92,7 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 		return 1
 	}
 	where := newSurvey(t, doc)
+	where.update = update
 	if len(on) > 0 { // the environments on those machines ( ADR 0052 )
 		o := runOptions{envs: names, on: on, flags: map[string][]string{}}
 		all, err := envsToChoose(where, &o)
@@ -256,7 +259,7 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 				continue
 			}
 		}
-		where["op"], where["stack"], where["force"], where["dry_run"] = "setup", stack, force, dry
+		where["op"], where["stack"], where["force"], where["dry_run"], where["update"] = "setup", stack, force, dry, update
 		if code := followSetup(t, l, where, lockTaker(t, doc)); code != 0 {
 			worst = code
 		}

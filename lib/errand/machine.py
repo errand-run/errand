@@ -40,7 +40,59 @@ def check_via( via, where: str ):
 @dataclass
 class Qemu:
     """What boots the Windows errand installs, in a machine's tools: `qemu-system-x86_64` and `qemu-img`, on an x86-64 machine with
-    hardware virtualization. An environment of `system = "windows"` goes to a machine that has it"""
+    hardware virtualization. An environment of `system = "windows"` goes to a machine that has it. `path`, `version`: as errand saw them"""
+    path   : str | None = None
+    version: str | None = None
+
+
+@dataclass
+class Sudo:
+    """`sudo` runs there without a password: what is missing is said with it, `sudo apt install …`. errand installs nothing by itself"""
+
+
+@dataclass
+class Apt:
+    """What installs the system's packages there, for errand to say what to install"""
+
+
+@dataclass
+class Dnf( Apt ):
+    pass
+
+
+@dataclass
+class Brew( Apt ):
+    pass
+
+
+@dataclass
+class Compiler:
+    """A compiler of the machine, as errand found it: `Compiler( "g++", path = "/usr/bin/g++", version = "13.3.0", cpp = 23, c = 17 )`, the
+    newest norms of C++ and of C it accepts ( C: the compiler of the same family beside it ). In a module's `provides`, without its path"""
+    name   : str
+    path   : str | None = None
+    version: str | None = None
+    cpp    : int | None = None
+    c      : int | None = None
+
+    def __post_init__( self ):
+        if not isinstance( self.name, str ) or not self.name:
+            raise TypeError( f"Compiler( {self.name!r} ): its program, \"g++\" or \"clang++\"" )
+        for norm in ( self.cpp, self.c ):
+            if norm is not None and not isinstance( norm, int ):
+                raise TypeError( f"Compiler( {self.name!r}, … {norm!r} … ): a norm is a number, cpp = 23" )
+
+
+INSTALLED = ( L.Apptainer, L.ModuleLoad, Qemu, Sudo, Apt, Compiler )
+
+
+def seen_of( tool ) -> list[ dict ]:
+    """what errand writes of something installed, as its program compares it with what it sees ( `project.Installed` )"""
+    if isinstance( tool, L.ModuleLoad ):
+        p = tool.provided()
+        return [ { "kind": "Module", "name": n, **( { "provides": p } if p is not None else { } ) } for n in tool.names ]
+    said = { f: getattr( tool, f, None ) for f in ( "name", "path", "version", "build", "cpp", "c" ) }
+    return [ { "kind": type( tool ).__name__, **{ k: v for k, v in said.items() if v } } ]
 
 
 SYSTEMS = ( "windows", )
@@ -80,14 +132,14 @@ def asks( items ) -> bool:
 def image_tool_of( items, where: str ) -> dict | None:
     """how a machine runs images, from its tools: the first `errand.Apptainer( … )` or `errand.Singularity( … )`"""
     for t in items:
-        if not isinstance( t, ( L.Apptainer, L.ModuleLoad, Qemu ) ):
+        if not isinstance( t, INSTALLED ):
             raise TypeError( f"{where}( tools = [ … {t!r} … ] ): what is installed there: errand.Apptainer( … ), errand.Singularity( … ), "
-                             f"errand.Module( … ), errand.Qemu()" )
+                             f"errand.Module( … ), errand.Qemu( … ), errand.Compiler( … ), errand.Sudo(), errand.Apt(), errand.Dnf(), errand.Brew()" )
     return next( ( t.tool() for t in items if isinstance( t, L.Apptainer ) ), None )
 
 
 def modules_of( items ) -> list:
-    """the modules of a cluster among a machine's tools ( `errand.Module( "cuda/12.8.0", gives = errand.Cuda( "12.8" ) )` ), the first of a name
+    """the modules of a cluster among a machine's tools ( `errand.Module( "cuda/12.8.0", provides = [ errand.Cuda( "12.8" ) ] )` ), the first of a name
     winning"""
     out = { }
     for m in items:

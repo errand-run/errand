@@ -18,6 +18,8 @@ type Tool struct {
 	Develop  any               `json:"develop"`
 	Packages any               `json:"packages"`
 	Programs map[string]string `json:"programs"` // the variables that say where its programs are
+	Norm     int               `json:"norm"`     // of a compiled language: the one its sources are written in
+	Compiler string            `json:"compiler"` // the compiler asked for: "gcc >= 14"; "": the machine's that accepts the norm
 	Vars     map[string]any    `json:"vars"`
 	// of a language with tools of its own
 	Version  any        `json:"version"`

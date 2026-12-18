@@ -678,7 +678,10 @@ func (s setting) ensureMamba(a layer.Artefact) error {
 		return err
 	}
 	res, locked := lock.Choose(decl, m)
-	if !locked { // what the store resolved for it already, not in the project's lock yet: said again below
+	if s.update {
+		res, locked = layer.Resolution{}, false
+	}
+	if !locked && !s.update { // what the store resolved for it already, not in the project's lock yet: said again below
 		if ref, err := layer.ReadRef(s.root, l); err == nil && ref.Declaration == decl {
 			if rec, ok := readStore("mamba", filepath.Base(ref.Prefix)); ok && rec.Res.Suits(m) {
 				res, locked = rec.Res, true
@@ -712,7 +715,7 @@ func (s setting) ensureMamba(a layer.Artefact) error {
 		return nil
 	}
 	if !locked {
-		if res, err = s.resolve(exe, d, m, lock.VersionsOf(a.Name)); err != nil {
+		if res, err = s.resolve(exe, d, m, s.kept(lock, a.Name)); err != nil {
 			return fmt.Errorf("%s: %v", a.Name, err)
 		}
 		rec, built = builtFor("mamba", res.ID)

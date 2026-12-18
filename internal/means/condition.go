@@ -25,6 +25,7 @@ type Place struct {
 	System  string                          // the system the command asks its runs to be on: "windows"; "": as the environment says
 	Run     queue.Needs                     // what the command asks of the machine for each run
 	env     string                          // the environment, as the lock names it
+	inImage bool                            // the environment goes there in an image, which holds what it needs
 	terms   func(term string) (bool, error) // ( the answers given, when there is no place: see Variants )
 	// what was answered of a node nobody has seen, as if it were the best there is: a run checks it as it arrives there
 	assumed map[string]bool

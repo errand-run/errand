@@ -2,17 +2,126 @@ package means
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/errand-run/errand/internal/kit"
+	"github.com/errand-run/errand/internal/layer"
+	"github.com/errand-run/errand/internal/project"
 )
 
 // The modules of a cluster ( environment modules, Lmod ) are seen on the machine one logs in to, and written in its `tools`; its
 // nodes, which share its disks, take them ( ADR 0057 ).
 
-// ModulesHere: the modules this machine offers, as `module -t avail` says them; none where there is no `module`
-func ModulesHere() []string {
+// ModulesHere: the modules this machine offers, and what those errand knows by their name provide, loaded one by one and their program
+// asked; what was found is kept in `known`, and only a module never looked at is loaded
+func ModulesHere(known string) []project.Installed {
+	names := modulesNamed()
+	if len(names) == 0 {
+		return nil
+	}
+	kept := map[string][]project.Provided{}
+	if said, err := os.ReadFile(known); err == nil {
+		_ = json.Unmarshal(said, &kept)
+	}
+	looked := false
+	out := make([]project.Installed, len(names))
+	for i, name := range names {
+		out[i] = project.Installed{Kind: "Module", Name: name}
+		if len(providersNamed(name)) == 0 {
+			continue
+		}
+		p, ok := kept[name]
+		if !ok {
+			p, looked = provided(name), true
+			kept[name] = p
+		}
+		out[i].Provides = p
+	}
+	if looked {
+		_ = kit.WriteWholeJSON(known, kept)
+	}
+	return out
+}
+
+// provider: what a module of a cluster may provide: what such modules are named, and how what one provides is found, loaded
+type provider struct {
+	names []string
+	look  func(module string) (project.Provided, bool)
+}
+
+// providers: those errand knows: CUDA, the languages with tools of their own that say their modules ( Julia, Rust ), the compilers
+func providers() []provider {
+	out := []provider{asked("Cuda", []string{"cuda"}, []string{"nvcc", "--version"})}
+	var names []string
+	for name, t := range project.Languages() {
+		if len(t.Modules) > 0 && len(t.Finds) > 0 {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		t := project.Languages()[name]
+		out = append(out, asked(name, t.Modules, t.Finds))
+	}
+	for _, f := range families {
+		out = append(out, provider{familyModules[f.name], func(module string) (project.Provided, bool) { return compilerInModule(module, f) }})
+	}
+	return out
+}
+
+// familyModules: what the modules of a family of compilers are called
+var familyModules = map[string][]string{"gcc": {"gcc", "gnu"}, "clang": {"llvm", "clang"}}
+
+// asked: a provider whose program says its version
+func asked(tool string, names, finds []string) provider {
+	return provider{names, func(module string) (project.Provided, bool) {
+		v := loaded(module, finds)
+		return project.Provided{Tool: tool, Version: v}, v != ""
+	}}
+}
+
+// providersNamed: those a module may provide by its name, `cuda/12.8.0`
+func providersNamed(module string) []provider {
+	base, _, _ := strings.Cut(module, "/")
+	var out []provider
+	for _, p := range providers() {
+		if slices.Contains(p.names, strings.ToLower(base)) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// provided: what a module provides, loaded and its programs asked; empty for one that leads nowhere
+func provided(module string) []project.Provided {
+	out := []project.Provided{}
+	for _, p := range providersNamed(module) {
+		if got, ok := p.look(module); ok {
+			out = append(out, got)
+		}
+	}
+	return out
+}
+
+// loaded: the version a program says, with a module loaded; "" where it is not there
+func loaded(module string, finds []string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	line := "module load " + layer.Quote(module) + " >/dev/null 2>&1 && exec " + layer.ShellWords(finds)
+	out, err := exec.CommandContext(ctx, "bash", "-lc", line).Output()
+	if err != nil {
+		return ""
+	}
+	return layer.VersionIn(string(out))
+}
+
+// modulesNamed: the modules this machine offers, as `module -t avail` says them; none where there is no `module`
+func modulesNamed() []string {
 	if !hasModules() {
 		return nil
 	}
