@@ -165,6 +165,10 @@ class _Compiled( Tool ):
         return [ str( self.norm ) ] if self.norm is not None else [ ]
 
 
+# conda-forge's glibc 2.39 for the compilers ( `sysroot_linux-64` ) starts every program it links with code that needs x86-64-v3: on a
+# node with AVX but not AVX2 ( cinaps's node18 ), the program does not start, "CPU ISA level is lower than required". 2.28's does not
+SYSROOT = when( "linux, x86_64", "sysroot_linux-64=2.28" )
+
 # the families of compilers one may ask for: the program of each language, and conda-forge's package of it
 FAMILIES = { "gcc"  : { "C": ( "gcc", "gcc" ), "Cpp": ( "g++", "gxx" ) },
              "clang": { "C": ( "clang", "clang" ), "Cpp": ( "clang++", "clangxx" ) } }
@@ -186,7 +190,7 @@ class _OfTheMachine( _Compiled ):
             languages = FAMILIES[ family ]
             program, package = languages[ type( self ).__name__ ]
             spec = version.replace( " ", "" )
-            self.packages = [ package + ( "=" + spec if spec[ :1 ].isdigit() else spec ) ]
+            self.packages = [ package + ( "=" + spec if spec[ :1 ].isdigit() else spec ), SYSROOT ]
             self.programs = { "CC": languages[ "C" ][ 0 ], **( { "CXX": program } if type( self ).__name__ == "Cpp" else { } ) }
 
     def data( self ) -> dict:
@@ -200,20 +204,20 @@ class _OfTheMachine( _Compiled ):
 # what 21 makes with `-fsanitize=thread` crashes as it starts on macOS 27, where 23's runs
 class C( _OfTheMachine ):
     """`errand.C( 17 )`: the run reads `$CC`, and `$CFLAGS` says the norm"""
-    norms, packages, programs = ( 89, 99, 11, 17, 23 ), [ when( "macos", "clang", otherwise = "c-compiler" ) ], { "CC": "cc" }
+    norms, packages, programs = ( 89, 99, 11, 17, 23 ), [ when( "macos", "clang", otherwise = "c-compiler" ), SYSROOT ], { "CC": "cc" }
     flags = ( "CFLAGS", "-std=c{:02d}" )
 
 
 class Cpp( _OfTheMachine ):
     """`errand.Cpp( 23 )`: the run reads `$CXX`, `$CC`, the norm in `$CXXFLAGS`, and the family of the compiler in `$ERRAND_CXX_KIND` ( gcc,
     clang, msvc ), since their flags differ"""
-    norms, packages, programs = ( 98, 3, 11, 14, 17, 20, 23, 26 ), [ when( "macos", "clangxx", otherwise = "cxx-compiler" ) ], { "CC": "cc", "CXX": "c++" }
+    norms, packages, programs = ( 98, 3, 11, 14, 17, 20, 23, 26 ), [ when( "macos", "clangxx", otherwise = "cxx-compiler" ), SYSROOT ], { "CC": "cc", "CXX": "c++" }
     flags = ( "CXXFLAGS", "-std=c++{:02d}" )
 
 
 class Fortran( _Compiled ):
     """`errand.Fortran( )`: the run reads `$FC`. The norm is not told the compiler: gfortran's `-std=` refuses what is outside it"""
-    norms, packages, programs = ( 77, 90, 95, 2003, 2008, 2018, 2023 ), [ "fortran-compiler" ], { "FC": "gfortran" }
+    norms, packages, programs = ( 77, 90, 95, 2003, 2008, 2018, 2023 ), [ "fortran-compiler", SYSROOT ], { "FC": "gfortran" }
 
 
 class _Project( Tool ):

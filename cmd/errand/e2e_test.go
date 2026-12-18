@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -54,6 +55,8 @@ type scene struct {
 	env  []string
 	// the errand typed, when it is not the one just built ( another version of it )
 	program string
+	// what ran in the scene when a command was found stuck ( unstick )
+	heldAtStuck string
 }
 
 // outputs: where errand writes for the project here -- in the store here, by project ( ADR 0050 )
@@ -143,8 +146,15 @@ func (p *scene) errand(stdin string, args ...string) outcome {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
 	o := outcome{p: p, startedAt: time.Now(), commandLine: args}
-	err := cmd.Run()
+	if err := cmd.Start(); err != nil {
+		p.t.Fatalf("errand %v: %v", args, err)
+	}
+	stuck := p.unstick(cmd)
+	err := cmd.Wait()
 	o.finishedAt = time.Now()
+	if stuck() {
+		p.t.Fatalf("errand %v was still going after %s: its goroutines, then what the scene held\n%s\n%s", args, stuckAfter, errs.String(), p.held())
+	}
 	o.out, o.err = out.String(), errs.String()
 	if ee, ok := err.(*exec.ExitError); ok {
 		o.code = ee.ExitCode()
@@ -153,6 +163,65 @@ func (p *scene) errand(stdin string, args ...string) outcome {
 	}
 	o.leaf, o.result, o.hasResult = p.latest()
 	return o
+}
+
+// stuckAfter: how long a command of a test may last -- past it, it is taken as stuck, and made to say where it was
+const stuckAfter = 4 * time.Minute
+
+// unstick: a command that lasts past stuckAfter made to print its goroutines ( SIGQUIT ), with the agents of the
+// scene, so that a hang that comes once in hundreds of runs says where it was -> whether it was stuck
+func (p *scene) unstick(cmd *exec.Cmd) func() bool {
+	var was atomic.Bool
+	timer := time.AfterFunc(stuckAfter, func() {
+		was.Store(true)
+		p.heldAtStuck = p.processes()
+		for _, pid := range p.agentPids() {
+			_ = syscall.Kill(pid, syscall.SIGQUIT)
+		}
+		_ = cmd.Process.Signal(syscall.SIGQUIT)
+	})
+	return func() bool { timer.Stop(); return was.Load() }
+}
+
+// processes: the scene's processes, as ps shows them -- those whose command line names its directory or its tools
+func (p *scene) processes() string {
+	out, _ := exec.Command("ps", "-axo", "pid,ppid,etime,command").Output()
+	base := filepath.Dir(p.root)
+	kept := []string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.Contains(line, base) {
+			kept = append(kept, line)
+		}
+	}
+	return strings.Join(kept, "\n")
+}
+
+// agentPids: the scene's errand agents ( `place --dir` and `place --alloc` in its cache )
+func (p *scene) agentPids() []int {
+	out, _ := exec.Command("pgrep", "-f", "place --(dir|alloc) "+filepath.Dir(p.root)).Output()
+	pids := []int{}
+	for _, f := range strings.Fields(string(out)) {
+		var pid int
+		if _, err := fmt.Sscan(f, &pid); err == nil {
+			pids = append(pids, pid)
+		}
+	}
+	return pids
+}
+
+// held: what a stuck command left -- the processes, the batch system's jobs, the allocations and what their runs said
+func (p *scene) held() string {
+	var b strings.Builder
+	b.WriteString("processes:\n" + p.heldAtStuck + "\n")
+	base := filepath.Dir(p.root)
+	for _, pattern := range []string{"slurm/*", "cache/main/allocations/*/*.jsonl", "cache/main/allocations/*/runs/*", "cache/main/allocations/*.out"} {
+		paths, _ := filepath.Glob(filepath.Join(base, pattern))
+		for _, path := range paths {
+			data, _ := os.ReadFile(path)
+			fmt.Fprintf(&b, "── %s\n%s\n", strings.TrimPrefix(path, base+"/"), data)
+		}
+	}
+	return b.String()
 }
 
 // latest: the newest run of the project

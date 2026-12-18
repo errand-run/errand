@@ -2,15 +2,19 @@ package means
 
 import (
 	"context"
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/project"
+	"github.com/errand-run/errand/internal/system"
 )
 
 // The compilers of a machine are seen with the rest and written among its tools, with the newest norms of C++ and of C they accept,
@@ -45,15 +49,40 @@ func CompilersHere() []project.Installed {
 	return out
 }
 
+// What was found of a compiler is kept in errand's store, as long as its file is the same: a run that arrives on a node does not try them
+// again
 var (
-	triedMu sync.Mutex
-	tried   = map[string]triedCompiler{} // by path: what was found, as long as the file is the same
+	triedMu   sync.Mutex
+	tried     map[string]triedCompiler // by path
+	triedFile = func() string { return filepath.Join(system.Cache(), "compilers-tried.json") }
 )
 
 type triedCompiler struct {
-	stamp string
-	found project.Installed
-	ok    bool
+	Stamp string            `json:"stamp"`
+	Found project.Installed `json:"found"`
+	OK    bool              `json:"ok"`
+}
+
+// triedBefore: what was found of a compiler, the file being as it is
+func triedBefore(path, stamp string) (triedCompiler, bool) {
+	triedMu.Lock()
+	defer triedMu.Unlock()
+	if tried == nil {
+		tried = map[string]triedCompiler{}
+		if said, err := os.ReadFile(triedFile()); err == nil {
+			_ = json.Unmarshal(said, &tried)
+		}
+	}
+	t, ok := tried[path]
+	return t, ok && t.Stamp == stamp
+}
+
+// triedNow: what was found of it, kept
+func triedNow(path string, t triedCompiler) {
+	triedMu.Lock()
+	defer triedMu.Unlock()
+	tried[path] = t
+	_ = kit.WriteWholeJSON(triedFile(), tried)
 }
 
 // compilerAt: a compiler of a family, tried once for as long as its file does not change
@@ -63,19 +92,14 @@ func compilerAt(path string, f family) (project.Installed, bool) {
 		return project.Installed{}, false
 	}
 	stamp := st.ModTime().String() + strconv.FormatInt(st.Size(), 10)
-	triedMu.Lock()
-	t, known := tried[path]
-	triedMu.Unlock()
-	if known && t.stamp == stamp {
-		return t.found, t.ok
+	if t, known := triedBefore(path, stamp); known {
+		return t.Found, t.OK
 	}
 	found, ok := compilerSaid(run("bash", "-c", compilerScript(f)), f)
 	if ok {
 		found.Path = path
 	}
-	triedMu.Lock()
-	tried[path] = triedCompiler{stamp, found, ok}
-	triedMu.Unlock()
+	triedNow(path, triedCompiler{stamp, found, ok})
 	return found, ok
 }
 

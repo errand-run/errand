@@ -42,8 +42,9 @@ type Card struct {
 
 // Here: the facts of this machine
 func Here() Facts {
-	f := Facts{System: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Flags: cpuFlags(), Internet: online(), Images: imageProgram(),
-		Qemu: bootsWindows(), Installed: InstalledHere()}
+	f := Facts{System: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Flags: cpuFlags(), Internet: online(), Qemu: bootsWindows(),
+		Installed: InstalledHere()}
+	f.Images = imagesBy(f.Installed)
 	if f.System == "darwin" {
 		f.System = "macos"
 	}

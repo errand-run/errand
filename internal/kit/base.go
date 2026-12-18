@@ -167,6 +167,13 @@ func DialDir(dir string, timeout time.Duration) (net.Conn, error) {
 
 func LocalCache() string { return system.Cache() }
 
+// VersionsKept: where the versions a project without a lock took here are kept, a directory per project, with its
+// root written in it ( VersionsRoot ) so that those of a project that is gone go with it
+func VersionsKept() string { return filepath.Join(system.Cache(), "versions") }
+
+// VersionsRoot: the file of a project's directory in VersionsKept that names the project's root
+const VersionsRoot = "root"
+
 // ShortDir: a short directory of this user's and instance's, for what a long path cannot be ( sockets ): /tmp/errand-<uid>[-<instance>]
 func ShortDir() string {
 	if inst := system.Instance(); inst != "main" {

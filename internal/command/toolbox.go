@@ -13,6 +13,7 @@ import (
 
 	"github.com/errand-run/errand/internal/dirlock"
 	"github.com/errand-run/errand/internal/download"
+	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/means"
 	"github.com/errand-run/errand/internal/project"
@@ -67,7 +68,14 @@ func (b toolbox) lockDir() string {
 	if place == "" {
 		place = "here"
 	}
-	return filepath.Join(system.Cache(), "kept", keptName(b.doc.Root), place)
+	return filepath.Join(kit.VersionsKept(), keptName(b.doc.Root), place)
+}
+
+// keepRoot: the project's root written beside the versions it took here, for the agent's rounds ( Tidy )
+func (b toolbox) keepRoot(at string) {
+	if at != b.doc.Root {
+		_ = os.WriteFile(filepath.Join(filepath.Dir(at), kit.VersionsRoot), []byte(b.doc.Root+"\n"), 0o644)
+	}
 }
 
 // keptName: what a project's versions are kept under, here: its directory's name and what its path is
@@ -121,6 +129,7 @@ func (b toolbox) Keep(key string, tool layer.LockedTool) {
 		lock.KeepTools(b.asked())
 		if err = os.MkdirAll(at, 0o755); err == nil {
 			err = lock.Write(at)
+			b.keepRoot(at)
 		}
 	}
 	if err != nil {

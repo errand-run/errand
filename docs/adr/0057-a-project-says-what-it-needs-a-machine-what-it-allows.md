@@ -185,10 +185,17 @@ in what order a command is wrapped. They are no more what one writes.
   written, and only say what to install where something is missing ( `sudo apt install qemu-system-x86 qemu-utils` ): errand installs
   nothing by itself ( Hugo ). Sudo is tried only by one in a group of administrators: a refused one is reported to them.
   A Windows still waiting for room that nobody waits for any more is not booted.
+- **errand's compilers take glibc 2.28's sysroot on Linux** ( `sysroot_linux-64=2.28` ): conda-forge's 2.39, which the solver took,
+  starts every program it links with code that needs x86-64-v3, and on cinaps's node18 ( AVX, no AVX2 ) a program built so did not
+  start ( "CPU ISA level is lower than required" ). Found as the compiler of the machine was tried there.
+- **A program that does not say its version is not written**: node18's apptainer lacks `libsubid.so.5` and does not run.
+- **What was found of a compiler is kept in the store**, by its path, as long as its file is the same: a run that arrives on a node
+  does not try it again.
 - **No lock by default** ( Hugo, 18/12: « j'aimerais qu'on aille chercher ce que l'utilisateur demande, pas plus » ), in place of
   `errand-envs.lock` for every project: an environment is resolved on each machine to the latest that suits, and kept in its store until
   the declaration changes or `errand setup --update`; the version of a language a place took is kept by errand where the command is
-  typed, for that place. Two machines may have different versions, and an image those of the machine that made it.
+  typed, for that place ( `versions/` of its store, with the project's root: its agent's round removes them once that directory is
+  gone ). An environment no run used for 30 days goes from the store, and the next run resolves it again, maybe newer. Two machines may have different versions, and an image those of the machine that made it.
   `errand.project( lock = True )` writes the lock as before, and a place resolved after another keeps its versions. The project's own
   locks ( `Manifest.toml`, `Cargo.lock`, `uv.lock` ) still decide. A project that has the file already keeps using it; at the migration,
   the files are removed, but where Hugo says `lock = True` ( Hugo ).

@@ -57,7 +57,7 @@ if test( "an environment is a list of modules, each with what is its own, and wh
         assert doc[ "not_data" ] == [ ] and jax[ "stack" ] == [ ] and jax[ "tags" ] == { "fp": "32|64" } and doc[ "first_env" ] == "jax", jax
         assert jax[ "asks" ] == { "vars": { "SETS": { "when": [ [ "machine = lmo", "/data/sets" ], [ "linux, not cuda", "{root}/sets" ] ] } }, "tools": [
             { "tool": "Python", "said": "Python( '3.13' )", "python": "3.13", "pip": [ "optax", { "when": [ [ "cuda >= 13", "jax[cuda13]" ] ], "otherwise": "jax" } ] },
-            { "tool": "Cpp", "said": "Cpp( 23 )", "packages": [ { "when": [ [ "macos", "clangxx" ] ], "otherwise": "cxx-compiler" } ], "programs": { "CC": "cc", "CXX": "c++" }, "vars": { "CXXFLAGS": "-std=c++23" }, "norm": 23 },
+            { "tool": "Cpp", "said": "Cpp( 23 )", "packages": [ { "when": [ [ "macos", "clangxx" ] ], "otherwise": "cxx-compiler" }, { "when": [ [ "linux, x86_64", "sysroot_linux-64=2.28" ] ] } ], "programs": { "CC": "cc", "CXX": "c++" }, "vars": { "CXXFLAGS": "-std=c++23" }, "norm": 23 },
             { "tool": "Cuda", "said": "Cuda( '>=13.3, <13.4', optional = True )", "version": ">=13.3, <13.4", "optional": True, "needs": "cuda >= 13", "gpu": True,
               "packages": [ "cuda-nvcc{version}" ], "programs": { "CUDACXX": "nvcc" }, "modules": [ "cuda" ] },
             { "tool": "Packages", "said": "Packages( 'cmake' )", "packages": [ "cmake" ] },
@@ -136,7 +136,7 @@ if test( "a machine is refused where it is written: what it is reached by, what 
     refused( lambda: errand.Module( "cuda/12.8.0", provides = errand.Cuda( "12.8" ) ), "a list of modules", kind = TypeError )
     refused( lambda: errand.Cpp( 23, compiler = "icc" ), "'gcc' or 'clang'" )
     refused( lambda: errand.Compiler( "g++", cpp = "23" ), "a norm is a number", kind = TypeError )
-    assert errand.Cpp( 23, compiler = "gcc >= 14" ).data()[ "packages" ] == [ "gxx>=14" ] and errand.C( 17, compiler = "clang 19" ).data()[ "packages" ] == [ "clang=19" ]
+    assert errand.Cpp( 23, compiler = "gcc >= 14" ).data()[ "packages" ][ 0 ] == "gxx>=14" and errand.C( 17, compiler = "clang 19" ).data()[ "packages" ][ 0 ] == "clang=19"
     assert errand.Module( "gcc/14.2.0", provides = [ errand.Compiler( "g++", version = "14.2.0", cpp = 26 ) ] ).tool() == [
         { "name": "gcc/14.2.0", "provides": [ { "tool": "Compiler", "name": "g++", "version": "14.2.0", "cpp": 26 } ] } ]
     refused( lambda: errand.add_partition( "p", access = errand.Slurm() ), "the scheduler of a machine", kind = TypeError )

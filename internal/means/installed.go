@@ -24,9 +24,10 @@ func InstalledHere() []project.Installed {
 	var out []project.Installed
 	sudo := sudoes()
 	if p := imageProgram(); p != "" {
-		t := seenProgram(strings.ToUpper(p[:1])+p[1:], p)
-		t.Build = imageBuild(sudo)
-		out = append(out, t)
+		if t := seenProgram(strings.ToUpper(p[:1])+p[1:], p); t.Version != "" { // ( one that cannot say its version does not run: node18's )
+			t.Build = imageBuild(sudo)
+			out = append(out, t)
+		}
 	}
 	if bootsWindows() {
 		out = append(out, seenProgram("Qemu", "qemu-system-x86_64"))
@@ -180,6 +181,16 @@ func Installing(f Facts, program string) string {
 // has: whether something of that kind was seen installed
 func (f Facts) has(kind string) bool {
 	return slices.ContainsFunc(f.Installed, func(t project.Installed) bool { return t.Kind == kind })
+}
+
+// imagesBy: the program the place runs images with, as seen; "": none that runs
+func imagesBy(installed []project.Installed) string {
+	for _, t := range installed {
+		if t.Kind == "Apptainer" || t.Kind == "Singularity" {
+			return strings.ToLower(t.Kind)
+		}
+	}
+	return ""
 }
 
 // ImageBuild: how the place builds images with a `%post`, as seen
