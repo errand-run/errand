@@ -34,15 +34,23 @@ func (f Facts) Declared() string {
 	return "[ " + strings.Join(append(parts, cpu+" )"), ", ") + " ]"
 }
 
-// DeclaredTools: what is installed there that errand uses, as it is written in an `errand-conf.py`
+// DeclaredTools: what is installed there that errand uses, as it is written in an `errand-conf.py`: the program that runs images,
+// the modules of a cluster
 func (f Facts) DeclaredTools() string {
+	var parts []string
 	switch f.Images {
 	case "apptainer":
-		return "[ errand.Apptainer() ]"
+		parts = append(parts, "errand.Apptainer()")
 	case "singularity":
-		return "[ errand.Singularity() ]"
+		parts = append(parts, "errand.Singularity()")
 	}
-	return "[ ]"
+	for _, m := range f.Modules {
+		parts = append(parts, fmt.Sprintf("errand.Module( %q )", m))
+	}
+	if len(parts) == 0 {
+		return "[ ]"
+	}
+	return "[ " + strings.Join(parts, ", ") + " ]"
 }
 
 // Differs: what is declared of a place and is not what was seen there; "" when all that is said is so

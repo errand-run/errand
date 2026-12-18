@@ -20,7 +20,12 @@ type shelf struct {
 	asked     []string // what was asked of the site
 }
 
-func (s *shelf) There(finds []string) string { return s.there[finds[0]] }
+func (s *shelf) There(finds []string) string {
+	if said, asked := s.there[strings.Join(finds, " ")]; asked {
+		return said
+	}
+	return s.there[finds[0]]
+}
 func (s *shelf) Locked(key string) (layer.LockedTool, bool) {
 	t, ok := s.locked[key]
 	return t, ok
@@ -144,5 +149,39 @@ func TestALanguageThatIsAPackage(t *testing.T) {
 	both, known := Variants("e", env)
 	if !known || len(both) != 2 {
 		t.Errorf("%v %v", both, known)
+	}
+}
+
+// a module of the cluster that gives a language in the version wanted is loaded, the latest of them; the one the lock has fixed
+func TestALanguageFromAModuleOfTheCluster(t *testing.T) {
+	s := &shelf{there: map[string]string{}, locked: map[string]layer.LockedTool{}}
+	p := none
+	p.Tools, p.Root = s, written(t, map[string]string{"Project.toml": ""})
+	modules := []project.Module{{Name: "go/1.24.5"}, {Name: "Julia/1.10.4"}, {Name: "Julia/1.11.6"}, {Name: "Julia/1.11.2"}}
+	p.Modules = func() []project.Module { return modules }
+	env := languageEnv("Julia", ".", "1.11")
+	got, err := Lower("e", env, p)
+	if err != nil || got.Stack[0].Type() != "ModuleLoad" || !reflect.DeepEqual(got.Stack[0].Strings("names"), []string{"Julia/1.11.6"}) ||
+		!reflect.DeepEqual(got.Found, []string{"module Julia/1.11.6"}) || s.locked["julia 1.11"].Version != "1.11.6" {
+		t.Fatalf("%v %v %v %v", got.Stack, got.Found, err, s.locked)
+	}
+	s.locked["julia 1.11"] = layer.LockedTool{Version: "1.11.2"}
+	if got, err = Lower("e", env, p); err != nil || !reflect.DeepEqual(got.Stack[0].Strings("names"), []string{"Julia/1.11.2"}) {
+		t.Errorf("the one fixed: %v %v", got.Stack, err)
+	}
+	// what a module is said to give is heard over its name
+	modules = []project.Module{{Name: "lang/x", Gives: &struct {
+		Tool    string `json:"tool"`
+		Version string `json:"version"`
+	}{"Julia", "1.11.2"}}}
+	if got, err = Lower("e", env, p); err != nil || !reflect.DeepEqual(got.Stack[0].Strings("names"), []string{"lang/x"}) {
+		t.Errorf("said: %v %v", got.Stack, err)
+	}
+	// what errand saw is loaded first: a module seen on a front may lead nowhere
+	delete(s.locked, "julia 1.11")
+	modules = []project.Module{{Name: "Julia/1.11.6", Seen: true}, {Name: "Julia/1.11.2", Seen: true}}
+	s.there["bash -lc module load Julia/1.11.2 >/dev/null 2>&1 && exec julia --version"] = "1.11.2"
+	if got, err = Lower("e", env, p); err != nil || !reflect.DeepEqual(got.Stack[0].Strings("names"), []string{"Julia/1.11.2"}) {
+		t.Errorf("seen: %v %v", got.Stack, err)
 	}
 }

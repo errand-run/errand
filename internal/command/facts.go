@@ -43,11 +43,27 @@ func (s *survey) place(env project.Env) means.Place {
 			}
 			return !env.Says() && s.isHere(name)
 		},
-		Facts:  func() (means.Facts, error) { return s.facts(env) },
-		Tools:  toolbox{s, env},
-		Root:   s.doc.Root,
-		Images: s.imaging(env, offer),
+		Facts:   func() (means.Facts, error) { return s.facts(env) },
+		Tools:   toolbox{s, env},
+		Root:    s.doc.Root,
+		Images:  s.imaging(env, offer),
+		Modules: func() []project.Module { return s.modulesOf(env.Place) },
 	}
+}
+
+// modulesOf: the modules of a cluster a place has: its own, and those said of what it is reached through ( what errand saw on a
+// front may not be on its nodes )
+func (s *survey) modulesOf(place string) []project.Module {
+	offer := s.doc.Offers[place]
+	out := slices.Clone(offer.Modules)
+	for _, n := range offer.Through {
+		for _, m := range s.doc.Offers[n].Modules {
+			if !m.Seen && !slices.ContainsFunc(out, func(o project.Module) bool { return o.Name == m.Name }) {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
 }
 
 // isHere: whether a declared machine is the one the command is typed on
@@ -168,12 +184,15 @@ func (s *survey) spread(env project.Env, place string) error {
 	return nil
 }
 
-// look: what a machine a run goes to has, asked of it when errand has not written it yet, or is asked to ( a "?" ): what it sees is
-// written where the machine is declared. A node behind a scheduler is seen as a run arrives there.
+// look: what a machine a run goes to has, and the one it is reached through, asked of it when errand has not written it yet, or is
+// asked to ( a "?" ): what it sees is written where the machine is declared. A node behind a scheduler is seen as a run arrives there.
 func (s *survey) look(env project.Env) {
-	offer, declared := s.doc.Offers[env.Place]
-	if !declared || scheduledOn(env) != nil || !offer.Asks && (offer.Seen.CPU != nil || offer.Seen.GPU != nil) {
-		return
+	for _, name := range append([]string{env.Place}, s.doc.Offers[env.Place].Through...) {
+		offer, declared := s.doc.Offers[name]
+		at := project.Env{Place: name, Stack: s.doc.Machines[name]}
+		if !declared || scheduledOn(at) != nil || !offer.Asks && (offer.Seen.CPU != nil || offer.Seen.GPU != nil) {
+			continue
+		}
+		_, _ = s.facts(at) // ( what cannot be asked is said where it is needed )
 	}
-	_, _ = s.facts(env) // ( what cannot be asked is said where it is needed )
 }

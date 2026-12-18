@@ -8,18 +8,21 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/errand-run/errand/internal/project"
 )
 
 // Place: where an environment is to run: what is declared of it, and what it is asked, only when a condition needs it
 type Place struct {
-	Vars   map[string]any                  // the variables of everything that runs there
-	Named  func(name string) bool          // whether it is that machine, or that node
-	Facts  func() (Facts, error)           // what it has
-	Tools  Toolbox                         // the programs it has, and those the project has fixed
-	Root   string                          // the project's root, where its files are read
-	Images Imaging                         // how it runs images, and who makes them for it
-	env    string                          // the environment, as the lock names it
-	terms  func(term string) (bool, error) // ( the answers given, when there is no place: see Variants )
+	Vars    map[string]any                  // the variables of everything that runs there
+	Named   func(name string) bool          // whether it is that machine, or that node
+	Facts   func() (Facts, error)           // what it has
+	Tools   Toolbox                         // the programs it has, and those the project has fixed
+	Root    string                          // the project's root, where its files are read
+	Images  Imaging                         // how it runs images, and who makes them for it
+	Modules func() []project.Module         // the modules of a cluster there
+	env     string                          // the environment, as the lock names it
+	terms   func(term string) (bool, error) // ( the answers given, when there is no place: see Variants )
 	// what was answered of a node nobody has seen, as if it were the best there is: a run checks it as it arrives there
 	assumed map[string]bool
 }

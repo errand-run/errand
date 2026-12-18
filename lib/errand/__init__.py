@@ -76,7 +76,7 @@ _GONE = { **dict.fromkeys( ( "services", "Service", "http_json" ), "a server is 
 
 
 def __getattr__( name ):
-    if name == "Module":             # ( read until every project's file is written again: ADR 0057, its last step )
+    if name == "Module":             # a module of a cluster: in a machine's tools, `errand.Module( "cuda/12.8.0", gives = … )`; in a list of layers, loaded
         name = "ModuleLoad"
     if name in _GONE:
         raise AttributeError( f"errand.{name} is not read any more: {_GONE[ name ]}" )

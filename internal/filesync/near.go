@@ -823,7 +823,7 @@ func SendTakingUp(l *reach.Link, localFile, remoteDir string, sent func(done, si
 type Growing struct {
 	Size, Mtime int64
 	Exe         bool
-	More        func(have int64) error     // nil: the file is whole already
+	More        func(have int64) error   // nil: the file is whole already
 	Open        func() (*os.File, error) // where it is read from, as it arrives; nil: the file named
 }
 

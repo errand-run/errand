@@ -31,6 +31,10 @@ if test( "what is seen goes between the marks, in a list of the call that declar
     assert 'store = "/data/errand", hardware = [\n' + SEEN + '], tools = [\n    # ---- written by errand ----\n    Apptainer(),\n' in out, out
     assert out.count( "# mine" ) == 1 and out.endswith( CONF.split( "# mine\n" )[ 1 ] )
 
+if test( "the modules of a cluster are written as the tools it has" ):
+    out = N.noted( CONF, "lmo", HW, '[ errand.Singularity(), errand.Module( "Julia/1.11.6" ) ]' )
+    assert 'tools = [\n    # ---- written by errand ----\n    Singularity(),\n    Module( "Julia/1.11.6" ),\n' in out and "Module, Singularity" in out.splitlines()[ 1 ], out
+
 if test( "what errand wrote is written again when it sees otherwise, and not when it sees the same" ):
     once = N.noted( CONF, "lmo", HW, "[ ]" )
     assert N.noted( once, "lmo", HW, "[ ]" ) == once and "tools" not in once, "nothing seen of its tools: no list for it"

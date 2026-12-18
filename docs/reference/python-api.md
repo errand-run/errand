@@ -505,7 +505,7 @@ Every argument is a keyword with a default unless shown otherwise.
 | `Conda` | the same arguments as `Micromamba`, through `conda` | [Micromamba](/guide/layers/micromamba) |
 | `Nix` | `Nix( flake = ".", shell = None )` | [Nix and Guix](/guide/layers/nix-guix) |
 | `Guix` | `Guix( manifest = None, packages = [ ] )` | [Nix and Guix](/guide/layers/nix-guix) |
-| `Module` | `Module( "gcc/13", "openmpi" )` | [Module](/guide/layers/module) |
+| `Module` | `Module( "gcc/13", "openmpi" )`, `Module( "nvhpc", gives = Cuda( "12.8" ) )` | [Module](/guide/layers/module) |
 | `Apptainer` | `Apptainer( image = "", recipe = None, flags = [ ], mounts = { }, pip = [ ], fakeroot = False, scratch = None, build_flags = [ ], build_on = None, install = None, run_from = None, exe = "apptainer" )` | [Containers](/guide/layers/containers) |
 | `Docker` | `Docker( image = "", recipe = None, flags = [ ], mounts = { }, pip = [ ], engine = "docker", user = "caller" )` | [Containers](/guide/layers/containers) |
 | `Podman` | `Docker` with `engine = "podman"`, `user = None` | [Containers](/guide/layers/containers) |

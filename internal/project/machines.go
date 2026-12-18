@@ -28,7 +28,28 @@ type Offer struct {
 	Computes  *bool          `json:"computes"` // false: a front, where nothing runs
 	Via       string         `json:"via"`      // how an environment is put there, said: "image", "direct"
 	ImageTool *ImageTool     `json:"image_tool"`
-	Builds    *bool          `json:"builds"` // false: it makes no image for the others
+	Modules   []Module       `json:"modules"` // the modules of a cluster there, said and seen
+	Builds    *bool          `json:"builds"`  // false: it makes no image for the others
+}
+
+// Module: a module of a cluster, and what it gives ( `errand.Module( "cuda/12.8.0", gives = errand.Cuda( "12.8" ) )` )
+type Module struct {
+	Name  string `json:"name"`
+	Seen  bool   `json:"seen"` // written by errand, as seen: what it gives is to be checked where it is loaded
+	Gives *struct {
+		Tool    string `json:"tool"`
+		Version string `json:"version"`
+	} `json:"gives"`
+}
+
+// Giving: the module of an environment it gives, and its version: as said, else as its name says it, `julia/1.11.6`, for a
+// module whose names are `names`
+func (m Module) Giving(tool string, names []string) (string, bool) {
+	if m.Gives != nil {
+		return m.Gives.Version, m.Gives.Tool == tool
+	}
+	name, version, _ := strings.Cut(m.Name, "/")
+	return version, slices.Contains(names, strings.ToLower(name))
 }
 
 // Runs: whether work runs there, not a front

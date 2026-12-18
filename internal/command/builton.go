@@ -182,7 +182,7 @@ func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *rea
 		return l, err
 	}
 	file := filepath.Join(stage, path.Base(destImage)) // named as it is where it goes
-	if building && dest != nil { // from one machine to another: sent on as it arrives
+	if building && dest != nil {                       // from one machine to another: sent on as it arrives
 		if l, err = relayed(t, say, lb, reach.HostOf(builder.Stack[0]), builderImage, file, dest, l, destImage); err != nil {
 			return l, fmt.Errorf("%s could not be carried from %s to %s: %w", w.Name, w.Builder, dest.Host, err)
 		}

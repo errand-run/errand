@@ -54,6 +54,13 @@ func asLayers(e project.Env, at Place) (project.Env, []project.Layer, error) {
 	if err != nil {
 		return e, nil, err
 	}
+	if len(a.modules) > 0 { // ( loaded first: what errand installs comes before them on the PATH )
+		names := make([]any, len(a.modules)) // ( as a declaration reads )
+		for i, m := range a.modules {
+			names[i] = m
+		}
+		direct = append([]project.Layer{{"type": "ModuleLoad", "names": names}}, direct...)
+	}
 	e.Stack = append(append(append([]project.Layer{}, e.Stack...), direct...), a.archives...)
 	if len(a.vars) > 0 {
 		e.Stack = withVars(e.Stack, a.vars)
@@ -73,6 +80,7 @@ type asks struct {
 	card                   bool     // one of its modules makes use of a card, and there is one
 	without                []string // the modules it is made without, and why
 	found                  []string // the programs of the place it takes as they are
+	modules                []string // the modules of the cluster that give some of them
 	archives, prepare      []project.Layer
 }
 

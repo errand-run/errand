@@ -250,6 +250,19 @@ add_machine( "node22", hardware = [
 What is outside the marks is yours, and wins: move a line out of them to correct it. A `"?"` asks errand to write what it sees in its place;
 removing the marks and what is between them, to look again.
 
+A cluster's modules are among what errand sees, in `tools`: `Module( "Julia/1.11.6" )`. A language that one of them gives, Julia, Rust,
+CUDA, is taken from it rather than installed, the latest that suits, its version written in the lock; a compiler never is, errand's own
+are. A module errand saw is loaded first, and taken only if it gives what its name says: cinaps has one of Julia that leads nowhere. Those
+seen on a front stay there, its nodes may not have them; those you write go down to the machines reached through it, and your word is taken.
+When the name does not say what it gives, say it:
+
+```python
+add_machine( "jz", access = Ssh( hostname = "jean-zay" ), computes = False, tools = [
+    Module( "cuda/12.8.0" ),
+    Module( "nvhpc-cuda", gives = Cuda( "12.8" ) ),
+] )
+```
+
 ### In an image
 
 An environment of modules goes to a machine that has no internet, and runs images, in an image errand makes: another of your machines builds

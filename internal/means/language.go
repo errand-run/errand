@@ -5,6 +5,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/errand-run/errand/internal/layer"
@@ -101,6 +102,9 @@ func (a *asks) install(said project.Tool, at Place) error {
 	if found, err := a.takesThere(t); err != nil || found {
 		return err
 	}
+	if a.loads(t) {
+		return nil
+	}
 	if t.Archive != nil && at.Tools != nil {
 		if there, err := a.unpacks(t); err != nil || there {
 			return err
@@ -149,6 +153,56 @@ func (a *asks) takesThere(t tool) (bool, error) {
 		t.at.Tools.Keep(t.key(), layer.LockedTool{Version: there})
 	}
 	return true, nil
+}
+
+// loads: whether a module of the cluster gives it, in the version wanted -- the latest of those that do; the one the project has fixed
+func (a *asks) loads(t tool) bool {
+	if len(t.Modules) == 0 || t.at.Modules == nil || t.at.terms != nil {
+		return false
+	}
+	wants := t.wants
+	if t.at.Tools != nil {
+		if locked, fixed := t.at.Tools.Locked(t.key()); fixed && t.Archive != nil {
+			wants = "==" + locked.Version
+		}
+	}
+	var suits []project.Module // ( the latest first )
+	for _, m := range t.at.Modules() {
+		if v, gives := m.Giving(t.Tool.Tool, t.Modules); gives && (wants == "" || v != "" && layer.VersionMatches(v, wants)) {
+			suits = append(suits, m)
+		}
+	}
+	slices.SortStableFunc(suits, func(a, b project.Module) int {
+		va, _ := a.Giving(t.Tool.Tool, t.Modules)
+		vb, _ := b.Giving(t.Tool.Tool, t.Modules)
+		return layer.CompareVersions(vb, va)
+	})
+	best, version := "", ""
+	for _, m := range suits {
+		if v, _ := m.Giving(t.Tool.Tool, t.Modules); !m.Seen || t.gives(m.Name, v) {
+			best, version = m.Name, v
+			break
+		}
+	}
+	if best == "" {
+		return false
+	}
+	a.modules = added(a.modules, best)
+	a.found = append(a.found, "module "+best)
+	if t.Archive != nil && version != "" && t.at.Tools != nil && !strings.HasPrefix(wants, "==") {
+		t.at.Tools.Keep(t.key(), layer.LockedTool{Version: version})
+	}
+	return true
+}
+
+// gives: whether a module errand saw gives it there, in that version: loaded, its program asked -- which cannot be before a run
+// is on a node behind a scheduler
+func (t tool) gives(module, version string) bool {
+	if len(t.Finds) == 0 || t.at.Tools == nil {
+		return false
+	}
+	said := t.at.Tools.There([]string{"bash", "-lc", "module load " + layer.Quote(module) + " >/dev/null 2>&1 && exec " + layer.ShellWords(t.Finds)})
+	return said != "" && (version == "" || strings.HasPrefix(said, version))
 }
 
 // foundTerm: that a place has a program already, as a condition among the others ( see Variants )

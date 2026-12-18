@@ -60,6 +60,7 @@ class Tool:
     prepare     the command that installs what they say, before a run: [ "julia", "-e", "using Pkg; Pkg.instantiate( )" ]
     finds       the command that says the version of the one a machine has already, which is taken when it is the right one
     archive     where its own site has it ( `errand.Archive` ); `packages` is then for where that has none
+    modules     the names of the modules of a cluster that give it, `module load julia/1.11.6`, taken when one is the version wanted
 
     `optional`: where the place has not what it needs, the environment is made without it. Otherwise it does not go there."""
 
@@ -74,10 +75,11 @@ class Tool:
     versions: list = [ ]
     prepare : list = [ ]
     finds   : list = [ ]
+    modules : list = [ ]
     archive        = None
     project        = "."        # the directory its files are in, from the project's root
 
-    LISTS = ( "packages", "pip", "files", "prepare", "finds" )
+    LISTS = ( "packages", "pip", "files", "prepare", "finds", "modules" )
 
     def __init__( self, version: str | None = None, *, optional: bool = False ):
         if version is not None and not isinstance( version, When ):
@@ -95,7 +97,8 @@ class Tool:
             check_condition( self.needs )
         out = { "said": repr( self ), "version": self.version, "optional": bool( self.optional ), "needs": self.needs, "gpu": self.gpu,
                 "project": Path( self.project ).as_posix() if self.files else "", "archive": self.archive and self.archive.data(),
-                **{ k: getattr( self, k ) for k in ( "packages", "pip", "programs", "vars", "files", "lock", "versions", "prepare", "finds" ) } }
+                **{ k: getattr( self, k ) for k in ( "packages", "pip", "programs", "vars", "files", "lock", "versions", "prepare", "finds",
+                                                     "modules" ) } }
         return { k: v for k, v in out.items() if v }
 
     def seen_from( self, root: Path, where: Path ) -> "Tool":
@@ -199,6 +202,7 @@ class Julia( _Project ):
     files, lock = [ "Project.toml" ], "Manifest.toml"
     versions    = [ ( "Manifest.toml", r'(?m)^julia_version = "([^"]+)"', "==" ), ( "Project.toml", r'(?m)^julia = "\^?([\d.]+)"', ">=" ) ]
     finds       = [ "julia", "--version" ]
+    modules     = [ "julia" ]
     archive     = Archive( index = "https://julialang-s3.julialang.org/bin/versions.json", system = { "macos": "mac", "windows": "winnt" },
                            arch = { "arm64": "aarch64" } )
     prepare     = [ "julia", "--startup-file=no", "-e", "using Pkg; Pkg.instantiate()" ]
@@ -211,6 +215,7 @@ class Rust( _Project ):
     files, lock = [ "Cargo.toml" ], "Cargo.lock"
     versions    = [ ( "rust-toolchain.toml", r'(?m)^channel\s*=\s*"([\d.]+)"', "=" ), ( "Cargo.toml", r'(?m)^rust-version\s*=\s*"([\d.]+)"', ">=" ) ]
     finds       = [ "cargo", "--version" ]
+    modules     = [ "rust" ]
     packages    = [ "rust{version}" ]
     prepare     = [ "cargo", "fetch", "--manifest-path", "{project}/Cargo.toml" ]
 
@@ -220,6 +225,7 @@ class Cuda( Tool ):
     goes to the same major version."""
 
     packages, programs, gpu = [ "cuda-nvcc{version}" ], { "CUDACXX": "nvcc" }, True
+    modules = [ "cuda" ]
 
     def __init__( self, version = None, *, optional = False ):
         super().__init__( version, optional = optional )

@@ -66,9 +66,21 @@ def asks( items ) -> bool:
 def image_tool_of( items, where: str ) -> dict | None:
     """how a machine runs images, from its tools: the first `errand.Apptainer( … )` or `errand.Singularity( … )`"""
     for t in items:
-        if not isinstance( t, L.Apptainer ):
-            raise TypeError( f"{where}( tools = [ … {t!r} … ] ): what is installed there: errand.Apptainer( … ), errand.Singularity( … )" )
-    return next( ( t.tool() for t in items ), None )
+        if not isinstance( t, ( L.Apptainer, L.ModuleLoad ) ):
+            raise TypeError( f"{where}( tools = [ … {t!r} … ] ): what is installed there: errand.Apptainer( … ), errand.Singularity( … ), "
+                             f"errand.Module( … )" )
+    return next( ( t.tool() for t in items if isinstance( t, L.Apptainer ) ), None )
+
+
+def modules_of( items ) -> list:
+    """the modules of a cluster among a machine's tools ( `errand.Module( "cuda/12.8.0", gives = errand.Cuda( "12.8" ) )` ), the first of a name
+    winning"""
+    out = { }
+    for m in items:
+        if isinstance( m, L.ModuleLoad ):
+            for d in m.tool():
+                out.setdefault( d[ "name" ], d )
+    return list( out.values() )
 
 
 def listed( value, what: str, where: str ) -> list:

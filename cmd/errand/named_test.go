@@ -97,7 +97,7 @@ errand.add_env( "must", errand.Cpu( "`+absent+`" ) )
 	// one that cannot do without goes to the next node, and says so when there is none left
 	write()
 	if o = p.errand("", "run", "--env", "must", "--on", "hpc", "true"); o.code == 0 || !strings.Contains(o.err, "run again: two-must") || !strings.Contains(o.err, "no node of hpc suits it:") ||
-		strings.Count(read(t, mine), "written by errand") != 2 {
+		strings.Count(read(t, mine), "written by errand") != 3 { // ( the front, seen for its modules, and both nodes )
 		t.Errorf("no node: exit %d, %q %q\n%s", o.code, o.out, o.err, read(t, mine))
 	}
 }

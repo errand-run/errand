@@ -27,11 +27,24 @@ class Vars( Layer ):
 
 @dataclass( init = False )
 class ModuleLoad( Layer ):
-    """`module load` ( Lmod, environment modules ): how a cluster picks a toolchain. `ModuleLoad( "gcc/13", "openmpi" )`"""
-    names: list
+    """`module load` ( Lmod, environment modules ): how a cluster picks a toolchain. `ModuleLoad( "gcc/13", "openmpi" )`.
 
-    def __init__( self, *names ):
-        self.names = list( names )
+    `errand.Module( "cuda/12.8.0", gives = errand.Cuda( "12.8" ) )`, in the `tools` of a machine ( ADR 0057 ): a module there, and what
+    it gives in the words of an environment; unsaid, errand reads it from its name."""
+    names: list
+    gives: object = None
+
+    def __init__( self, *names, gives = None ):
+        self.names, self.gives = list( names ), gives
+        if gives is not None and ( len( names ) != 1 or not hasattr( gives, "data" ) ):
+            raise TypeError( f"Module( {', '.join( map( repr, names ) )}, gives = {gives!r} ): one module, and a module of an environment, "
+                             f"errand.Julia( \"1.11\" )" )
+
+    def tool( self ) -> list:
+        """as the `tools` of a machine say it"""
+        g = self.gives
+        return [ { "name": n, **( { "gives": { "tool": type( g ).__name__, **( { "version": g.version } if g.version else { } ) } } if g else { } ) }
+                 for n in self.names ]
 
 
 @dataclass

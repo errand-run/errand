@@ -98,6 +98,15 @@ func Quote(word string) string {
 	return "'" + strings.ReplaceAll(word, "'", `'"'"'`) + "'"
 }
 
+// ShellWords: words as a POSIX shell reads them back
+func ShellWords(words []string) string {
+	quoted := make([]string, len(words))
+	for i, w := range words {
+		quoted[i] = Quote(w)
+	}
+	return strings.Join(quoted, " ")
+}
+
 func shell(c Command) string {
 	words := make([]string, 0, len(c.Argv)+len(c.Env))
 	names := make([]string, 0, len(c.Env))
@@ -224,8 +233,9 @@ func wrap(l project.Layer, c Command, ctx Context) (Command, error) {
 		}
 		return Command{append(argv, under(c.Argv, "python")...), c.Env}, nil
 	case "ModuleLoad":
-		// `module` is a shell function, not a program: it exists only in a login shell. `exec` takes a program, not
-		// assignments: `env` sets them, after the login shell's profile, which would otherwise be free to undo them.
+		// `module` is a shell function, not a program: it exists only in a login shell, and bash's: where `sh` is dash
+		// ( Debian ), the profile that defines it cannot be read by it. `exec` takes a program, not assignments: `env` sets
+		// them, after the login shell's profile, which would otherwise be free to undo them.
 		var loads []string
 		for _, n := range l.Strings("names") {
 			loads = append(loads, "module load "+Quote(n))
@@ -234,7 +244,7 @@ func wrap(l project.Layer, c Command, ctx Context) (Command, error) {
 		if len(c.Env) > 0 {
 			run = "env " + run
 		}
-		return Command{[]string{"sh", "-lc", strings.Join(append(loads, "exec "+run), " && ")}, map[string]string{}}, nil
+		return Command{[]string{"bash", "-lc", strings.Join(append(loads, "exec "+run), " && ")}, map[string]string{}}, nil
 	case "Nix":
 		flake := l.String("flake")
 		if flake == "" {

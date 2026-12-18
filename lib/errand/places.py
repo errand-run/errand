@@ -12,7 +12,13 @@ import fnmatch
 from dataclasses import dataclass, field
 
 from . import layers as L
-from .machine import Group, Machine, Partition, asks, hardware_of, image_tool_of, is_pattern
+from .machine import Group, Machine, Partition, asks, hardware_of, image_tool_of, is_pattern, modules_of
+
+
+def seen_names( tools: list ) -> list:
+    """what errand wrote of a machine's tools, as errand's program compares it with what it sees"""
+    return [ f"module:{n}" for t in tools if isinstance( t, L.ModuleLoad ) for n in t.names ] + \
+           [ t.exe for t in tools if isinstance( t, L.Apptainer ) ]
 
 
 @dataclass
@@ -63,12 +69,13 @@ class Lowering:
     def offer( self, name: str, d ) -> dict:
         r = self.of( name )
         tools = d.tools or r.tools
-        said = { "via": d.via or r.via, "image_tool": image_tool_of( tools + d.seen_tools, d.KIND ),
+        modules = modules_of( tools ) + [ { **m, "seen": True } for m in modules_of( d.seen_tools ) ]
+        said = { "via": d.via or r.via, "image_tool": image_tool_of( tools + d.seen_tools, d.KIND ), "modules": modules or None,
                  "builds": False if d.builds is False else None, "computes": False if getattr( d, "computes", True ) is False else None,
                  "kind": "partition" if isinstance( d, Group ) else "pattern" if is_pattern( name ) else None,
                  "asks": asks( d.hardware ) or None }
         return { "machine": name, "through": r.through, "has": hardware_of( d.hardware, d.KIND ), "seen": hardware_of( d.seen_hardware, d.KIND ),
-                 "seen_tools": [ t.exe for t in d.seen_tools ], "vars": { **r.vars, **d.vars }, "nodes": self.reached_through( name ), "file": d.file,
+                 "seen_tools": seen_names( d.seen_tools ), "vars": { **r.vars, **d.vars }, "nodes": self.reached_through( name ), "file": d.file,
                  **{ k: v for k, v in said.items() if v is not None } }
 
     def reached_through( self, name: str ) -> list:

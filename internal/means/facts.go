@@ -23,10 +23,11 @@ type Facts struct {
 	Cards  int      `json:"cards"`
 	Card   Card     `json:"card"` // one of them
 	// what a node of a scheduler cannot be asked before a run is there, and nobody said
-	CPUUnseen  bool   `json:"cpu_unseen,omitempty"`
-	CardUnseen bool   `json:"card_unseen,omitempty"`
-	Internet   bool   `json:"internet"` // it reaches conda-forge
-	Images     string `json:"images"`   // the program it runs images with, apptainer or singularity; "": none on its PATH
+	CPUUnseen  bool     `json:"cpu_unseen,omitempty"`
+	CardUnseen bool     `json:"card_unseen,omitempty"`
+	Internet   bool     `json:"internet"` // it reaches conda-forge
+	Images     string   `json:"images"`   // the program it runs images with, apptainer or singularity; "": none on its PATH
+	Modules    []string `json:"modules"`  // the modules of a cluster it offers ( modules.go ): of a machine one logs in to
 }
 
 // Card: a card: what it can compute, its memory, how far its driver goes

@@ -45,6 +45,9 @@
   "finds": [
    "julia",
    "--version"
+  ],
+  "modules": [
+   "julia"
   ]
  },
  "Rust": {
@@ -79,6 +82,9 @@
   "finds": [
    "cargo",
    "--version"
+  ],
+  "modules": [
+   "rust"
   ]
  }
 }

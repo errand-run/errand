@@ -18,9 +18,13 @@ class Samtools( errand.Tool ):
 errand.add_env( "bio", Samtools( "1.21" ) )
 '''
 MACHINES = '''
-from errand import add_machine, add_partition, Ssh, Slurm, Partition, Gpu, Cpu, Singularity
+from errand import add_machine, add_partition, Ssh, Slurm, Partition, Gpu, Cpu, Singularity, Module, Cuda
 add_machine( "lmo", access = Ssh(), store = "/data/errand", vars = { "HF_HOME": "/data/hf" } )
-add_machine( "cinaps", access = Ssh( options = [ "-C" ] ), store = "/work/errand", computes = False, vars = { "SCRATCH": "/work" } )
+add_machine( "cinaps", access = Ssh( options = [ "-C" ] ), store = "/work/errand", computes = False, vars = { "SCRATCH": "/work" }, tools = [
+    # ---- written by errand ----
+    Module( "Julia/1.11.6" ),
+    # ---- end ----
+] )
 add_partition( "cinaps-gpu", access = Slurm( "cinaps", partition = "gpu", time = "2:00:00" ) )
 add_machine( "node*", access = Partition( "cinaps-gpu" ) )
 add_machine( "node22", hardware = [
@@ -32,7 +36,8 @@ add_machine( "node22", hardware = [
 ] )
 add_machine( "node14", access = Ssh( jump = "cinaps" ), vars = { "OMP_NUM_THREADS": "8" } )
 add_machine( "jz", access = Ssh( hostname = "jean-zay.idris.fr" ), store = "$WORK/errand", computes = False, via = "image", tools = [
-    Singularity( module = "singularity", install = "idrcontmgr cp {image}", run_from = "$SINGULARITY_ALLOWED_DIR" ) ] )
+    Singularity( module = "singularity", install = "idrcontmgr cp {image}", run_from = "$SINGULARITY_ALLOWED_DIR" ),
+    Module( "cuda/12.8.0", gives = Cuda( "12.8" ) ) ] )
 add_partition( "jz-h100", access = Slurm( "jz", partition = "gpu_p6", account = "vst@h100" ), builds = False )
 '''
 
@@ -45,7 +50,7 @@ if test( "an environment is a list of modules, each with what is its own, and wh
             { "tool": "Python", "said": "Python( '3.13' )", "python": "3.13", "pip": [ "optax", { "when": [ [ "cuda >= 13", "jax[cuda13]" ] ], "otherwise": "jax" } ] },
             { "tool": "Cpp", "said": "Cpp( 23 )", "packages": [ { "when": [ [ "macos", "clangxx" ] ], "otherwise": "cxx-compiler" } ], "programs": { "CC": "cc", "CXX": "c++" }, "vars": { "CXXFLAGS": "-std=c++23" } },
             { "tool": "Cuda", "said": "Cuda( '>=13.3, <13.4', optional = True )", "version": ">=13.3, <13.4", "optional": True, "needs": "cuda >= 13", "gpu": True,
-              "packages": [ "cuda-nvcc{version}" ], "programs": { "CUDACXX": "nvcc" } },
+              "packages": [ "cuda-nvcc{version}" ], "programs": { "CUDACXX": "nvcc" }, "modules": [ "cuda" ] },
             { "tool": "Packages", "said": "Packages( 'cmake' )", "packages": [ "cmake" ] },
             { "tool": "Gpu", "said": "Gpu( arch = '>=sm75', ram = '24G' )", "needs": "gpu, sm >= 75, gpu_ram >= 24G", "gpu": True },
             { "tool": "Cpu", "said": "Cpu( 'avx2' )", "needs": "avx2" } ] }, jax[ "asks" ]
@@ -97,6 +102,10 @@ if test( "a machine is written once; one reached through another takes what it s
         assert h100[ "kind" ] == "partition" and h100[ "via" ] == "image" and h100[ "builds" ] is False and h100[ "image_tool" ] == {
             "program": "singularity", "module": "singularity", "install": "idrcontmgr cp {image}", "run_from": "$SINGULARITY_ALLOWED_DIR" }, h100
         assert doc[ "machines" ][ "jz-h100" ][ 1 ] == { "type": "Slurm", "partition": "gpu_p6", "account": "vst@h100" }
+        assert h100[ "modules" ] == [ { "name": "cuda/12.8.0", "gives": { "tool": "Cuda", "version": "12.8" } } ], "a node takes the modules of its front"
+        assert "modules" not in n22, "what errand saw on a front may not be on its nodes: a module of /usr/local"
+        assert doc[ "offers" ][ "cinaps" ][ "modules" ] == [ { "name": "Julia/1.11.6", "seen": True } ]
+        assert doc[ "offers" ][ "cinaps" ][ "seen_tools" ] == [ "module:Julia/1.11.6" ]
         assert "builds" not in doc[ "offers" ][ "jz" ]
 
 if test( "a machine is refused where it is written: what it is reached by, what is asked in place of what is had, a chain that leads nowhere" ):

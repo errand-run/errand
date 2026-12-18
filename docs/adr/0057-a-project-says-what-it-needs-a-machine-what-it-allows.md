@@ -161,6 +161,13 @@ in what order a command is wrapped. They are no more what one writes.
 - **An unsaid count of cards is the one seen**: `Gpu( ram = "46G" )` corrects the memory only.
 - **errand asks a machine reached by ssh what it has when nothing is written of it yet**, or a `"?"` asks it, even for a run that needs
   nothing of it: what is seen is written once, not asked at every command.
+- **A cluster's modules are seen with the rest, on the machine itself** ( `module -t avail` ), and written in its `tools` as
+  `Module( … )`. A language with a module, Julia, Rust, CUDA, is taken from the latest that suits, by its name or what it is said to give
+  ( `gives = Cuda( "12.8" )` ); compilers are not, errand's own are ( Hugo ). A module errand saw is loaded before it is taken, and its program
+  asked: cinaps's Julia/1.11.6 points to a directory that is not there, on the front as on the nodes. What is seen on a front does not go
+  down to its nodes ( they may not have `/usr/local` ); what one writes does, unchecked. A node behind a scheduler cannot be asked before
+  a run is there: it takes only the modules said of it.
+- **`module` is read by bash** ( `bash -lc` ): on Debian `sh` is dash, which cannot read the modules' profile ( cinaps's nodes ).
 - **What was read of a project is kept for one errand's Python only**, known by its contents: a module says its packages there, so the
   same file can mean something else to the next errand. Before it, loom kept clang 21 after the line above was corrected.
 
@@ -170,7 +177,7 @@ in what order a command is wrapped. They are no more what one writes.
 2. Processors and cards: what each place has, the choice of a node, cards reserved and visible, what is seen written. Done.
 3. Languages with tools of their own: Julia, Rust. Done.
 4. A real project written again in a copy ( loom ), looked at by Hugo.
-5. Images, and who makes them ( done ); machines said by named arguments, partitions ( done ); modules of a cluster; builds; Windows.
+5. Images, and who makes them ( done ); machines said by named arguments, partitions ( done ); modules of a cluster ( done ); builds; Windows.
 6. Jean Zay. ( PyTorch from a module can only be checked there; in maintenance on 17/12/2026. )
 7. The files of every project written again, at once; lists of layers are then refused, with what to write. Only then is it installed.
 

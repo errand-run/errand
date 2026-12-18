@@ -27,6 +27,7 @@ type Tool struct {
 	Versions [][]string `json:"versions"` // where they say which version it takes: a file, a pattern, `==` or `>=`
 	Prepare  []string   `json:"prepare"`  // the command that installs what they say
 	Finds    []string   `json:"finds"`    // the command that says the version of the one a machine has
+	Modules  []string   `json:"modules"`  // the names of the modules of a cluster that give it: julia, cuda
 	Archive  *Archive   `json:"archive"`
 }
 
