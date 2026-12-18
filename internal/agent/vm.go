@@ -75,6 +75,35 @@ func vmID(image string) string {
 	return "vm-" + hex.EncodeToString(sum[:])[:8]
 }
 
+// sized: the machine asked for, with what the run did not say of it: half of this machine
+func sized(want reach.VmWant) reach.VmWant {
+	if want.Cpus <= 0 {
+		want.Cpus = max(1, runtime.NumCPU()/2)
+	}
+	if want.Ram == "" {
+		want.Ram = fmt.Sprintf("%dM", int(queue.TotalRAM()/2))
+	}
+	return want
+}
+
+// smaller: whether a machine has less than another asks
+func smaller(has, asked reach.VmWant) bool {
+	h, _, _, _ := kit.NeedsFrom([]string{"--ram", has.Ram})
+	a, _, _, _ := kit.NeedsFrom([]string{"--ram", asked.Ram})
+	return has.Cpus < asked.Cpus || h.RAM < a.RAM
+}
+
+// stop: it is told to go
+func (m *vmMachine) stop() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	select {
+	case <-m.quit:
+	default:
+		close(m.quit)
+	}
+}
+
 func (m *vmMachine) over() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -250,8 +279,21 @@ func (a *Place) vmAt(want reach.VmWant, boot bool) (*vmMachine, string, error) {
 	defer a.mu.Unlock()
 again: // one that is going down is gone before another comes
 	if m := a.machinesUp[id]; m != nil && !m.over() {
-		if !m.leaving() {
+		if !m.leaving() && (!boot || !smaller(m.want, want)) {
 			return m, "", nil
+		}
+		if !m.leaving() { // ( smaller than a run asks: it comes back larger once nobody uses it )
+			m.mu.Lock()
+			idle := m.users == 0
+			m.mu.Unlock()
+			if idle && !m.guestBusy() {
+				m.stop()
+			}
+			a.mu.Unlock()
+			time.Sleep(time.Second)
+			a.mu.Lock()
+			until = time.Now().Add(2 * time.Minute)
+			goto again
 		}
 		if boot && time.Now().Before(until) {
 			a.mu.Unlock()
@@ -571,6 +613,7 @@ func (m *vmMachine) hold(gone <-chan struct{}, say func(string)) (func(), error)
 func (a *Place) serveVM(req map[string]any, f *reach.FarChan) {
 	var want reach.VmWant
 	_ = reach.DecodeInto(req["vm"], &want)
+	want = sized(want)
 	note := func(text string) {
 		b, _ := json.Marshal(map[string]any{"say": text})
 		f.Out(kit.NOTE, b)
@@ -689,13 +732,7 @@ func (a *Place) stopVMs(id string, all bool) []string {
 	a.mu.Unlock()
 	for _, m := range mine {
 		out = append(out, "windows "+m.id[3:])
-		m.mu.Lock()
-		select {
-		case <-m.quit:
-		default:
-			close(m.quit)
-		}
-		m.mu.Unlock()
+		m.stop()
 	}
 	if all {
 		for _, dir := range reach.Others(a.Root, a.Dir) {

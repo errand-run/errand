@@ -87,6 +87,9 @@ func lines(s string) []string {
 	return out
 }
 
+// TotalRAM: the memory of this machine, or of its allocation, in MB
+func TotalRAM() float64 { return totalRAM() }
+
 func totalRAM() float64 {
 	// an allocation's memory, in one: what Slurm gave it on this node
 	if os.Getenv(EnvAllocation) != "" {

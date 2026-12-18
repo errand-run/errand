@@ -308,6 +308,8 @@ errand sees QEMU with the rest ( `tools = [ Qemu() ]` ). The Python of the image
 it ), with what `pip` asks; what the project works on comes with its copy, on `PYTHONPATH`. `Cpp( 23 )` is Visual Studio's compiler,
 `/std:c++latest` in `$CXXFLAGS`. What errand does not install on Windows yet ( conda's packages, Julia, Rust ) refuses the machine, or is
 left out with `optional = True`, as CUDA always is: no card goes in. One image is made for each list of what pip installs, and kept.
+The Windows has what the run asks ( `--cpus 6 --ram 12G` ), else half of the machine that boots it; one that is up and smaller comes back
+larger once nobody uses it.
 
 The pair is named `<machine>-<env>`; an environment the project declared under that name is used as written. In any
 `errand-conf.py` read after it, `errand.machines[ "lmo" ]` is there to build on:

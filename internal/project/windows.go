@@ -132,13 +132,13 @@ func (d *Document) Folded(stack []Layer) []Layer {
 			root = "E:/" + name
 		}
 		image := imageName(win, d.Root)
-		cpus := 4
+		cpus := 0 // ( unsaid: what the run asks, else half of the machine that boots it )
 		if n, ok := win["cpus"].(float64); ok {
 			cpus = int(n)
 		}
 		out["host"], out["root"] = at, orString(win, "root", root)
 		vm := map[string]any{"root": there, "image": path.Join(builds, "windows", image), "name": image, "cpus": cpus,
-			"ram": orString(win, "ram", "8G"), "keep": orString(win, "keep", "5m"), "data": data, "keyed": orString(win, "key", "") != ""}
+			"ram": orString(win, "ram", ""), "keep": orString(win, "keep", "5m"), "data": data, "keyed": orString(win, "key", "") != ""}
 		w := map[string]any{"vm": vm, "setup": d.setupOf(win)}
 		if via != nil {
 			w["via"] = map[string]any{"host": via["host"], "options": via["options"], "store": via["store"]}

@@ -443,7 +443,7 @@ func runMain(t *reach.Term, args []string) int {
 	}
 	// where: every environment that fits what was said, once per value of a tag asked for
 	where := newSurvey(t, doc)
-	where.ranged, where.via, where.nodes, where.system = o.cards != nil && o.cards.most > o.cards.least, o.via, o.nodes, o.system
+	where.ranged, where.via, where.nodes, where.system, where.run = o.cards != nil && o.cards.most > o.cards.least, o.via, o.nodes, o.system, o.needs
 	declaredTags, err := envsToChoose(where, &o)
 	if err != nil {
 		t.Sayln("errand:", err)

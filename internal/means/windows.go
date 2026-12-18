@@ -3,6 +3,7 @@ package means
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path"
@@ -35,6 +36,12 @@ func inWindows(e project.Env, at Place) (project.Env, error) {
 		return e, err
 	}
 	box := project.Layer{"type": "Windows", "python": w.python}
+	if at.Run.CPUs > 0 { // ( unsaid: half of the machine that boots it )
+		box["cpus"] = math.Ceil(at.Run.CPUs)
+	}
+	if at.Run.RAM > 0 {
+		box["ram"] = fmt.Sprintf("%dM", int(at.Run.RAM))
+	}
 	if len(w.pip) > 0 {
 		box["provision"] = []any{pipInstalled(w.python, w.pip)}
 	}

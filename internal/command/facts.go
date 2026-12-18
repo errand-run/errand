@@ -7,6 +7,7 @@ import (
 
 	"github.com/errand-run/errand/internal/means"
 	"github.com/errand-run/errand/internal/project"
+	"github.com/errand-run/errand/internal/queue"
 	"github.com/errand-run/errand/internal/reach"
 )
 
@@ -21,6 +22,7 @@ type survey struct {
 	via      string            // how the command asks the environments to be put where they run: image, direct; "": as errand finds
 	nodes    int               // how many nodes of a partition the runs take; 0: as the declaration says
 	system   string            // the system the command asks the runs to be on: windows; "": as the environments say
+	run      queue.Needs       // what the command asks of the machine for each run
 	programs map[string]string // the versions of the programs of the places, asked once
 }
 
@@ -50,6 +52,7 @@ func (s *survey) place(env project.Env) means.Place {
 		Images:  s.imaging(env, offer),
 		Modules: func() []project.Module { return s.modulesOf(env.Place) },
 		System:  s.system,
+		Run:     s.run,
 	}
 }
 

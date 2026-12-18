@@ -173,7 +173,8 @@ in what order a command is wrapped. They are no more what one writes.
   one image per list; what is worked on comes with the copy, on `PYTHONPATH` ( its `src/` ), and what is outside the project goes with it.
   `Cpp( 23 )` is Visual Studio's compiler, its norm said as it reads it ( `/std:c++latest` ). conda's packages, Julia and Rust are not
   installed there yet: refused, or left out when optional, and CUDA too, since no card goes in. The variables of the machine are not those
-  of the Windows it boots.
+  of the Windows it boots. Its size is what the run asks, else half of the machine ( Hugo ); one that is up and smaller is stopped once
+  idle and boots again larger. One image per environment, the union of several only when it is asked ( Hugo ).
 - **`module` is read by bash** ( `bash -lc` ): on Debian `sh` is dash, which cannot read the modules' profile ( cinaps's nodes ).
 - **What was read of a project is kept for one errand's Python only**, known by its contents: a module says its packages there, so the
   same file can mean something else to the next errand. Before it, loom kept clang 21 after the line above was corrected.

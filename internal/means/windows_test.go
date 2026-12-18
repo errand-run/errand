@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/errand-run/errand/internal/project"
+	"github.com/errand-run/errand/internal/queue"
 )
 
 // a project that runs on Windows: the Windows a machine with QEMU boots, its Python, what pip installs in its image, what is worked
@@ -60,9 +61,12 @@ func TestAnEnvironmentOnWindows(t *testing.T) {
 	if _, err := windowsPython("3.12"); err == nil {
 		t.Error("3.12: a release is to be said")
 	}
-	// asked by the command, of an environment that does not say it
-	e.Asks.System, booting.System = "", "windows"
-	if got, err = Lower("win", e, booting); err != nil || got.Stack[1].Type() != "Windows" {
+	if _, said := got.Stack[1]["cpus"]; said {
+		t.Errorf("unsaid, the size is half of the machine that boots it, there: %v", got.Stack[1])
+	}
+	// asked by the command, of an environment that does not say it; the size the run asks
+	e.Asks.System, booting.System, booting.Run = "", "windows", queue.Needs{CPUs: 8, RAM: 16384}
+	if got, err = Lower("win", e, booting); err != nil || got.Stack[1].Type() != "Windows" || got.Stack[1]["cpus"] != 8.0 || got.Stack[1]["ram"] != "16384M" {
 		t.Errorf("--system windows: %v %v", got.Stack, err)
 	}
 }

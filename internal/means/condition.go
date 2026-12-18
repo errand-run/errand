@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/errand-run/errand/internal/project"
+	"github.com/errand-run/errand/internal/queue"
 )
 
 // Place: where an environment is to run: what is declared of it, and what it is asked, only when a condition needs it
@@ -22,6 +23,7 @@ type Place struct {
 	Images  Imaging                         // how it runs images, and who makes them for it
 	Modules func() []project.Module         // the modules of a cluster there
 	System  string                          // the system the command asks its runs to be on: "windows"; "": as the environment says
+	Run     queue.Needs                     // what the command asks of the machine for each run
 	env     string                          // the environment, as the lock names it
 	terms   func(term string) (bool, error) // ( the answers given, when there is no place: see Variants )
 	// what was answered of a node nobody has seen, as if it were the best there is: a run checks it as it arrives there
