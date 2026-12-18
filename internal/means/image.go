@@ -40,7 +40,7 @@ func inImage(said string, at Place) (bool, error) {
 		runs := f.Images != "" || at.Images.Tool != nil
 		if said == "image" {
 			if f.System != "linux" || !runs {
-				return false, fmt.Errorf("an image is asked for, and the place does not run images ( %s; `image_tool = errand.ImageTool( … )` says how it does )", f.Short())
+				return false, fmt.Errorf("an image is asked for, and the place does not run images ( %s; `tools = [ errand.Singularity( … ) ]` says how it does )", f.Short())
 			}
 			return true, nil
 		}

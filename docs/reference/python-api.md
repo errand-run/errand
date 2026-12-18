@@ -438,19 +438,25 @@ A module of an environment, of one's own. `Tool( version = None, optional = Fals
 | `finds` | the command that says the version of the one a machine has |
 | `archive` | `errand.Archive( index = … )` or `( url = … )`: where its site has it, ready to be unpacked |
 
-### add_machine, machines, checkout, uses
+### add_machine, add_partition, machines, checkout, uses
 
 ```python
-errand.add_machine( "lmo", ssh = "lmo", store = "/data/errand", slurm = None, nodes = { }, has = [ ], vars = { }, via = None,
-                    image_tool = None, builds = True )
-errand.ImageTool( "apptainer", module = None, install = None, run_from = None )
+errand.add_machine( "lmo", access = errand.Ssh(), store = None, hardware = [ ], tools = [ ], computes = True, via = None, builds = None, vars = { } )
+errand.add_partition( "lab-h100", access = errand.Slurm( "lab", partition = "h100" ), store = None, hardware = [ ], tools = [ ], via = None,
+                      builds = None, vars = { } )
+errand.Ssh( hostname = None, user = None, jump = None, options = [ ] )   # access: the machine's name unsaid; jump may name a machine
+errand.Partition( "lab-nodes" )                                       # access of a node behind a scheduler
+errand.Singularity( module = None, install = None, run_from = None )  # in tools; errand.Apptainer( … ) the same
 errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]
 errand.checkout( path, name = None )     # from the directory of the file that says it
 errand.uses( "name", … )
 ```
 
-`machines`: where work can run, for `--on` ( [Machines](/guide/environments#machines) ). `via`: `"image"` or `"direct"`, how environments go
-there, unsaid as errand finds; `image_tool`: how it runs images where that cannot be seen; `builds = False`: it makes no image for the others
+`machines`: where work can run, for `--on` ( [Machines](/guide/environments#machines) ). A name of `add_machine` may hold a `*`: it stands
+for each node it matches. `store`: a directory, or an `errand.Store( … )`; unsaid, that of the machine it is reached through, else
+`~/.cache/errand` there. `hardware`: `errand.Gpu( … )`, `errand.Cpu( … )`, the first of each kind winning, a `"?"` for errand to fill; errand
+writes what it sees between its marks. `tools`: what is installed there. `computes = False`: a front. `via`: `"image"` or `"direct"`, how
+environments go there, unsaid as errand finds; `builds = False`: it makes no image for the others
 ( [In an image](/guide/environments#in-an-image) ). `checkout`: where your working copy of
 something is; an environment that needs it takes it. `uses`: the checkouts a project needs that no file of its own asks for; their
 paths are in `$ERRAND_CHECKOUT_<NAME>` ( [The packages you work on](/guide/environments#the-packages-you-work-on) ).

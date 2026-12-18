@@ -36,6 +36,7 @@ var verbs = []struct{ name, what, usage, options string }{
   -x, --exclusive              the machine to itself
   --cpus N  --ram 8G  --gpus N  --gpu-ram 40G|75%   what it needs
   --ranks N                    N MPI processes, each running the target
+  --nodes N                    N nodes of a partition ( --on jz-h100 --nodes 2 ), the ranks spread over them
   --time T                     how long it may take, for a batch system
   -m, --mem 24G                memory ceiling of the command
   -n, --label NAME             its name in errand queue

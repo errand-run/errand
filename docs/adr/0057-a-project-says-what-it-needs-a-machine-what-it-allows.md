@@ -34,19 +34,37 @@ one's own has not.
 **A module says what it needs of the place** ( `needs`, a condition ). Where it is not, the environment does not go there, another node is
 tried, and the refusal says what is missing. `optional = True`: the environment is made without it, and it is said.
 
-**The machine says what it allows**: how it is reached, its store, its scheduler, its nodes, and what they have, in the same words.
+**A machine is a real computer, said by one named argument per question**: how it is reached ( `access` ), where errand keeps its files
+( `store` ), what it has ( `hardware` ), what is installed on it ( `tools` ), whether one computes there ( `computes` ). A partition is nodes
+alike a scheduler chooses among: not a machine.
 
 ```python
-errand.add_machine( "cinaps", ssh = "cinaps", store = "/workdir2/$USER/errand", slurm = errand.Slurm( ), nodes = {
-    "n22": errand.Node( "node22", has = [ errand.Gpu( 2, arch = "sm86", ram = "48G", cuda = "13.2" ), errand.Cpu( 56, "avx2" ) ] ),
-    "n14": errand.Node( ssh = "node14" ) } )
+from errand import add_machine, add_partition, Ssh, Slurm, Partition, Singularity
+
+add_machine( "cinaps", access = Ssh(), store = "/workdir2/$USER/errand", computes = False )
+add_partition( "cinaps-nodes", access = Slurm( "cinaps" ) )
+add_machine( "node*", access = Partition( "cinaps-nodes" ) )
+add_machine( "jz", access = Ssh( hostname = "jean-zay.idris.fr" ), store = "$WORK/errand", computes = False, tools = [
+    Singularity( module = "singularity", install = "idrcontmgr cp {image}", run_from = "$SINGULARITY_ALLOWED_DIR" ) ] )
+add_partition( "jz-h100", access = Slurm( "jz", partition = "gpu_p6", account = "vst@h100" ) )
 ```
 
-**What a node behind a scheduler has is written in the user's file**, by errand, the first time a run arrives there: such a node cannot be
-asked before. Hugo: "je n'aime pas trop les infos cachées". Only in `~/.errand/errand-conf.py`, only where `has` is missing, once a node, said in
-a line; from then on the line is the user's: if the node shows something else, errand says so and changes nothing. A node declared by a loop:
-the line to add is printed. Until it is seen, a node is not excluded: a run that arrives where it does not suit notes what is there, and
-goes to the next.
+Hugo, on `ssh = …, slurm = …, nodes = { … }`: "il y a un mélange de paramètres et de façon de faire […] `jz` devrait être uniquement la
+frontale. On devrait ensuite déclarer les noeuds (éventuellement avec des `*`), et dire comment y accéder en utilisant par exemple un module
+`errand.Slurm` qui référence `jz`." Then, on modules said in a row as an environment's: "tout mélanger […] conduit à du code difficile à lire,
+avec des fragilités. On devrait avoir des arguments nommés pour chaque question." `Ssh()` is written even where the name is the host: without
+it, "on peut penser que c'est une machine locale". A machine reached through another, by a jump or a partition, takes what that one says of
+`store`, `tools`, `via` and `vars`. `node*` stands for each node it matches; a machine declared by its own name completes it. `--on cinaps`, a
+front, takes the first machine reached through it that suits, in the order of the file, a `*` standing for its partition, where the scheduler
+chooses; `--on jz-h100 --nodes 2`, two nodes of the partition ( Hugo: "dire 'je veux lancer sur la machine jz-h100' n'a pas de sens" ). A
+virtual machine is not a machine but a means, as an image is: Windows is a need ( "machine devrait être vu uniquement comme un hardware
+réel" ).
+
+**What errand sees of a machine is written where it is declared, between two marks**, the first time and when it sees otherwise; a node
+behind a scheduler is seen when a run arrives there, and one a `*` stands for gets a call of its own. Hugo: "je n'aime pas trop les infos
+cachées". What is outside the marks is the user's and wins, the first of each kind; a `"?"` asks errand to write what it sees in its place.
+Python does not see comments: the call is read again from its file, by its line, to know which items were errand's. Chosen over `seen( … )`,
+a value the Python sees, and over marks the user would move lines out of.
 
 **How many cards is the run's to say** ( `--gpus 1`, `0-1`, `errand.require( gpus = … )` ), not the environment's: `needs = { "gpus": 1 }` for torch was
 untrue. A run that says nothing takes one card when its environment can use one and the place has one. A run with no card reserved sees none.
@@ -66,8 +84,8 @@ permette aussi de préciser." It takes the first that gives the versions of the 
 `Env( via = … )`, says it instead.
 
 **errand observes, the declaration completes and corrects.** What a machine has ( system, processor, glibc, cards and their driver,
-compilers, image tools, modules, the internet ) is asked of the machine, with nothing installed there and no conda. `Machine( images =
-"module:singularity" )` says what cannot be seen; `images = False`, that it must not be used.
+compilers, image tools, modules, the internet ) is asked of the machine, with nothing installed there and no conda. `tools = [ … ]` says what
+cannot be seen.
 
 **A condition says a difference**, in the project, in any list or value:
 
@@ -101,8 +119,7 @@ the program by a variable, `builds = { "GEOGRAM_DIR": GEOGRAM }`. Never in the i
 another one. A machine that cannot make its image has it made by another of one's machines, of the same processor, through its queue; not by
 one that says `builds = False`.
 
-**A cluster is one machine with its nodes.** `--on cinaps` takes the first node that suits, in the order written; `--on n22`, that one. Two cards
-are what a run asks ( `--gpus 2` ), not a machine ( `n22x2` ).
+**Two cards are what a run asks** ( `--gpus 2` ), not a machine ( `n22x2` ).
 
 **The packages one works on** stay ADR 0056's `errand.checkout`, said in the user's own file, for every project: no `develop = [ "../loom" ]`.
 
@@ -135,19 +152,25 @@ in what order a command is wrapped. They are no more what one writes.
   them. ) The `PATH` is said to apptainer too ( `APPTAINERENV_PREPEND_PATH` ): it does not pass it into the image, and a run on a node of
   Slurm, which enters the image without an agent of errand's inside, found no `python`. Hugo chose: an image where the place has no
   internet and runs images, or where it is said ( `--via`, then the environment's `via`, then the machine's ); made by the first machine of
-  one's file that can; the machine's way of running them in `image_tool = errand.ImageTool( … )` ( Hugo: `images = errand.Images` "donne
-  l'impression qu'on va donner des images, alors que c'est une recette" ). Tried: loom's numpy on node14, its image ( 395 MB ) made on lmo;
+  one's file that can; the machine's way of running them in its `tools`, `Singularity( module = …, install = …, run_from = … )` ( Hugo:
+  `images = errand.Images` "donne l'impression qu'on va donner des images, alors que c'est une recette" ). Tried: loom's numpy on node14, its image ( 395 MB ) made on lmo;
   loom's jax on node22, through Slurm, with a card and nvcc in the image.
+- **An image goes from the machine that made it to the one that runs it through the one the command is typed on, sent on as it arrives**:
+  it stops nowhere, about twice as fast as brought whole then sent. Directly from the builder would need it to reach the other machines by ssh,
+  which is not tried ( Hugo chose the relay ).
+- **An unsaid count of cards is the one seen**: `Gpu( ram = "46G" )` corrects the memory only.
+- **errand asks a machine reached by ssh what it has when nothing is written of it yet**, or a `"?"` asks it, even for a run that needs
+  nothing of it: what is seen is written once, not asked at every command.
 - **What was read of a project is kept for one errand's Python only**, known by its contents: a module says its packages there, so the
   same file can mean something else to the next errand. Before it, loom kept clang 21 after the line above was corrected.
 
 ## Steps
 
-1. Modules: Python, C, C++, Fortran, CUDA, packages; `Machine`, `Node`, `errand.when`; the direct means. Done.
-2. Processors and cards: what each place has, the choice of a node, cards reserved and visible, `has` written. Done.
+1. Modules: Python, C, C++, Fortran, CUDA, packages; machines, `errand.when`; the direct means. Done.
+2. Processors and cards: what each place has, the choice of a node, cards reserved and visible, what is seen written. Done.
 3. Languages with tools of their own: Julia, Rust. Done.
 4. A real project written again in a copy ( loom ), looked at by Hugo.
-5. Images, and who makes them; modules of a cluster; builds; Windows.
+5. Images, and who makes them ( done ); machines said by named arguments, partitions ( done ); modules of a cluster; builds; Windows.
 6. Jean Zay. ( PyTorch from a module can only be checked there; in maintenance on 17/12/2026. )
 7. The files of every project written again, at once; lists of layers are then refused, with what to write. Only then is it installed.
 
@@ -163,3 +186,6 @@ Until the last step both are read, so that a project runs as before.
 - **The machine's own compiler when it suits**: lighter ( about 1 GB less per machine ), but lmo would compile with g++ 15.2, cinaps with 14.2
   and node14 with none.
 - **Sources in the image**: made again at each change, and `-march=native` has to be compiled in place anyway.
+- **A machine said by modules in a row**, as an environment is ( `add_machine( "node*", errand.Slurm( "cinaps" ) )` ): what it is, what it has
+  and how it is reached mixed, hard to read.
+- **`add_node` for a node, `add_machine` for a front**: a node is a machine; what is not one is a partition.

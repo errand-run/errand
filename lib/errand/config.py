@@ -16,8 +16,8 @@ import types
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import layers as L, local, runner
-from .machine import Machine, check_name, check_via
+from . import layers as L, local, marks, runner
+from .machine import Group, Machine, check_name, check_via
 from .runner import check_zones
 from .tools import Asks, Tool
 
@@ -184,32 +184,48 @@ def add_env( name: str, *tools, **said ) -> Env:
     return env
 
 
-def add_machine( name: str, ssh, **said ) -> Machine:
-    """`errand.add_machine( "lmo", ssh = "lmo", store = "/data/errand" )`: where work can run ( `errand.Machine` )"""
-    machine = Machine( ssh = ssh, **said )
+def add_machine( name: str, **said ) -> Machine:
+    """`errand.add_machine( "lmo", access = errand.Ssh(), store = "/data/errand" )`: a computer work can run on ( `errand.Machine` )"""
+    machine = Machine( **_with_marks( name, said, sys._getframe( 1 ) ) )
     machines[ name ] = machine
     return machine
 
 
+def add_partition( name: str, **said ) -> Group:
+    """`errand.add_partition( "jz-h100", access = errand.Slurm( "jz", partition = "gpu_p6" ) )`: nodes alike a scheduler chooses among"""
+    group = Group( **_with_marks( name, said, sys._getframe( 1 ) ) )
+    machines[ name ] = group
+    return group
+
+
+def _with_marks( name: str, said: dict, frame ) -> dict:
+    """what is said of a machine, what errand wrote between its marks apart ( `marks.py` )"""
+    where = ( frame.f_code.co_filename, frame.f_lineno )
+    said[ "file" ] = where[ 0 ]
+    for what in ( "hardware", "tools" ):
+        if isinstance( said.get( what ), ( list, tuple ) ):
+            said[ what ], said[ f"seen_{what}" ] = marks.split( where, name, what, list( said[ what ] ) )
+    return said
+
+
 class Machines( dict ):
-    """Where work can run, by name ( `add_machine` ), written once for whoever uses the machine ( ADR 0052, 0057 ). What runs there is an environment's, and `errand run --on lmo` puts the one on the other. A list of
-    the layers that reach it, the first an `Ssh`, says it too, and will go."""
+    """Where work can run, by name ( `add_machine`, `add_partition` ), written once for whoever uses the machine ( ADR 0052, 0057 ). What
+    runs there is an environment's, and `errand run --on lmo` puts the one on the other. A list of the layers that reach it, the first an
+    `Ssh`, says it too, and will go."""
 
     def __setitem__( self, name, layers ):
-        check_name( name, "machines" )
-        if isinstance( layers, Machine ):
-            for node in layers.nodes:
-                if node == name or any( node in m.nodes for n, m in self.items() if n != name and isinstance( m, Machine ) ):
-                    raise ValueError( f"machines[ {name!r} ]: a node named {node!r}, which is another machine's: `--on {node}` must say one" )
+        if isinstance( layers, ( Machine, Group ) ):
+            check_name( name, "machines", pattern = isinstance( layers, Machine ) )
             super().__setitem__( name, layers )
             return
+        check_name( name, "machines" )
         if isinstance( layers, L.Layer ):
             layers = [ layers ]
         layers = list( layers )
         if not layers or not all( isinstance( l, L.Layer ) for l in layers ):
             raise TypeError( f"machines[ {name!r} ] is a list of layers that reach the machine, the first an errand.Ssh" )
-        if not isinstance( layers[ 0 ], L.Ssh ):
-            raise ValueError( f"machines[ {name!r} ]: a machine starts with its `Ssh` ( {type( layers[ 0 ] ).__name__} first )" )
+        if not isinstance( layers[ 0 ], L.Ssh ) or not layers[ 0 ].host:
+            raise ValueError( f"machines[ {name!r} ]: a machine starts with its `Ssh( host = … )` ( {type( layers[ 0 ] ).__name__} first )" )
         for l in layers[ 1 : ]:
             if isinstance( l, ( L.Micromamba, L.Conda, L.Venv, L.Uv, L.Apptainer, L.Docker, L.Podman ) ):
                 raise ValueError( f"machines[ {name!r} ]: {type( l ).__name__} says what runs there, which is an environment's: "

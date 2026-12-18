@@ -80,7 +80,7 @@ target's: `errand --env gpu run t.py` and `errand run --env gpu t.py` are the sa
 | flag | |
 |---|---|
 | `--env NAME` | the environment by name; several under `--grid` ( `--grid=, --env a,b` ), which is why a name cannot hold a comma |
-| `--on MACHINE` | the environment on a machine declared in an `errand-conf.py` ( [Machines](/guide/environments#machines) ): `--env torch --on lmo` is `lmo-torch`; `--on lmo` alone, the default environment there. Several under `--grid`. `run`, `list`, `setup`, `envs` |
+| `--on MACHINE` | the environment on a machine declared in an `errand-conf.py` ( [Machines](/guide/environments#machines) ): `--env torch --on lmo` is `lmo-torch`; `--on lmo` alone, the default environment there; a front, the first machine reached through it that suits; a partition, one of its nodes; `node17`, the machine a `node*` stands for. Several under `--grid`. `run`, `list`, `setup`, `envs` |
 | `-t`, `--env-tags` | an [expression](./expressions) over environment tags |
 | `--<tag> VALUE` | one flag per tag name used by the environments declared. Several values under `--grid` |
 | `--root PATH` | the project root. Default: the nearest directory, from the cwd up, whose `errand-conf.py` says `errand.project( … )`, or with a `pyproject.toml` or the like |
@@ -139,6 +139,7 @@ and exits 2.
 | `--gpus N` | cards it needs |
 | `--gpu-ram 40G`, `--gpu-ram 75%` | what it takes on each of its cards: a size or a share; without it, cards are taken whole — [The memory of a card](/guide/machine#the-memory-of-a-card) |
 | `--ranks N` | N MPI processes, each running the target; `--cpus` / `--gpus` / `--ram` are then per rank — [Several processes](/guide/mpi) |
+| `--nodes N` | N nodes of a partition ( `--on jz-h100 --nodes 2` ), the ranks spread over them — [Machines](/guide/environments#machines) |
 | `--time T` | how long it may take, for a batch system ( slurm's way: `30`, `2:00:00`, `1-12` ) |
 | `-m`, `--mem 24G` | memory *ceiling* of the command ( `systemd-run`, where there is one ) |
 | `-n`, `--label NAME` | its name in `errand queue` |

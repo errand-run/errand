@@ -34,6 +34,17 @@ func (f Facts) Declared() string {
 	return "[ " + strings.Join(append(parts, cpu+" )"), ", ") + " ]"
 }
 
+// DeclaredTools: what is installed there that errand uses, as it is written in an `errand-conf.py`
+func (f Facts) DeclaredTools() string {
+	switch f.Images {
+	case "apptainer":
+		return "[ errand.Apptainer() ]"
+	case "singularity":
+		return "[ errand.Singularity() ]"
+	}
+	return "[ ]"
+}
+
 // Differs: what is declared of a place and is not what was seen there; "" when all that is said is so
 func (f Facts) Differs(has project.Has) string {
 	var out []string
@@ -43,8 +54,10 @@ func (f Facts) Differs(has project.Has) string {
 		}
 	}
 	if g := has.GPU; g != nil {
-		differs("cards:", g.Count, f.Cards)
-		if g.Count > 0 && f.Cards > 0 {
+		if g.Count > 0 {
+			differs("cards:", g.Count, f.Cards)
+		}
+		if f.Cards > 0 {
 			declared := Facts{}.With(has).Card
 			if g.Arch != "" {
 				differs("arch", g.Arch, f.Card.Arch)

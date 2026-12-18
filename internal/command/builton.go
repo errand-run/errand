@@ -168,7 +168,7 @@ func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *rea
 			return l, fmt.Errorf("%s: %w", w.Name, err)
 		}
 	}
-	// carried: from the builder, through this machine, to where it is used
+	// carried: from the builder, through this machine, to where it is used ( relay.go )
 	building := len(builder.Stack) > 0 && builder.Stack[0].Type() == "Ssh"
 	destImage := filepath.ToSlash(w.Image)
 	if !path.IsAbs(destImage) {
@@ -182,6 +182,14 @@ func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *rea
 		return l, err
 	}
 	file := filepath.Join(stage, path.Base(destImage)) // named as it is where it goes
+	if building && dest != nil { // from one machine to another: sent on as it arrives
+		if l, err = relayed(t, say, lb, reach.HostOf(builder.Stack[0]), builderImage, file, dest, l, destImage); err != nil {
+			return l, fmt.Errorf("%s could not be carried from %s to %s: %w", w.Name, w.Builder, dest.Host, err)
+		}
+		say(fmt.Sprintf("  %s: carried to %s", w.Image, dest.Host))
+		_ = os.RemoveAll(stage)
+		return l, nil
+	}
 	if building {
 		host := reach.HostOf(builder.Stack[0])
 		_, err := takenUp(t, say, w.Name+" from "+host.Host, func() (*reach.Link, error) { return reach.LinkTo(t, &host) }, lb,

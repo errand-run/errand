@@ -1,6 +1,7 @@
 package command
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 
@@ -18,6 +19,7 @@ type survey struct {
 	ranged   bool
 	looks    bool              // the command only says what there is: it writes nothing in the project
 	via      string            // how the command asks the environments to be put where they run: image, direct; "": as errand finds
+	nodes    int               // how many nodes of a partition the runs take; 0: as the declaration says
 	programs map[string]string // the versions of the programs of the places, asked once
 }
 
@@ -37,7 +39,7 @@ func (s *survey) place(env project.Env) means.Place {
 		Vars: offer.Vars,
 		Named: func(name string) bool {
 			if env.Place != "" {
-				return name == env.Place || name == offer.Machine
+				return name == env.Place || slices.Contains(offer.Through, name)
 			}
 			return !env.Says() && s.isHere(name)
 		},
@@ -54,8 +56,8 @@ func (s *survey) isHere(name string) bool {
 	return len(layers) > 0 && layers[0].Type() == "Ssh" && reach.HostOf(layers[0]).IsHere()
 }
 
-// facts: what the place of an environment has: what it says itself, or, for a node of a scheduler, what the scheduler says of it;
-// with what is declared over it
+// facts: what the place of an environment has: what it says itself, or, for a node of a scheduler, what the scheduler says of it
+// and what errand wrote of it; with what is said of it over that
 func (s *survey) facts(env project.Env) (means.Facts, error) {
 	key := env.Place
 	if key == "" && env.Says() {
@@ -64,7 +66,14 @@ func (s *survey) facts(env project.Env) (means.Facts, error) {
 	got, ok := s.seen[key]
 	if !ok {
 		got.facts, got.err = s.ask(env)
-		got.facts = got.facts.With(s.doc.Offers[env.Place].Has)
+		offer, scheduled := s.doc.Offers[env.Place], scheduledOn(env) != nil
+		if got.err == nil && !scheduled {
+			s.note(env.Place, got.facts)
+		}
+		if scheduled { // ( what errand wrote of a node is what is known of it, until a run arrives there )
+			got.facts = got.facts.With(offer.Seen)
+		}
+		got.facts = got.facts.With(offer.Has)
 		s.seen[key] = got
 	}
 	return got.facts, got.err
@@ -140,4 +149,31 @@ func (s *survey) sizes(env, asked project.Env) {
 			}
 		}
 	}
+}
+
+// spread: how many nodes of a partition a run takes ( `--nodes 2` ), told to its scheduler. `place`: where it goes
+func (s *survey) spread(env project.Env, place string) error {
+	if s.nodes == 0 {
+		return nil
+	}
+	told := false
+	for _, l := range env.Stack {
+		if l.Type() == "Slurm" {
+			l["nodes"], told = float64(s.nodes), true
+		}
+	}
+	if !told {
+		return fmt.Errorf("--nodes %d: %s is not reached through a scheduler", s.nodes, cmp.Or(place, "here"))
+	}
+	return nil
+}
+
+// look: what a machine a run goes to has, asked of it when errand has not written it yet, or is asked to ( a "?" ): what it sees is
+// written where the machine is declared. A node behind a scheduler is seen as a run arrives there.
+func (s *survey) look(env project.Env) {
+	offer, declared := s.doc.Offers[env.Place]
+	if !declared || scheduledOn(env) != nil || !offer.Asks && (offer.Seen.CPU != nil || offer.Seen.GPU != nil) {
+		return
+	}
+	_, _ = s.facts(env) // ( what cannot be asked is said where it is needed )
 }

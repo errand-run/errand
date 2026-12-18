@@ -19,8 +19,8 @@ func (s *survey) imaging(env project.Env, offer project.Offer) means.Imaging {
 }
 
 // builder: the first of one's machines, as they are declared, that makes images for a place of these facts: of its system and
-// processor, with the internet and a program that builds images, and not one that says it makes none. Not the head of a cluster,
-// where nothing is computed, nor the place itself
+// processor, with the internet and a program that builds images, and not one that says it makes none. Not a front, where nothing
+// runs, nor a node behind a scheduler, nor the place itself
 func (s *survey) builder(place string, f means.Facts) (string, []project.Layer, error) {
 	var why []string
 	for _, name := range s.doc.MachineOrder {
@@ -28,10 +28,13 @@ func (s *survey) builder(place string, f means.Facts) (string, []project.Layer, 
 		switch {
 		case name == place:
 			continue
-		case declared && (len(offer.Nodes) > 0 || offer.Builds != nil && !*offer.Builds):
+		case declared && (!offer.Runs() || offer.Kind != "" || offer.Builds != nil && !*offer.Builds):
 			continue
 		}
 		layers := s.doc.Machines[name]
+		if scheduledOn(project.Env{Stack: layers}) != nil { // ( a node behind a scheduler would be waited for )
+			continue
+		}
 		got, err := s.facts(project.Env{Place: name, Stack: layers})
 		switch {
 		case err != nil:

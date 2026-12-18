@@ -40,13 +40,14 @@ local_store = None
 
 _LAZY = {
     "main": "launcher",
-    **dict.fromkeys( ( "configure", "project", "checkout", "uses", "Env", "add_env", "envs", "add_machine", "machines", "providers" ), "config" ),
-    **dict.fromkeys( ( "Machine", "Node", "ImageTool" ), "machine" ),
+    **dict.fromkeys( ( "configure", "project", "checkout", "uses", "Env", "add_env", "envs", "add_machine", "add_partition", "machines",
+                       "providers" ), "config" ),
+    **dict.fromkeys( ( "Machine", "Partition" ), "machine" ),
     "when": "condition",
     **dict.fromkeys( ( "Tool", "Archive", "Python", "C", "Cpp", "Fortran", "Julia", "Rust", "Cuda", "Packages", "Gpu", "Cpu" ), "tools" ),
     **dict.fromkeys( ( "serve", "http", "Server", "ServeError" ), "servers" ),
     **dict.fromkeys( ( "runners", "Runner", "Errand", "Pytest", "Catch2", "Cargo", "Script", "Executable" ), "runner" ),
-    **dict.fromkeys( ( "Vars", "Venv", "Micromamba", "Conda", "Uv", "Nix", "Guix", "ModuleLoad", "Apptainer", "Docker", "Podman",
+    **dict.fromkeys( ( "Vars", "Venv", "Micromamba", "Conda", "Uv", "Nix", "Guix", "ModuleLoad", "Apptainer", "Singularity", "Docker", "Podman",
                        "Ssh", "Slurm", "Mpi", "Preload", "Missing", "Windows", "WindowsBox", "Store", "StoreDir" ), "layers" ),
 }
 
@@ -56,13 +57,13 @@ __all__ = [ "Args", "Lin", "Log", "Param", "Skipped", "Static", "bench", "build_
 
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:                # the same names, for whoever cannot follow `__getattr__`
-    from .config import Env, add_env, add_machine, checkout, envs, machines, project, providers, uses
+    from .config import Env, add_env, add_machine, add_partition, checkout, envs, machines, project, providers, uses
     from .launcher import main
-    from .machine import ImageTool, Machine, Node
+    from .machine import Machine, Partition
     from .condition import when
     from .layers import (
-        Apptainer, Conda, Docker, Guix, Micromamba, Missing, ModuleLoad, Mpi, Nix, Podman, Preload, Slurm, Ssh, Store, StoreDir, Uv, Vars, Venv,
-        Windows, WindowsBox,
+        Apptainer, Conda, Docker, Guix, Micromamba, Missing, ModuleLoad, Mpi, Nix, Podman, Preload, Singularity, Slurm, Ssh, Store, StoreDir, Uv, Vars,
+        Venv, Windows, WindowsBox,
     )
     from .runner import Cargo, Catch2, Errand, Executable, Pytest, Runner, Script, runners
     from .tools import Archive, C, Cpp, Cpu, Cuda, Fortran, Gpu, Julia, Packages, Python, Rust, Tool

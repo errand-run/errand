@@ -136,7 +136,9 @@ func (f Facts) With(has project.Has) Facts {
 		}
 	}
 	if g := has.GPU; g != nil {
-		f.Cards = g.Count
+		if g.Count > 0 { // ( unsaid: as many as are seen )
+			f.Cards = g.Count
+		}
 		if g.Arch != "" {
 			f.Card.Arch = g.Arch
 		}
@@ -146,7 +148,7 @@ func (f Facts) With(has project.Has) Facts {
 		if g.Cuda != "" {
 			f.Card.Cuda = g.Cuda
 		}
-		f.CardUnseen = g.Count > 0 && (f.Card.Arch == "" || f.Card.RAM == 0 || f.Card.Cuda == "")
+		f.CardUnseen = f.Cards > 0 && (f.Card.Arch == "" || f.Card.RAM == 0 || f.Card.Cuda == "")
 	}
 	return f
 }

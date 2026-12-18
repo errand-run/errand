@@ -335,7 +335,7 @@ func SlurmSeconds(spelt string) int {
 }
 
 // SlurmCPUs: the processors asked of a batch system for each process of a run: what it says, or, of a node that is declared with
-// what it has ( `errand.Node`, ADR 0057 ), the part its cards are of the node's -- all of them without a card
+// what it has ( `hardware`, ADR 0057 ), the part its cards are of the node's -- all of them without a card
 func SlurmCPUs(l project.Layer, cpus float64, gpus, ranks int) float64 {
 	node, _ := l["node"].(map[string]any)
 	if cpus > 0 || node == nil {

@@ -959,7 +959,8 @@ func (a *Place) serveAllocation(dir string, looked chan struct{}) {
 // arrived: what this node has, said in the directory of a run as it arrives ( ADR 0057 ) -> why it does not start here: its
 // environment was made for what is not there
 func arrived(s runinfo.LaunchSpec) error {
-	a := runinfo.Arrival{Facts: means.Here().There(nodeSaid(os.Getenv("SLURMD_NODENAME")))}
+	node := os.Getenv("SLURMD_NODENAME")
+	a := runinfo.Arrival{Facts: means.Here().There(nodeSaid(node)), Node: node}
 	a.Unlike = a.Facts.Unlike(s.Assumes)
 	_ = kit.WriteRecord(filepath.Join(s.Leaf, runinfo.ArrivalName), a)
 	if len(a.Unlike) > 0 {

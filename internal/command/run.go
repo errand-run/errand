@@ -66,6 +66,7 @@ type runOptions struct {
 	entryTags        string         // -e: an expression over the tags written on entries
 	time             string         // --time: how long the run may take, for a batch system
 	ranks            int            // --ranks: how many processes of the program
+	nodes            int            // --nodes: how many nodes of a partition
 	exclusive, batch bool
 	needs            queue.Needs
 	cards            *cardsAsked  // --gpus: none, 0, even where its environment can use one; a range, `0-2`: as many as there are where it runs
@@ -189,6 +190,12 @@ func parseRun(args []string) (runOptions, error) {
 			if v, err = take(); err == nil {
 				if _, serr := fmt.Sscan(v, &o.ranks); serr != nil || o.ranks < 1 {
 					err = fmt.Errorf("--ranks %s: a number of processes, 1 or more", v)
+				}
+			}
+		case name == "--nodes":
+			if v, err = take(); err == nil {
+				if _, serr := fmt.Sscan(v, &o.nodes); serr != nil || o.nodes < 1 {
+					err = fmt.Errorf("--nodes %s: a number of nodes, 1 or more", v)
 				}
 			}
 		case name == "--pull":
@@ -431,7 +438,7 @@ func runMain(t *reach.Term, args []string) int {
 	}
 	// where: every environment that fits what was said, once per value of a tag asked for
 	where := newSurvey(t, doc)
-	where.ranged, where.via = o.cards != nil && o.cards.most > o.cards.least, o.via
+	where.ranged, where.via, where.nodes = o.cards != nil && o.cards.most > o.cards.least, o.via, o.nodes
 	declaredTags, err := envsToChoose(where, &o)
 	if err != nil {
 		t.Sayln("errand:", err)

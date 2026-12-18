@@ -10,20 +10,31 @@ import (
 
 // Machines ( ADR 0052, 0057 ): where work can run, said once for whoever uses the machine -- the layers that reach it, the
 // first an `Ssh`, and what is said of it. What runs there is an environment's; `errand run --on lmo` puts the one on the
-// other. A cluster is one machine with its nodes: a run goes on the first that suits it.
+// other. A machine reached through a partition is a node of a cluster; a front where nothing runs sends a run to the first
+// machine reached through it that suits; a name with a `*` stands for each node whose name it matches.
 
-// Offer: what a declaration says of a machine, or of a node
+// Offer: what a declaration says of a machine, or of a partition
 type Offer struct {
 	Machine   string         `json:"machine"`
-	Has       Has            `json:"has"`
+	Through   []string       `json:"through"` // the partition and the machine it is reached through, nearest first
+	Has       Has            `json:"has"`     // what is said of its hardware: it wins over what is seen
+	Seen      Has            `json:"seen"`    // what errand wrote of it, between its marks
+	Asks      bool           `json:"asks"`    // something said is a "?", for errand to write what it sees in its place
+	SeenTools []string       `json:"seen_tools"`
+	File      string         `json:"file"` // where it is declared, where errand writes what it sees
 	Vars      map[string]any `json:"vars"`
-	Nodes     []string       `json:"nodes"`      // those of a cluster, in the order they are tried
-	Via       string         `json:"via"`        // how an environment is put there, said: "image", "direct"
-	ImageTool *ImageTool     `json:"image_tool"` // how it runs images, where that cannot be seen
-	Builds    *bool          `json:"builds"`     // false: it makes no image for the others
+	Nodes     []string       `json:"nodes"`    // of a front where nothing runs: what is reached through it, in the order tried
+	Kind      string         `json:"kind"`     // "partition": nodes alike a scheduler chooses among; "pattern": a name with a `*`
+	Computes  *bool          `json:"computes"` // false: a front, where nothing runs
+	Via       string         `json:"via"`      // how an environment is put there, said: "image", "direct"
+	ImageTool *ImageTool     `json:"image_tool"`
+	Builds    *bool          `json:"builds"` // false: it makes no image for the others
 }
 
-// ImageTool: how a machine runs images ( `errand.ImageTool` )
+// Runs: whether work runs there, not a front
+func (o Offer) Runs() bool { return o.Computes == nil || *o.Computes }
+
+// ImageTool: how a machine runs images ( `errand.Singularity( … )` in its tools )
 type ImageTool struct {
 	Program string `json:"program"` // apptainer, singularity
 	Module  string `json:"module"`  // what `module load` makes it there
@@ -89,7 +100,7 @@ func (d *Document) On(machines, named []string, suits Suits) ([]Composed, error)
 	}
 	sort.Strings(names)
 	for _, m := range machines {
-		if _, ok := d.Machines[m]; !ok {
+		if !d.Knows(m) {
 			return nil, d.noMachine(m)
 		}
 		for _, name := range names {
@@ -126,12 +137,13 @@ func (d *Document) notPlaced() map[string]Env {
 func (d *Document) noMachine(m string) error {
 	known := d.MachineNames()
 	if len(known) == 0 {
-		return fmt.Errorf("no machine %q: none is declared. `errand.add_machine( %q, ssh = … )` in %s, or in an `%s` above the project", m, m, filepath.Join(UserDir(d.environ), ConfFile), ConfFile)
+		return fmt.Errorf("no machine %q: none is declared. `errand.add_machine( %q, access = errand.Ssh() )` in %s, or in an `%s` above the project", m, m, filepath.Join(UserDir(d.environ), ConfFile), ConfFile)
 	}
 	return fmt.Errorf("no machine %q: declared are %s", m, strings.Join(known, ", "))
 }
 
-// nodeFor: where on a machine an environment goes: the machine itself, or the first of its nodes that suits
+// nodeFor: where on a machine an environment goes: the machine itself, or for a front where nothing runs the first machine
+// reached through it that suits
 func (d *Document) nodeFor(machine string, e Env, suits Suits) (string, error) {
 	nodes := d.Offers[machine].Nodes
 	if len(nodes) == 0 {

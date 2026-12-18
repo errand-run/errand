@@ -63,6 +63,7 @@ func (c *checkoutsOf) ready(name string) error {
 		return nil
 	}
 	asked := env
+	c.where.look(env)
 	env, err := means.Lower(name, env, c.where.place(env))
 	if err != nil {
 		return err
@@ -74,6 +75,9 @@ func (c *checkoutsOf) ready(name string) error {
 		c.say(name + " takes the machine's " + p)
 	}
 	c.where.sizes(env, asked)
+	if err := c.where.spread(env, asked.Place); err != nil {
+		return err
+	}
 	if c.where.ranged {
 		f, err := c.where.facts(asked)
 		if err != nil {

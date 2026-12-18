@@ -143,11 +143,29 @@ class Apptainer( Container ):
     # `Ssh`, or an environment, of the same architecture ); the image is built there and carried to where it runs. `install`
     # is a shell line run where it runs once it is there ( `{image}`: its path in the project ), for a site that only
     # executes images from a place of its own -- and `run_from` is then the image as entered, expanded by the shell. `exe`:
-    # `singularity` where that is what the site calls it.
+    # `singularity` where that is what the site calls it. `module`: what `module load` makes it there.
     build_on   : object = None
     install    : str | None = None
     run_from   : str | None = None
     exe        : str = "apptainer"
+    module     : str | None = None
+
+    def tool( self ) -> dict:
+        """as one of the `tools` of a machine ( ADR 0057 ): how it runs images, `errand.Singularity( module = "singularity" )`"""
+        said = { f: getattr( self, f ) for f in ( "image", "recipe", "flags", "mounts", "pip", "build_on" ) if getattr( self, f ) }
+        if said:
+            raise ValueError( f"{type( self ).__name__}( {', '.join( said )} = … ): what runs an image, in the `tools` of a machine; "
+                              f"which image is errand's to make" )
+        if ( self.install is None ) != ( self.run_from is None ):
+            raise ValueError( f"{type( self ).__name__}( install = …, run_from = … ): the two together, a command that puts the image somewhere "
+                              f"and that place" )
+        return { k: v for k, v in { "program": self.exe, "module": self.module, "install": self.install, "run_from": self.run_from }.items() if v }
+
+
+@dataclass
+class Singularity( Apptainer ):
+    """Apptainer, by the name a site gives it."""
+    exe        : str = "singularity"
 
 
 @dataclass
@@ -176,7 +194,11 @@ class Podman( Docker ):
 class Slurm( Layer ):
     """A batch allocation, kept warm a moment and shared by the commands that fit in it; `sbatch` under `--batch`.
 
-    EVERYTHING IS OPTIONAL, `partition` included: what is not stated is not passed, and Slurm applies its own default."""
+    EVERYTHING IS OPTIONAL, `partition` included: what is not stated is not passed, and Slurm applies its own default.
+
+    Declaring a partition ( ADR 0057 ), `front` is the machine whose scheduler it is: `errand.add_partition( "jz-h100", access =
+    errand.Slurm( "jz", partition = "gpu_p6", account = "vst@h100" ) )`."""
+    front    : str | None = None
     partition: str | None = None
     nodes    : int | None = None
     cpus     : int | None = None
@@ -220,8 +242,11 @@ class Ssh( Layer ):
 
     `options` are passed to ssh: a port, an identity file. `user` and `jump` say what a `~/.ssh/config` entry would ( `User`,
     `ProxyJump` ), so that an environment file works for whoever has none: `jump` is a host or a list of them, gone through
-    in order, and ends up in `options` as `-J`."""
-    host   : str
+    in order, and ends up in `options` as `-J`.
+
+    How a machine is reached ( ADR 0057 ), it says no host: `errand.add_machine( "lmo", access = errand.Ssh() )` goes to `lmo`;
+    `hostname` says another; `jump` may name one of one's machines."""
+    host   : str | None = None
     python : str = "python3"
     options: list = field( default_factory = list )
     also   : list = field( default_factory = list )   # sibling checkouts the work needs, pushed with the project
@@ -238,6 +263,7 @@ class Ssh( Layer ):
     # gone ( ADR 0046 ): said so, with what to write
     root   : str | None = None
     cache  : str | None = None
+    hostname: str | None = None                       # the host of a machine reached by it, `host` once it is lowered
 
     def __post_init__( self ):
         for gone in ( "cache", "store" ):
@@ -249,6 +275,11 @@ class Ssh( Layer ):
             raise ValueError( f"Ssh( root = {self.root!r} ) is gone: each run runs in a place of its own, in errand's store "
                               f"on that machine ( ADR 0046 ). Remove it; to put the store on a disk with room, a layer "
                               f"`errand.Store( \"/data/errand\" )` after the Ssh, say ( ADR 0050 )" )
+        if self.host:
+            self.reached()
+
+    def reached( self ):
+        """`user` and `jump` said as ssh takes them, once the host is known"""
         if self.user and "@" not in self.host:
             self.host = f"{self.user}@{self.host}"
         if self.jump:

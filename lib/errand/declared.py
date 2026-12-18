@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from . import config, layers as L, local, runner
-from .machine import Machine
+from .places import places
 from .condition import When
 
 V = 1
@@ -237,11 +237,10 @@ def document( root: Path ) -> dict:
         elif not envs[ name ][ "provided" ]:
             own.append( name )
     machines, offers = { }, { }
-    for name, m in config.machines.items():
-        for at, ( layers, offer ) in ( m.places( name ) if isinstance( m, Machine ) else { name: ( m, None ) } ).items():
-            machines[ at ] = w.stack( layers, f"machines.{at}", None )[ 0 ]
-            if offer:
-                offers[ at ] = w.value( offer, f"machines.{at}" )
+    for at, ( layers, offer ) in places( config.machines ).items():
+        machines[ at ] = w.stack( layers, f"machines.{at}", None )[ 0 ]
+        if offer:
+            offers[ at ] = w.value( offer, f"machines.{at}" )
     return { "v": V, "writer": WRITER, "errand": errand.__version__, "root": str( root ),
              "files": files, "settings": w.value( dataclasses.asdict( config.settings ), "settings" ),
              "default_env": errand._default_env, "default_run": errand._default_run,

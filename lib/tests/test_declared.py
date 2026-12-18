@@ -308,7 +308,7 @@ if test( "machines are declared once: by the user, above the project, and in its
         assert doc[ "not_data" ] == [ ], doc[ "not_data" ]
 
 if test( "a machine is how it is reached: an Ssh first, and nothing that says what runs there" ):
-    refused( lambda: C.machines.__setitem__( "m", [ errand.Micromamba( "x", python = "3.12" ) ] ), "starts with its `Ssh`" )
+    refused( lambda: C.machines.__setitem__( "m", [ errand.Micromamba( "x", python = "3.12" ) ] ), "starts with its `Ssh( host = … )`" )
     refused( lambda: C.machines.__setitem__( "m", [ errand.Ssh( host = "h" ), errand.Micromamba( "x", python = "3.12" ) ] ), "environment's" )
     refused( lambda: C.machines.__setitem__( "m", [ ] ), "list of layers", kind = TypeError )
     refused( lambda: C.machines.__setitem__( "a b", [ errand.Ssh( host = "h" ) ] ), "a name of letters" )

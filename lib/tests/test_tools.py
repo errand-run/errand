@@ -18,12 +18,22 @@ class Samtools( errand.Tool ):
 errand.add_env( "bio", Samtools( "1.21" ) )
 '''
 MACHINES = '''
-import errand
-errand.add_machine( "lmo", ssh = "lmo", store = "/data/errand", vars = { "HF_HOME": "/data/hf" } )
-errand.add_machine( "cinaps", ssh = errand.Ssh( host = "cinaps", options = [ "-C" ] ), store = "/work/errand", slurm = errand.Slurm( time = "2:00:00" ),
-    nodes = { "n22": errand.Node( "node22", has = [ errand.Gpu( 2, arch = "sm86", ram = "48G", cuda = "13.2" ), errand.Cpu( 64, "avx2" ) ], partition = "gpu" ),
-              "n15": errand.Node( [ "node15", "node17" ], has = errand.Cpu( 56 ) ),
-              "n14": errand.Node( ssh = "node14", vars = { "OMP_NUM_THREADS": "8" } ) } )
+from errand import add_machine, add_partition, Ssh, Slurm, Partition, Gpu, Cpu, Singularity
+add_machine( "lmo", access = Ssh(), store = "/data/errand", vars = { "HF_HOME": "/data/hf" } )
+add_machine( "cinaps", access = Ssh( options = [ "-C" ] ), store = "/work/errand", computes = False, vars = { "SCRATCH": "/work" } )
+add_partition( "cinaps-gpu", access = Slurm( "cinaps", partition = "gpu", time = "2:00:00" ) )
+add_machine( "node*", access = Partition( "cinaps-gpu" ) )
+add_machine( "node22", hardware = [
+    Gpu( ram = "46G", cuda = "?" ),
+    # ---- written by errand ----
+    Gpu( 2, arch = "sm86", ram = "48G", cuda = "13.2" ),
+    Cpu( 64, "avx2" ),
+    # ---- end ----
+] )
+add_machine( "node14", access = Ssh( jump = "cinaps" ), vars = { "OMP_NUM_THREADS": "8" } )
+add_machine( "jz", access = Ssh( hostname = "jean-zay.idris.fr" ), store = "$WORK/errand", computes = False, via = "image", tools = [
+    Singularity( module = "singularity", install = "idrcontmgr cp {image}", run_from = "$SINGULARITY_ALLOWED_DIR" ) ] )
+add_partition( "jz-h100", access = Slurm( "jz", partition = "gpu_p6", account = "vst@h100" ), builds = False )
 '''
 
 if test( "an environment is a list of modules, each with what is its own, and what changes with the place by a condition" ):
@@ -63,51 +73,53 @@ if test( "what is asked is checked where it is written" ):
     refused( lambda: errand.when( "linux, solaris", "x" ), "'solaris'" )
     refused( lambda: errand.when( "linux" ), "goes with its value", kind = TypeError )
 
-if test( "a machine is written once, and each of its nodes is a place: the layers that lead there, and what is said of it" ):
+if test( "a machine is written once; one reached through another takes what it says, and is a place with the layers that lead there" ):
     with project( MACHINES ) as root:
         doc = json.loads( json.dumps( D.document( root ) ) )
-        assert doc[ "not_data" ] == [ ] and list( doc[ "machines" ] ) == [ "lmo", "cinaps", "n22", "n15", "n14" ], doc[ "machines" ]
-        assert doc[ "offers" ][ "lmo" ] == { "machine": "lmo", "has": { }, "vars": { "HF_HOME": "/data/hf" }, "nodes": [ ] }
-        assert doc[ "offers" ][ "cinaps" ][ "nodes" ] == [ "n22", "n15", "n14" ]
-        ssh, slurm = doc[ "machines" ][ "n22" ]
+        assert doc[ "not_data" ] == [ ] and list( doc[ "machines" ] ) == [ "lmo", "cinaps", "cinaps-gpu", "node*", "node22", "node14", "jz", "jz-h100" ]
+        lmo = doc[ "offers" ][ "lmo" ]
+        assert lmo[ "machine" ] == "lmo" and lmo[ "has" ] == { } and lmo[ "vars" ] == { "HF_HOME": "/data/hf" } and lmo[ "through" ] == [ ], lmo
+        assert doc[ "offers" ][ "cinaps" ][ "nodes" ] == [ "cinaps-gpu", "node22", "node14" ], "a name with `*`: its partition, which Slurm chooses in"
+        assert doc[ "offers" ][ "cinaps" ][ "computes" ] is False and doc[ "offers" ][ "jz" ][ "nodes" ] == [ "jz-h100" ]
+        ssh, slurm = doc[ "machines" ][ "node22" ]
         assert ssh[ "host" ] == "cinaps" and ssh[ "options" ] == [ "-C" ] and ssh[ "store" ] == "/work/errand", ssh
-        assert slurm == { "type": "Slurm", "time": "2:00:00", "partition": "gpu", "nodelist": "node22" }, "what it has is not what a run asks: %s" % slurm
-        assert doc[ "machines" ][ "n15" ][ 1 ][ "nodelist" ] == [ "node15", "node17" ]
-        assert [ l[ "type" ] for l in doc[ "machines" ][ "cinaps" ] ] == [ "Ssh" ], "the machine itself is where one logs in"
-        assert [ ( l[ "type" ], l[ "host" ], l[ "store" ] ) for l in doc[ "machines" ][ "n14" ] ] == [ ( "Ssh", "node14", "/work/errand" ) ]
-        n22, n15, n14 = ( doc[ "offers" ][ n ] for n in ( "n22", "n15", "n14" ) )
-        assert n22[ "machine" ] == "cinaps" and n22[ "has" ] == { "gpu": { "count": 2, "arch": "sm86", "ram": "48G", "cuda": "13.2" },
-                                                                   "cpu": { "count": 64, "flags": [ "avx2" ] } }, n22
-        assert n15[ "has" ] == { "cpu": { "count": 56 } } and n14[ "has" ] == { }, "what is not said is seen there"
-        assert n14[ "vars" ] == { "OMP_NUM_THREADS": "8" }
+        assert slurm == { "type": "Slurm", "partition": "gpu", "time": "2:00:00", "nodelist": "node22" }, slurm
+        assert "nodelist" not in doc[ "machines" ][ "node*" ][ 1 ] and doc[ "offers" ][ "node*" ][ "kind" ] == "pattern"
+        n22 = doc[ "offers" ][ "node22" ]
+        assert n22[ "through" ] == [ "cinaps-gpu", "cinaps" ] and n22[ "vars" ] == { "SCRATCH": "/work" } and n22[ "asks" ] is True, n22
+        assert n22[ "has" ] == { "gpu": { "ram": "46G" } }, "what is said wins, and a \"?\" is not said"
+        assert n22[ "seen" ] == { "gpu": { "count": 2, "arch": "sm86", "ram": "48G", "cuda": "13.2" }, "cpu": { "count": 64, "flags": [ "avx2" ] } }, n22
+        ( n14, ), n14o = doc[ "machines" ][ "node14" ], doc[ "offers" ][ "node14" ]
+        assert n14[ "host" ] == "node14" and n14[ "options" ] == [ "-J", "cinaps" ], n14
+        assert n14[ "store" ] == "/work/errand" and n14o[ "vars" ] == { "SCRATCH": "/work", "OMP_NUM_THREADS": "8" } and n14o[ "through" ] == [ "cinaps" ]
+        assert doc[ "machines" ][ "jz" ][ 0 ][ "host" ] == "jean-zay.idris.fr"
+        h100 = doc[ "offers" ][ "jz-h100" ]
+        assert h100[ "kind" ] == "partition" and h100[ "via" ] == "image" and h100[ "builds" ] is False and h100[ "image_tool" ] == {
+            "program": "singularity", "module": "singularity", "install": "idrcontmgr cp {image}", "run_from": "$SINGULARITY_ALLOWED_DIR" }, h100
+        assert doc[ "machines" ][ "jz-h100" ][ 1 ] == { "type": "Slurm", "partition": "gpu_p6", "account": "vst@h100" }
+        assert "builds" not in doc[ "offers" ][ "jz" ]
 
-if test( "a machine is refused where it is written: a node nobody leads to, a name that is another's, what is asked in place of what is had" ):
-    refused( lambda: errand.Machine( ssh = "h", nodes = { "n": errand.Node( "node1" ) } ), "Machine( slurm = errand.Slurm( ) )" )
-    refused( lambda: errand.Machine( ssh = "h", has = [ errand.Gpu( arch = ">=sm75" ) ] ), "not what is asked of it" )
-    refused( lambda: errand.Machine( ssh = "h", has = [ errand.Cpu( 4 ), errand.Cpu( "avx2" ) ] ), "two Cpu" )
-    refused( lambda: errand.Node( "node1", has = [ "2 gpus" ] ), "what it has", kind = TypeError )
-    refused( lambda: errand.Machine( ssh = None ), "the host", kind = TypeError )
-    refused( lambda: errand.Node( "node1", store = "/x" ), "store", kind = TypeError )
-    refused( lambda: errand.Node( "node1", ssh = "node1", partition = "gpu" ), "no scheduler" )
-    errand.add_machine( "a", ssh = "a", slurm = errand.Slurm(), nodes = { "n": errand.Node( "x" ) } )
-    refused( lambda: errand.add_machine( "b", ssh = "b", slurm = errand.Slurm(), nodes = { "n": errand.Node( "y" ) } ), "another machine's" )
-    refused( lambda: errand.Machine( ssh = "h", via = "sif" ), "'direct' or 'image'" )
-    refused( lambda: errand.Machine( ssh = "h", image_tool = "singularity" ), "errand.ImageTool", kind = TypeError )
-    refused( lambda: errand.ImageTool( "docker" ), "apptainer or singularity" )
-    refused( lambda: errand.ImageTool( "singularity", install = "idrcontmgr cp {image}" ), "the two together" )
+if test( "a machine is refused where it is written: what it is reached by, what is asked in place of what is had, a chain that leads nowhere" ):
+    refused( lambda: errand.add_machine( "h", access = "h" ), "errand.Ssh", kind = TypeError )
+    refused( lambda: errand.add_machine( "h", hardware = [ errand.Gpu( arch = ">=sm75" ) ] ), "not what is asked of it" )
+    refused( lambda: errand.add_machine( "h", hardware = [ "2 gpus" ] ), "hardware", kind = TypeError )
+    refused( lambda: errand.add_machine( "h", hardware = errand.Cpu( 4 ) ), "a list", kind = TypeError )
+    refused( lambda: errand.add_machine( "h", tools = [ errand.Singularity( image = "x.sif" ) ] ), "which image is errand's" )
+    refused( lambda: errand.add_machine( "h", tools = [ errand.Singularity( install = "idrcontmgr cp {image}" ) ] ), "the two together" )
+    refused( lambda: errand.add_machine( "h", via = "sif" ), "'direct' or 'image'" )
+    refused( lambda: errand.add_partition( "p", access = errand.Slurm() ), "the scheduler of a machine", kind = TypeError )
+    refused( lambda: errand.add_partition( "p*", access = errand.Slurm( "x" ) ), "a name of letters" )
     refused( lambda: errand.Env( [ errand.Vars( { } ) ], via = "image" ), "a list of layers says its own" )
+    from errand.places import places
+    errand.add_machine( "n*", access = errand.Partition( "nowhere" ) )
+    refused( lambda: places( C.machines ), "no add_partition( 'nowhere'" )
+    C.reset()
+    errand.add_machine( "n*", access = errand.Ssh() )
+    refused( lambda: places( C.machines ), "errand.Partition" )
     C.reset()
 
-if test( "how a machine runs images, and how an environment goes there, are written for errand's program" ):
-    errand.add_machine( "jz", ssh = "jz", via = "image", image_tool = errand.ImageTool( "singularity", module = "singularity", install = "idrcontmgr cp {image}",
-                                                                                         run_from = "$SINGULARITY_ALLOWED_DIR" ) )
-    errand.add_machine( "lmo", ssh = "lmo", builds = False )
-    _, offer = C.machines[ "jz" ].places( "jz" )[ "jz" ]
-    assert offer[ "via" ] == "image" and "builds" not in offer and offer[ "image_tool" ] == {
-        "program": "singularity", "module": "singularity", "install": "idrcontmgr cp {image}", "run_from": "$SINGULARITY_ALLOWED_DIR" }, offer
-    assert C.machines[ "lmo" ].places( "lmo" )[ "lmo" ][ 1 ][ "builds" ] is False
+if test( "how an environment goes there is written for errand's program" ):
     assert errand.Env( errand.Python( "3.13" ), via = "image" ).asks.said()[ "via" ] == "image"
-    C.reset()
 
 if test( "what is installed as it is edited is found from the project, wherever the environment is written" ):
     with project( above = 'import errand\nerrand.add_env( "e", errand.Python( develop = [ "lib", errand.when( "linux", "proj" ) ] ) )\n' ) as root:

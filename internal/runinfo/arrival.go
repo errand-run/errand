@@ -13,6 +13,7 @@ const ArrivalName = "node.json"
 
 type Arrival struct {
 	Facts  means.Facts `json:"facts"`
+	Node   string      `json:"node"`             // its name, as the scheduler says it
 	Unlike []string    `json:"unlike,omitempty"` // what its environment was made for, and is not there: the run did not start
 }
 

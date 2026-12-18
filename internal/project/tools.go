@@ -45,7 +45,7 @@ type Asks struct {
 	Via   string         `json:"via"` // "image", "direct": how it is put on a place, said; "": as errand finds
 }
 
-// Has: what is said of a place that has it ( `has = [ errand.Gpu( … ), errand.Cpu( … ) ]` ); nil: not said
+// Has: what is said of a place that has it ( `hardware = [ errand.Gpu( … ), errand.Cpu( … ) ]` ); nil: not said
 type Has struct {
 	GPU *HasGPU `json:"gpu"`
 	CPU *HasCPU `json:"cpu"`

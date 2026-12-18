@@ -249,21 +249,24 @@ class Gpu( Tool ):
 
         errand.add_env( "torch", errand.Python( pip = [ "torch" ] ), errand.Gpu( optional = True ) )
         errand.Gpu( arch = ">=sm75", ram = "24G" )
-        errand.Node( "node22", has = [ errand.Gpu( 2, arch = "sm86", ram = "48G", cuda = "13.2" ) ] )
+        errand.add_machine( "node22", hardware = [ errand.Gpu( 2, arch = "sm86", ram = "48G", cuda = "13.2" ) ] )
 
     `arch`: CUDA's compute capability; `ram`: of one card; `cuda`: how far its driver goes. How many a run takes is the run's to say:
-    `--gpus 2`, `errand.require( gpus = 2 )`."""
+    `--gpus 2`, `errand.require( gpus = 2 )`. In what a machine has, `"?"` asks errand to write what it sees in its place."""
 
     gpu = True
 
     def __init__( self, count: int | None = None, *, arch: str | None = None, ram: str | None = None, cuda: str | None = None, optional = False ):
         super().__init__( optional = optional )
-        if count is not None and ( not isinstance( count, int ) or count < 0 ):
+        if count is not None and count != ASKED and ( not isinstance( count, int ) or count < 0 ):
             raise TypeError( f"Gpu( {count!r} ): how many cards a machine has" )
         self.count, self.arch, self.ram, self.cuda = count, arch, ram, cuda
         self._arch = _matched( r"(>=|<=|>|<|=)?\s*(?:sm_?)?(\d\d+)", arch, "arch", '"sm75", ">=sm75"' )
         self._ram  = _matched( r"(\d+(?:\.\d+)?)\s*([GT])B?", ram, "ram", '"24G"' )
         self._cuda = _matched( r"(\d+(?:\.\d+)?)", cuda, "cuda", '"13"' )
+        if self.asks():
+            self.needs = "gpu"
+            return
         wants = [ "gpu", *( [ f"sm {self._arch[ 0 ] or '='} {self._arch[ 1 ]}" ] if arch else [ ] ), *( [ f"gpu_ram >= {''.join( self._ram )}" ] if ram else [ ] ),
                   *( [ f"cuda >= {cuda}" ] if cuda else [ ] ) ]
         self.needs = ", ".join( wants )
@@ -277,8 +280,12 @@ class Gpu( Tool ):
     def had( self ) -> dict:
         if self._arch and self._arch[ 0 ] or self.optional:
             raise ValueError( f"{self!r}: what a machine has, not what is asked of it: `errand.Gpu( 2, arch = \"sm86\", ram = \"48G\" )`" )
-        out = { "count": 1 if self.count is None else self.count, "arch": self.arch and "sm" + self._arch[ 1 ], "ram": self.ram, "cuda": self.cuda }
-        return { "gpu": { k: v for k, v in out.items() if v is not None } }
+        out = { "count": self.count, "arch": self._arch and "sm" + self._arch[ 1 ], "ram": self._ram and self.ram,
+                "cuda": self._cuda and self.cuda }
+        return { "gpu": { k: v for k, v in out.items() if v not in ( None, ASKED ) } }
+
+    def asks( self ) -> bool:
+        return ASKED in ( self.count, self.arch, self.ram, self.cuda )
 
     def args( self ):
         return [ *( [ str( self.count ) ] if self.count is not None else [ ] ), *( f"{k} = {v!r}" for k in ( "arch", "ram", "cuda" ) if ( v := getattr( self, k ) ) ) ]
@@ -291,7 +298,11 @@ class Cpu( Tool ):
     def __init__( self, *said, optional = False ):
         super().__init__( optional = optional )
         counts = [ s for s in said if isinstance( s, int ) ]
-        self.count, self.flags = counts[ 0 ] if counts else None, [ s for s in said if not isinstance( s, int ) ]
+        self.count, self.flags = counts[ 0 ] if counts else None, [ s for s in said if not isinstance( s, int ) and s != ASKED ]
+        self._asks = ASKED in said
+        if self._asks and not self.flags and not counts:
+            self.needs = ""
+            return
         if len( counts ) > 1 or not said or not all( isinstance( f, str ) for f in self.flags ):
             raise TypeError( f"Cpu( {', '.join( map( repr, said ) )} ): how many, and the names of their instructions: Cpu( 64, \"avx2\" )" )
         self.needs = ", ".join( self.flags )
@@ -306,6 +317,9 @@ class Cpu( Tool ):
         if self.optional:
             raise ValueError( f"{self!r}: what a machine has, not what is asked of it" )
         return { "cpu": { **( { "count": self.count } if self.count is not None else { } ), **( { "flags": self.flags } if self.flags else { } ) } }
+
+    def asks( self ) -> bool:
+        return self._asks
 
     def args( self ):
         return [ *( [ str( self.count ) ] if self.count is not None else [ ] ), *map( repr, self.flags ) ]
@@ -380,8 +394,11 @@ def clauses( version: str, name: str ) -> list:
     return out
 
 
+ASKED = "?"                                                # in what a machine has: errand writes what it sees in its place
+
+
 def _matched( pattern: str, said, field: str, example: str ):
-    if said is None:
+    if said is None or said == ASKED:
         return None
     m = re.fullmatch( r"\s*" + pattern + r"\s*", said ) if isinstance( said, str ) else None
     if not m:

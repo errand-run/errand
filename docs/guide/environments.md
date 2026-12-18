@@ -212,28 +212,51 @@ errand run --on lmo,jz --grid=, python train.py     # the default environment, o
 errand envs                                          # lists the machines too; `errand envs --on lmo` what is on it
 ```
 
-`errand.add_machine` says the same by name, and the nodes of a cluster with it:
+`errand.add_machine` says a real computer by name: how it is reached ( `access` ), where errand keeps its files there ( `store` ), what it
+has ( `hardware` ) and what is installed on it ( `tools` ). A cluster is a front, its partitions, and its nodes:
 
 ```python
-errand.add_machine( "lab", ssh = "login.lab", store = "/work/$USER/errand", slurm = errand.Slurm( time = "2:00:00" ), nodes = {
-    "fat":  errand.Node( "node21" ),
-    "gpus": errand.Node( "node22", has = [ errand.Gpu( 2, arch = "sm86", ram = "48G", cuda = "13.2" ), errand.Cpu( 64, "avx2" ) ] ),
-    "desk": errand.Node( ssh = "node14" ) } )
+from errand import add_machine, add_partition, Ssh, Slurm, Partition, Gpu
+
+add_machine( "lab", access = Ssh( hostname = "login.lab" ), store = "/work/$USER/errand", computes = False )
+add_partition( "lab-nodes", access = Slurm( "lab", time = "2:00:00" ) )
+add_machine( "node*", access = Partition( "lab-nodes" ) )                 # node21, node22…: --on node22
+add_machine( "node22", hardware = [ Gpu( ram = "46G" ) ] )               # what you say of it wins
+add_partition( "lab-h100", access = Slurm( "lab", partition = "h100", account = "proj@h100" ) )   # --on lab-h100 --nodes 2
+add_machine( "desk", access = Ssh( jump = "lab" ) )                      # by ssh, through the front
 ```
 
-`--on lab` takes the first node, in that order, that has what the run takes and what its environment needs; `--on gpus`, that one. Through the
-scheduler, a run that does not say its processors gets those that go with its cards, all of them without a card. `vars = { … }`, on a machine
-or a node, are for everything that runs there; the project's win.
+`Ssh()` goes to the machine's name; `hostname`, `user` and `jump` say otherwise, and `jump` may name one of your machines. A partition is
+nodes alike that the scheduler chooses among: `--on lab-h100` takes one, `--nodes 2` two, and the ranks are spread over them. A name with a
+`*` stands for each node it matches; one declared by its own name completes it. A machine reached through another, by a jump or a partition,
+takes what that one says of `store`, `tools`, `via` and `vars`, unless it says otherwise. `computes = False` is a front, where nothing runs:
+`--on lab` takes the first machine reached through it that has what the run takes and what its environment needs, in the order of the file;
+for a name with a `*`, its partition, where the scheduler chooses. Through the scheduler, a run that does not say its processors gets those
+that go with its cards, all of them without a card. `vars = { … }` are for everything that runs there; the project's win.
 
-A machine is asked what it has. A node behind a scheduler cannot be, before a run is there: the first one that arrives looks, and errand
-writes `has = [ … ]` in your `~/.errand/errand-conf.py`, where you read it and correct it. It writes it once, and never touches a line that is there.
+A machine is asked what it has. errand writes what it sees in the file that declares it, between two marks, and writes it again when it sees
+otherwise; a node behind a scheduler is seen when a run arrives there, and one a `*` stands for gets a line of its own:
+
+```python
+add_machine( "node22", hardware = [
+    Gpu( ram = "46G", cuda = "?" ),                                    # yours: the first of each kind wins
+    # ---- written by errand ----
+    Gpu( 2, arch = "sm86", ram = "48G", cuda = "13.2" ),
+    Cpu( 64, "avx2" ),
+    # ---- end ----
+] )
+```
+
+What is outside the marks is yours, and wins: move a line out of them to correct it. A `"?"` asks errand to write what it sees in its place;
+removing the marks and what is between them, to look again.
 
 ### In an image
 
 An environment of modules goes to a machine that has no internet, and runs images, in an image errand makes: another of your machines builds
-the environment as it would for itself, with the versions of the lock, copies it into an image, and errand carries the image there. That
-machine is the first of your file of the same system and processor that has the internet and `apptainer`, not the head of a cluster, nor one
-that says `builds = False`. A cluster where an inode costs more than a file gains too: one file, however many packages.
+the environment as it would for itself, with the versions of the lock, copies it into an image, and errand carries the image there,
+through the machine you type on, which sends it on as it arrives. That
+machine is the first of your file of the same system and processor that has the internet and `apptainer`, not a front, nor a node behind a
+scheduler, nor one that says `builds = False`. A cluster where an inode costs more than a file gains too: one file, however many packages.
 
 ```bash
 errand run --env torch --on jz train.py         # jz has no internet: in an image, made on lmo
@@ -246,8 +269,8 @@ copy errand pushes, as everywhere, and are found from it ( `src/`, when a packag
 changes. Where errand cannot see how a machine runs images, it is said there:
 
 ```python
-errand.add_machine( "jz", ssh = "jz", store = "$WORK/errand", slurm = errand.Slurm( … ),
-    image_tool = errand.ImageTool( "singularity", module = "singularity", install = "idrcontmgr cp {image}", run_from = "$SINGULARITY_ALLOWED_DIR" ) )
+add_machine( "jz", access = Ssh( hostname = "jean-zay.idris.fr" ), store = "$WORK/errand", computes = False, tools = [
+    Singularity( module = "singularity", install = "idrcontmgr cp {image}", run_from = "$SINGULARITY_ALLOWED_DIR" ) ] )
 ```
 
 `module`: what `module load` makes it, loaded before the scheduler; `install`, a command run once the image is there; `run_from`, the

@@ -814,6 +814,25 @@ func SendTakingUp(l *reach.Link, localFile, remoteDir string, sent func(done, si
 	if err != nil {
 		return err
 	}
+	g := Growing{Size: st.Size(), Mtime: st.ModTime().UnixNano(), Exe: st.Mode()&0o100 != 0}
+	return sendOne(l, localFile, filepath.Base(localFile), remoteDir, g, sent)
+}
+
+// Growing: a file sent as it is written here, brought from another machine on the way ( ADR 0057 ): what it will be, and
+// `More`, which waits for it to grow past what was read, and says why it will not
+type Growing struct {
+	Size, Mtime int64
+	Exe         bool
+	More        func(have int64) error     // nil: the file is whole already
+	Open        func() (*os.File, error) // where it is read from, as it arrives; nil: the file named
+}
+
+// SendGrowing: a file sent on as it arrives, under `name` in `remoteDir`, taken up there from what it has
+func SendGrowing(l *reach.Link, localFile, name, remoteDir string, g Growing, sent func(done, size int64)) error {
+	return sendOne(l, localFile, name, remoteDir, g, sent)
+}
+
+func sendOne(l *reach.Link, localFile, name, remoteDir string, g Growing, sent func(done, size int64)) error {
 	c := l.Open(map[string]any{"op": "receive", "root": remoteDir, "replace": true})
 	defer c.Close()
 	theirs, err := c.Reply()
@@ -828,18 +847,24 @@ func SendTakingUp(l *reach.Link, localFile, remoteDir string, sent func(done, si
 	}
 	x := xfer{c}
 	return guarded(func() {
-		name := filepath.Base(localFile)
-		size, mtime := st.Size(), st.ModTime().UnixNano()
-		x.say(map[string]any{"file": name, "resume": map[string]any{"tag": fmt.Sprintf("%d-%d", size, mtime), "size": size}})
+		size := g.Size
+		x.say(map[string]any{"file": name, "resume": map[string]any{"tag": fmt.Sprintf("%d-%d", size, g.Mtime), "size": size}})
 		done := int64(kit.Num(x.get()["have"], 0))
-		f, err := os.Open(localFile)
+		if g.More != nil {
+			must(g.More(done))
+		}
+		open := g.Open
+		if open == nil {
+			open = func() (*os.File, error) { return os.Open(localFile) }
+		}
+		f, err := open()
 		must(err)
 		defer f.Close()
 		_, err = f.Seek(done, io.SeekStart)
 		must(err)
 		buf := make([]byte, chunkSize)
-		for {
-			n, err := io.ReadFull(f, buf)
+		for done < size {
+			n, err := io.ReadFull(f, buf[:min(int64(len(buf)), size-done)])
 			if n > 0 {
 				must(c.Send(kit.IN, append([]byte{'C'}, packChunk(append([]byte(nil), buf[:n]...), accepted)...)))
 				done += int64(n)
@@ -847,15 +872,21 @@ func SendTakingUp(l *reach.Link, localFile, remoteDir string, sent func(done, si
 					sent(done, size)
 				}
 			}
-			if err == io.EOF || err == io.ErrUnexpectedEOF {
-				break
+			switch {
+			case (err == io.EOF || err == io.ErrUnexpectedEOF) && g.More != nil && done < size:
+				must(g.More(done)) // ( still arriving )
+			case err == io.EOF || err == io.ErrUnexpectedEOF:
+				fail("%s is shorter than it was", localFile)
+			default:
+				must(err)
 			}
-			must(err)
 		}
-		if after, err := os.Stat(localFile); err != nil || after.Size() != size || after.ModTime().UnixNano() != mtime || done != size {
-			fail("%s changed while it was sent", localFile)
+		if g.More == nil {
+			if after, err := os.Stat(localFile); err != nil || after.Size() != size || after.ModTime().UnixNano() != g.Mtime {
+				fail("%s changed while it was sent", localFile)
+			}
 		}
-		e := entry{kind: "f", size: size, mtimeNs: mtime, exe: st.Mode()&0o100 != 0}
+		e := entry{kind: "f", size: size, mtimeNs: g.Mtime, exe: g.Exe}
 		x.say(map[string]any{"end": e.wire(), "key": name})
 		x.say(map[string]any{"done": true})
 		_ = x.get()
