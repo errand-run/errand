@@ -400,7 +400,7 @@ errand's store here ( ADR 0050 ): where it keeps the project's runs, its snapsho
 ### add_env, envs, Env, default_env
 
 ```python
-errand.add_env( name, *modules, vars = { }, **tags )       # errand.envs[ name ] = errand.Env( *modules, … )
+errand.add_env( name, *modules, vars = { }, via = None, system = None, **tags )   # errand.envs[ name ] = errand.Env( *modules, … )
 errand.envs[ name ] = errand.Env( stack = ( ), prepare = None, tools = None, needs = None, **tags )
 errand.project( default_env = "name" )          # optional: else the first one the project's file declares
 ```
@@ -413,7 +413,8 @@ run's copy. `tools` names what the runners start there,
 where the usual name is wrong ( [Tools](/guide/environments#tools-an-environment-names) ). `needs` is what
 every run in an environment of layers takes of the machine, under the command line: `{ "gpus": 1, "gpu_ram": "75%", "ram": "16G" }`,
 with `cpus` and `exclusive` too ( [Three ways to ask](/guide/machine#three-ways-to-ask-one-claim) ). Keyword arguments are its [tags](/guide/tags). A name or a
-tag value cannot hold a comma. Only an `Env` can be stored.
+tag value cannot hold a comma. Only an `Env` can be stored. `system = "windows"`: its runs are on the Windows errand boots, on a machine
+with `errand.Qemu()` ( [On Windows](/guide/environments#on-windows) ).
 
 ### Tool
 
@@ -447,6 +448,7 @@ errand.add_partition( "lab-h100", access = errand.Slurm( "lab", partition = "h10
 errand.Ssh( hostname = None, user = None, jump = None, options = [ ] )   # access: the machine's name unsaid; jump may name a machine
 errand.Partition( "lab-nodes" )                                       # access of a node behind a scheduler
 errand.Singularity( module = None, install = None, run_from = None )  # in tools; errand.Apptainer( … ) the same
+errand.Qemu()                                                          # in tools: it boots the Windows errand installs
 errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]
 errand.checkout( path, name = None )     # from the directory of the file that says it
 errand.uses( "name", … )

@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import layers as L, local, marks, runner
-from .machine import Group, Machine, check_name, check_via
+from .machine import Group, Machine, check_name, check_system, check_via
 from .runner import check_zones
 from .tools import Asks, Tool
 
@@ -77,18 +77,22 @@ class Env:
     "75%", "ram": "16G" }`; the command line is over it. An environment of modules does not say it: it is the run's to say.
 
     `tools` names what the runners start in this environment, where its usual name is wrong: `{ "python": "python3.12" }`. `via = "image"`
-    puts it in an image errand makes, wherever it runs; `"direct"`, never."""
+    puts it in an image errand makes, wherever it runs; `"direct"`, never. `system = "windows"`: its runs are on Windows, the one errand boots
+    on a machine that has `errand.Qemu()`."""
 
-    def __init__( self, *said, stack = None, prepare = None, tools = None, needs = None, vars = None, via = None, **tags ):
+    def __init__( self, *said, stack = None, prepare = None, tools = None, needs = None, vars = None, via = None, system = None, **tags ):
         if len( said ) == 1 and isinstance( said[ 0 ], ( list, tuple ) ) and stack is None:
             stack, said = said[ 0 ], ( )
         for t in said:
             if not isinstance( t, Tool ):
                 raise TypeError( f"Env( … {t!r} … ): a module, as errand.Python( \"3.13\" )" + ( ": a class, called to make one" if isinstance( t, type ) else "" ) )
         check_via( via, "Env" )
+        check_system( system, "Env" )
         if via and not said:
             raise ValueError( f"Env( via = {via!r} ): an environment of modules is put in an image; a list of layers says its own" )
-        self.asks  = Asks( said, vars, via ) if said or vars else None
+        if system and not said:
+            raise ValueError( f"Env( system = {system!r} ): an environment of modules; a list of layers says its own, errand.Windows( … )" )
+        self.asks  = Asks( said, vars, via, system ) if said or vars else None
         if self.asks and ( stack or prepare ):
             raise ValueError( "Env( … ): modules, with their variables, or a list of layers: not both" )
         if self.asks and needs:

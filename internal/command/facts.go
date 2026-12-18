@@ -20,6 +20,7 @@ type survey struct {
 	looks    bool              // the command only says what there is: it writes nothing in the project
 	via      string            // how the command asks the environments to be put where they run: image, direct; "": as errand finds
 	nodes    int               // how many nodes of a partition the runs take; 0: as the declaration says
+	system   string            // the system the command asks the runs to be on: windows; "": as the environments say
 	programs map[string]string // the versions of the programs of the places, asked once
 }
 
@@ -48,6 +49,7 @@ func (s *survey) place(env project.Env) means.Place {
 		Root:    s.doc.Root,
 		Images:  s.imaging(env, offer),
 		Modules: func() []project.Module { return s.modulesOf(env.Place) },
+		System:  s.system,
 	}
 }
 
@@ -90,6 +92,7 @@ func (s *survey) facts(env project.Env) (means.Facts, error) {
 			got.facts = got.facts.With(offer.Seen)
 		}
 		got.facts = got.facts.With(offer.Has)
+		got.facts.Qemu = got.facts.Qemu || offer.Qemu
 		s.seen[key] = got
 	}
 	return got.facts, got.err

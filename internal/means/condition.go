@@ -21,6 +21,7 @@ type Place struct {
 	Root    string                          // the project's root, where its files are read
 	Images  Imaging                         // how it runs images, and who makes them for it
 	Modules func() []project.Module         // the modules of a cluster there
+	System  string                          // the system the command asks its runs to be on: "windows"; "": as the environment says
 	env     string                          // the environment, as the lock names it
 	terms   func(term string) (bool, error) // ( the answers given, when there is no place: see Variants )
 	// what was answered of a node nobody has seen, as if it were the best there is: a run checks it as it arrives there

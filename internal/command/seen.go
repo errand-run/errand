@@ -79,6 +79,9 @@ func toolsOf(f means.Facts) []string {
 	if f.Images != "" {
 		out = append(out, f.Images)
 	}
+	if f.Qemu {
+		out = append(out, "qemu")
+	}
 	return out
 }
 

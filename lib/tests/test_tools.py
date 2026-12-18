@@ -18,8 +18,8 @@ class Samtools( errand.Tool ):
 errand.add_env( "bio", Samtools( "1.21" ) )
 '''
 MACHINES = '''
-from errand import add_machine, add_partition, Ssh, Slurm, Partition, Gpu, Cpu, Singularity, Module, Cuda
-add_machine( "lmo", access = Ssh(), store = "/data/errand", vars = { "HF_HOME": "/data/hf" } )
+from errand import add_machine, add_partition, Ssh, Slurm, Partition, Gpu, Cpu, Singularity, Module, Cuda, Qemu
+add_machine( "lmo", access = Ssh(), store = "/data/errand", vars = { "HF_HOME": "/data/hf" }, tools = [ Qemu() ] )
 add_machine( "cinaps", access = Ssh( options = [ "-C" ] ), store = "/work/errand", computes = False, vars = { "SCRATCH": "/work" }, tools = [
     # ---- written by errand ----
     Module( "Julia/1.11.6" ),
@@ -107,6 +107,7 @@ if test( "a machine is written once; one reached through another takes what it s
         assert doc[ "offers" ][ "cinaps" ][ "modules" ] == [ { "name": "Julia/1.11.6", "seen": True } ]
         assert doc[ "offers" ][ "cinaps" ][ "seen_tools" ] == [ "module:Julia/1.11.6" ]
         assert "builds" not in doc[ "offers" ][ "jz" ]
+        assert lmo[ "qemu" ] is True and "qemu" not in doc[ "offers" ][ "jz" ], "it boots the Windows errand installs"
 
 if test( "a machine is refused where it is written: what it is reached by, what is asked in place of what is had, a chain that leads nowhere" ):
     refused( lambda: errand.add_machine( "h", access = "h" ), "errand.Ssh", kind = TypeError )
@@ -119,6 +120,8 @@ if test( "a machine is refused where it is written: what it is reached by, what 
     refused( lambda: errand.add_partition( "p", access = errand.Slurm() ), "the scheduler of a machine", kind = TypeError )
     refused( lambda: errand.add_partition( "p*", access = errand.Slurm( "x" ) ), "a name of letters" )
     refused( lambda: errand.Env( [ errand.Vars( { } ) ], via = "image" ), "a list of layers says its own" )
+    refused( lambda: errand.Env( errand.Python( "3.13" ), system = "linux" ), "'windows'" )
+    refused( lambda: errand.Env( [ errand.Vars( { } ) ], system = "windows" ), "errand.Windows" )
     from errand.places import places
     errand.add_machine( "n*", access = errand.Partition( "nowhere" ) )
     refused( lambda: places( C.machines ), "no add_partition( 'nowhere'" )
@@ -129,6 +132,7 @@ if test( "a machine is refused where it is written: what it is reached by, what 
 
 if test( "how an environment goes there is written for errand's program" ):
     assert errand.Env( errand.Python( "3.13" ), via = "image" ).asks.said()[ "via" ] == "image"
+    assert errand.Env( errand.Python( "3.13" ), system = "windows" ).asks.said()[ "system" ] == "windows"
 
 if test( "what is installed as it is edited is found from the project, wherever the environment is written" ):
     with project( above = 'import errand\nerrand.add_env( "e", errand.Python( develop = [ "lib", errand.when( "linux", "proj" ) ] ) )\n' ) as root:

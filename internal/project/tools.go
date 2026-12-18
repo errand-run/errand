@@ -41,9 +41,10 @@ type Archive struct {
 
 // Asks: what an environment is asked to be: its modules, and the variables of its runs
 type Asks struct {
-	Tools []Tool         `json:"tools"`
-	Vars  map[string]any `json:"vars"`
-	Via   string         `json:"via"` // "image", "direct": how it is put on a place, said; "": as errand finds
+	Tools  []Tool         `json:"tools"`
+	Vars   map[string]any `json:"vars"`
+	Via    string         `json:"via"`    // "image", "direct": how it is put on a place, said; "": as errand finds
+	System string         `json:"system"` // "windows": its runs are on the Windows errand boots; "": the place's own
 }
 
 // Has: what is said of a place that has it ( `hardware = [ errand.Gpu( … ), errand.Cpu( … ) ]` ); nil: not said

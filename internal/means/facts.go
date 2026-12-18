@@ -28,6 +28,7 @@ type Facts struct {
 	Internet   bool     `json:"internet"` // it reaches conda-forge
 	Images     string   `json:"images"`   // the program it runs images with, apptainer or singularity; "": none on its PATH
 	Modules    []string `json:"modules"`  // the modules of a cluster it offers ( modules.go ): of a machine one logs in to
+	Qemu       bool     `json:"qemu"`     // it boots the Windows errand installs ( windows.go )
 }
 
 // Card: a card: what it can compute, its memory, how far its driver goes
@@ -39,7 +40,8 @@ type Card struct {
 
 // Here: the facts of this machine
 func Here() Facts {
-	f := Facts{System: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Flags: cpuFlags(), Internet: online(), Images: imageProgram()}
+	f := Facts{System: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Flags: cpuFlags(), Internet: online(), Images: imageProgram(),
+		Qemu: bootsWindows()}
 	if f.System == "darwin" {
 		f.System = "macos"
 	}

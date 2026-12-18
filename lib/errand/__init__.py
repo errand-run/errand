@@ -42,7 +42,7 @@ _LAZY = {
     "main": "launcher",
     **dict.fromkeys( ( "configure", "project", "checkout", "uses", "Env", "add_env", "envs", "add_machine", "add_partition", "machines",
                        "providers" ), "config" ),
-    **dict.fromkeys( ( "Machine", "Partition" ), "machine" ),
+    **dict.fromkeys( ( "Machine", "Partition", "Qemu" ), "machine" ),
     "when": "condition",
     **dict.fromkeys( ( "Tool", "Archive", "Python", "C", "Cpp", "Fortran", "Julia", "Rust", "Cuda", "Packages", "Gpu", "Cpu" ), "tools" ),
     **dict.fromkeys( ( "serve", "http", "Server", "ServeError" ), "servers" ),
@@ -59,7 +59,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:                # the same names, for whoever cannot follow `__getattr__`
     from .config import Env, add_env, add_machine, add_partition, checkout, envs, machines, project, providers, uses
     from .launcher import main
-    from .machine import Machine, Partition
+    from .machine import Machine, Partition, Qemu
     from .condition import when
     from .layers import (
         Apptainer, Conda, Docker, Guix, Micromamba, Missing, ModuleLoad, Mpi, Nix, Podman, Preload, Singularity, Slurm, Ssh, Store, StoreDir, Uv, Vars,

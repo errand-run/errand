@@ -38,6 +38,20 @@ def check_via( via, where: str ):
 
 
 @dataclass
+class Qemu:
+    """What boots the Windows errand installs, in a machine's tools: `qemu-system-x86_64` and `qemu-img`, on an x86-64 machine with
+    hardware virtualization. An environment of `system = "windows"` goes to a machine that has it"""
+
+
+SYSTEMS = ( "windows", )
+
+
+def check_system( system, where: str ):
+    if system is not None and system not in SYSTEMS:
+        raise ValueError( f"{where}( system = {system!r} ): the system its runs need, other than the machine's own: {' or '.join( map( repr, SYSTEMS ) )}" )
+
+
+@dataclass
 class Partition:
     """How a machine behind a scheduler is reached: by the partition it is in, `errand.Partition( "cinaps-nodes" )`"""
     name: str
@@ -66,9 +80,9 @@ def asks( items ) -> bool:
 def image_tool_of( items, where: str ) -> dict | None:
     """how a machine runs images, from its tools: the first `errand.Apptainer( … )` or `errand.Singularity( … )`"""
     for t in items:
-        if not isinstance( t, ( L.Apptainer, L.ModuleLoad ) ):
+        if not isinstance( t, ( L.Apptainer, L.ModuleLoad, Qemu ) ):
             raise TypeError( f"{where}( tools = [ … {t!r} … ] ): what is installed there: errand.Apptainer( … ), errand.Singularity( … ), "
-                             f"errand.Module( … )" )
+                             f"errand.Module( … ), errand.Qemu()" )
     return next( ( t.tool() for t in items if isinstance( t, L.Apptainer ) ), None )
 
 

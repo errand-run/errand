@@ -19,6 +19,14 @@ func Lower(name string, e project.Env, at Place) (project.Env, error) {
 	if e.Bare != "" { // ( one name in the lock, wherever it runs )
 		at.env = e.Bare
 	}
+	if e.Asks != nil && onWindows(e.Asks, at) { // ( what is said of the machine is not of the Windows it boots )
+		lowered, err := inWindows(e, at)
+		if err != nil {
+			return e, fmt.Errorf("the environment %s: %w", name, err)
+		}
+		lowered.Place = ""
+		return lowered, nil
+	}
 	e, prepare, err := asLayers(e, at)
 	if err != nil {
 		return e, fmt.Errorf("the environment %s: %w", name, err)
@@ -114,6 +122,13 @@ func (e ErrUnsuited) Error() string { return e.Why }
 func Suits(e project.Env, at Place) error {
 	if e.Asks == nil {
 		return nil
+	}
+	if onWindows(e.Asks, at) {
+		guest, err := guestOf(at)
+		if err == nil {
+			_, err = windowsAsks(e.Asks, guest)
+		}
+		return err
 	}
 	for _, t := range e.Asks.Tools {
 		if t.Optional {

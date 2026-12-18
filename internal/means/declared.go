@@ -44,6 +44,9 @@ func (f Facts) DeclaredTools() string {
 	case "singularity":
 		parts = append(parts, "errand.Singularity()")
 	}
+	if f.Qemu {
+		parts = append(parts, "errand.Qemu()")
+	}
 	for _, m := range f.Modules {
 		parts = append(parts, fmt.Sprintf("errand.Module( %q )", m))
 	}

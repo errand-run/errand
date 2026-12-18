@@ -289,6 +289,26 @@ add_machine( "jz", access = Ssh( hostname = "jean-zay.idris.fr" ), store = "$WOR
 `module`: what `module load` makes it, loaded before the scheduler; `install`, a command run once the image is there; `run_from`, the
 directory a site runs images from. A run that has a card is given it ( `--nv` ).
 
+### On Windows
+
+Windows is a need of the environment, not a machine: `system = "windows"`, or `--system windows` on the command. A machine that has QEMU,
+x86-64 with kvm, boots the Windows errand installs, and the runs are there:
+
+```python
+errand.add_env( "win", errand.Python( "3.13", pip = [ "numpy" ] ), errand.Cpp( 23 ), system = "windows" )
+```
+
+```bash
+errand setup --env win --on lmo                   # once: Windows, its Python, Visual Studio's build tools, what pip installs ( 20 to 60 min )
+errand run --env win --on lmo python where.py
+errand run --env torch --on lmo --system windows  # an environment that does not say it
+```
+
+errand sees QEMU with the rest ( `tools = [ Qemu() ]` ). The Python of the image is python.org's ( `Python( "3.13.5" )` names a release of
+it ), with what `pip` asks; what the project works on comes with its copy, on `PYTHONPATH`. `Cpp( 23 )` is Visual Studio's compiler,
+`/std:c++latest` in `$CXXFLAGS`. What errand does not install on Windows yet ( conda's packages, Julia, Rust ) refuses the machine, or is
+left out with `optional = True`, as CUDA always is: no card goes in. One image is made for each list of what pip installs, and kept.
+
 The pair is named `<machine>-<env>`; an environment the project declared under that name is used as written. In any
 `errand-conf.py` read after it, `errand.machines[ "lmo" ]` is there to build on:
 `[ *errand.machines[ "lmo" ], errand.Micromamba( … ) ]`. [ADR 0052](/adr/0052-a-machine-is-declared-once-an-environment-runs-on-it).

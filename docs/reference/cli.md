@@ -125,6 +125,7 @@ and exits 2.
 | `--plain` | the output as the programs wrote it: no gutter before their lines, no colors. `ERRAND_OUTPUT=plain` says the same for every command; `NO_COLOR` keeps the gutter without colors |
 | `--out PATTERN` | the same under another tree, or a pattern: `"results/{env}/{when}"`, with `{path}` `{name}` `{when}` `{place}` `{env}` `{params}`; `{params:a,b}` keeps only those parameters, in that order ( a hash of all of them on the end when some are left out ) |
 | `--via image\|direct` | how the environments are put where they run: [in an image](/guide/environments#in-an-image) errand makes, or built there. `run` |
+| `--system windows` | the runs are [on Windows](/guide/environments#on-windows), the one errand boots on a machine that has QEMU. `run` |
 | `--no-checkout` | the published packages, not the [checkouts](/guide/environments#the-packages-you-work-on). `run`, `list`, `shell`, `setup`, `envs` |
 | `--no-setup` | skip the freshness check for this run |
 | `--scratch` | the run's directory is removed once the command is over, if nothing is in it but what the run printed ( no file in its outputs, no result, no curve ), here and on the machine it ran on; the code is the run's, `--batch` refuses it ( [ADR 0053](/adr/0053-a-scratch-run-leaves-no-directory-when-nothing-came-of-it) ). `run` only |

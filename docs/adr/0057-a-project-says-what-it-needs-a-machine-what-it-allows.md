@@ -167,6 +167,13 @@ in what order a command is wrapped. They are no more what one writes.
   asked: cinaps's Julia/1.11.6 points to a directory that is not there, on the front as on the nodes. What is seen on a front does not go
   down to its nodes ( they may not have `/usr/local` ); what one writes does, unchecked. A node behind a scheduler cannot be asked before
   a run is there: it takes only the modules said of it.
+- **Windows is a need of the environment** ( `system = "windows"`, `--system windows` ): a machine whose tools have `Qemu()`, seen as
+  `qemu-system-x86_64` and `qemu-img` on x86-64 with kvm, boots the Windows errand installs ( the `Windows` layer, made of the
+  environment ). Its Python is python.org's, a release ( "3.13" is the one errand knows, 3.13.16 ); what pip asks is installed in its image,
+  one image per list; what is worked on comes with the copy, on `PYTHONPATH` ( its `src/` ), and what is outside the project goes with it.
+  `Cpp( 23 )` is Visual Studio's compiler, its norm said as it reads it ( `/std:c++latest` ). conda's packages, Julia and Rust are not
+  installed there yet: refused, or left out when optional, and CUDA too, since no card goes in. The variables of the machine are not those
+  of the Windows it boots.
 - **`module` is read by bash** ( `bash -lc` ): on Debian `sh` is dash, which cannot read the modules' profile ( cinaps's nodes ).
 - **What was read of a project is kept for one errand's Python only**, known by its contents: a module says its packages there, so the
   same file can mean something else to the next errand. Before it, loom kept clang 21 after the line above was corrected.
@@ -177,7 +184,7 @@ in what order a command is wrapped. They are no more what one writes.
 2. Processors and cards: what each place has, the choice of a node, cards reserved and visible, what is seen written. Done.
 3. Languages with tools of their own: Julia, Rust. Done.
 4. A real project written again in a copy ( loom ), looked at by Hugo.
-5. Images, and who makes them ( done ); machines said by named arguments, partitions ( done ); modules of a cluster ( done ); builds; Windows.
+5. Images, and who makes them ( done ); machines said by named arguments, partitions ( done ); modules of a cluster ( done ); Windows as a need ( done ); builds.
 6. Jean Zay. ( PyTorch from a module can only be checked there; in maintenance on 17/12/2026. )
 7. The files of every project written again, at once; lists of layers are then refused, with what to write. Only then is it installed.
 

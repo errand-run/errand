@@ -82,8 +82,8 @@ func under(root, p string) string {
 	return filepath.Join(root, p)
 }
 
-// folded: a stack as the program reads it
-func (d *Document) folded(stack []Layer) []Layer {
+// Folded: a stack as the program reads it
+func (d *Document) Folded(stack []Layer) []Layer {
 	var via, win Layer
 	rest := stack
 	switch {
@@ -192,7 +192,7 @@ func (d *Document) UnmarshalJSON(data []byte) error {
 		b := e
 		b.Stack, b.Prepare = append([]Layer(nil), e.Stack...), append([]Layer(nil), e.Prepare...)
 		d.bare[name] = b
-		e.Stack, e.Prepare = d.folded(e.Stack), d.folded(e.Prepare)
+		e.Stack, e.Prepare = d.Folded(e.Stack), d.Folded(e.Prepare)
 		d.Envs[name] = e
 	}
 	return nil

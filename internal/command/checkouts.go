@@ -68,6 +68,7 @@ func (c *checkoutsOf) ready(name string) error {
 	if err != nil {
 		return err
 	}
+	env.Stack = c.doc.Folded(env.Stack) // ( a Windows it boots is reached as another machine )
 	for _, w := range env.Without {
 		c.say(name + " is made without " + w)
 	}

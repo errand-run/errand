@@ -337,8 +337,8 @@ class Asks:
     """What an environment is asked to be: its modules, and the variables of its runs; in these, `{root}` is the project's root where it
     runs"""
 
-    def __init__( self, tools = ( ), vars = None, via = None ):
-        self.tools, self.vars, self.via = list( tools ), dict( vars or { } ), via
+    def __init__( self, tools = ( ), vars = None, via = None, system = None ):
+        self.tools, self.vars, self.via, self.system = list( tools ), dict( vars or { } ), via, system
         for t in self.tools:
             t.data()                                           # ( refused where it is written )
         versions = { repr( t.version ) for t in self.tools if isinstance( t, Python ) and t.version }
@@ -346,10 +346,11 @@ class Asks:
             raise ValueError( f"two versions of Python in one environment: {' and '.join( sorted( versions ) )}" )
 
     def said( self ) -> dict:
-        return { "tools": [ { "tool": type( t ).__name__, **t.data() } for t in self.tools ], "vars": self.vars, **( { "via": self.via } if self.via else { } ) }
+        return { "tools": [ { "tool": type( t ).__name__, **t.data() } for t in self.tools ], "vars": self.vars,
+                 **( { "via": self.via } if self.via else { } ), **( { "system": self.system } if self.system else { } ) }
 
     def seen_from( self, root: Path, where: Path ) -> "Asks":
-        return Asks( [ t.seen_from( root, where ) for t in self.tools ], self.vars, self.via )
+        return Asks( [ t.seen_from( root, where ) for t in self.tools ], self.vars, self.via, self.system )
 
 
 def leaves( v ):

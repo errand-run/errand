@@ -55,6 +55,7 @@ type runOptions struct {
 	noSetup          bool
 	noCheckout       bool           // --no-checkout: what is published, not the checkouts ( ADR 0056 )
 	via              string         // --via image, --via direct: how the environments are put where they run ( ADR 0057 )
+	system           string         // --system windows: the runs are on the Windows errand boots ( ADR 0057 )
 	scratch          bool           // --scratch: a run's directory goes once nothing came of it but what it printed ( ADR 0053 )
 	force            bool           // --force: what is in the way of a push, and is not errand's, is moved aside
 	keep             *filesync.Keep // --keep-remote[=PATH,…]: what is in the way of a push, and is not errand's, is left there as it is
@@ -179,6 +180,10 @@ func parseRun(args []string) (runOptions, error) {
 		case name == "--via":
 			if o.via, err = take(); err == nil && o.via != "image" && o.via != "direct" {
 				err = fmt.Errorf("--via %s: image, or direct", o.via)
+			}
+		case name == "--system":
+			if o.system, err = take(); err == nil && o.system != "windows" {
+				err = fmt.Errorf("--system %s: windows, the one errand boots on a machine that has QEMU", o.system)
 			}
 		case name == "-t" || name == "--env-tags":
 			o.expr, err = take()
@@ -438,7 +443,7 @@ func runMain(t *reach.Term, args []string) int {
 	}
 	// where: every environment that fits what was said, once per value of a tag asked for
 	where := newSurvey(t, doc)
-	where.ranged, where.via, where.nodes = o.cards != nil && o.cards.most > o.cards.least, o.via, o.nodes
+	where.ranged, where.via, where.nodes, where.system = o.cards != nil && o.cards.most > o.cards.least, o.via, o.nodes, o.system
 	declaredTags, err := envsToChoose(where, &o)
 	if err != nil {
 		t.Sayln("errand:", err)

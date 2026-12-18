@@ -30,6 +30,7 @@ type Offer struct {
 	ImageTool *ImageTool     `json:"image_tool"`
 	Modules   []Module       `json:"modules"` // the modules of a cluster there, said and seen
 	Builds    *bool          `json:"builds"`  // false: it makes no image for the others
+	Qemu      bool           `json:"qemu"`    // it boots the Windows errand installs, said or seen ( `errand.Qemu()` )
 }
 
 // Module: a module of a cluster, and what it gives ( `errand.Module( "cuda/12.8.0", gives = errand.Cuda( "12.8" ) )` )
@@ -184,7 +185,7 @@ func (d *Document) nodeFor(machine string, e Env, suits Suits) (string, error) {
 // put: an environment on a machine or a node: the layers that lead there, then the environment's own
 func (d *Document) put(e Env, at string) Env {
 	leads := cloneLayers(d.Machines[at])
-	on := func(stack []Layer) []Layer { return d.folded(append(cloneLayers(leads), stack...)) }
+	on := func(stack []Layer) []Layer { return d.Folded(append(cloneLayers(leads), stack...)) }
 	c := e
 	c.Place, c.At, c.Takes, c.Prepare = at, at, nil, nil
 	c.Stack = on(e.Stack)
