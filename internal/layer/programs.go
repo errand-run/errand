@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/errand-run/errand/internal/kit"
@@ -29,6 +30,28 @@ func programVars(l project.Layer, prefix string) map[string]string {
 		}
 	}
 	return out
+}
+
+// compiledAgainst: what a compiler of the machine reads to find the headers and libraries of a conda environment it compiles against,
+// as conda's own compilers are told when it is entered: its include/ and lib/, and lib/ as the run path of what it links. Only where the
+// environment says so ( `compiled_against`: its C or C++ is the machine's )
+func compiledAgainst(l project.Layer, prefix string, ctx Context) map[string]string {
+	if against, _ := l["compiled_against"].(bool); !against || OnWindows {
+		return nil
+	}
+	include, lib := filepath.Join(prefix, "include"), filepath.Join(prefix, "lib")
+	return map[string]string{
+		"CPATH":        pathBefore(include, ctx.getenv("CPATH")),
+		"LIBRARY_PATH": pathBefore(lib, ctx.getenv("LIBRARY_PATH")),
+		"LDFLAGS":      strings.TrimSpace("-Wl,-rpath," + lib + " " + ctx.getenv("LDFLAGS")),
+	}
+}
+
+func pathBefore(dir, rest string) string {
+	if rest == "" {
+		return dir
+	}
+	return dir + string(os.PathListSeparator) + rest
 }
 
 // toldPrograms: a command told where its programs are -- by itself, once the environment is entered: what some packages of conda set

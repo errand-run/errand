@@ -214,9 +214,39 @@ in what order a command is wrapped. They are no more what one writes.
   conda-forge's `gxx>=14` where the machine has none. A Python + C++ environment that finds its compiler needs no conda: uv is enough.
   In an image, errand's: it holds what it needs. A node behind a scheduler takes errand's until a run has seen it. On the Mac it is
   Apple's clang ( 21 on macOS 27 ), whose ThreadSanitizer was not tried with loom.
+- **The machine's compiler sees the packages errand installs beside it**: `CPATH` and `LIBRARY_PATH` lead it to the conda environment's
+  `include/` and `lib/`, and `LDFLAGS` holds `-Wl,-rpath` to its `lib/`, as conda's own compilers are told on entering it. Found as
+  geogram was built on cinaps's node12: its CMake links `tbb` on Linux whatever it is told, the front has it, the nodes do not, and
+  `Packages( "tbb-devel" )` was not seen by the machine's g++.
 - **`module` is read by bash** ( `bash -lc` ): on Debian `sh` is dash, which cannot read the modules' profile ( cinaps's nodes ).
 - **What was read of a project is kept for one errand's Python only**, known by its contents: a module says its packages there, so the
   same file can mean something else to the next errand. Before it, loom kept clang 21 after the line above was corrected.
+- **What a project builds is a need of its environment** ( Hugo, three rounds, 19/12 ), like a package nobody provides:
+
+      GEOGRAM = errand.Build( "geogram", sources = errand.Git( "https://github.com/BrunoLevy/geogram.git", submodules = True ),
+                              also = { "src/lib/exploragram": errand.Git( … ) }, needs = [ errand.Cpp( 17 ), errand.Packages( "cmake" ) ],
+                              run = "bench/geogram/build.sh", native = True )
+      EIGEN   = errand.Archive( "https://…/eigen-3.4.0.tar.gz", sha256 = "…" )     # with no recipe, what it unpacks is the result
+      errand.add_env( "bench", errand.Python( "3.13" ), GEOGRAM, EIGEN )             # $GEOGRAM_DIR, $EIGEN_DIR
+
+  errand runs **the project's recipe** ( a script or a command ) and knows no build tool: it is given `$ERRAND_SOURCES`, `$ERRAND_PREFIX`
+  ( where to install ), `$ERRAND_CPUS`, the compiler. It runs **in the run's own environment**, with the build's `needs` added to it:
+  what is built links what the run loads. Built **on the machine of the run**, in its store, at `errand setup` or before the run that
+  finds it missing, with that run's resources; one builds, the others wait. Named by what defines it: its sources ( the commit ), its
+  recipe, the environment, the compiler, and with `native = True` the processor, `-march=native` being added to `$CFLAGS` and
+  `$CXXFLAGS`. The run is given `$<NAME>_DIR`, and the prefix's `bin`, `lib`, `CMAKE_PREFIX_PATH`, `PKG_CONFIG_PATH`. Sources are
+  `errand.Git` ( a branch: its newest commit the first time, kept by each machine until `errand setup --update`; `lock = True` writes it ),
+  `errand.Archive` ( fixed by its sha256 ) or a directory of one's own ( built again when it changes ). They are fetched as data are
+  ( ADR 0045 ): a git source is `git+https://…#commit`, which whoever has a way to it makes into an archive of its files, submodules
+  included, without `.git`, so a machine without internet gets it relayed, and Jean Zay keeps no repository's thousands of files.
+  Tidied as an environment: **errand proposes, one removes** ( Hugo: « je préfère qu'errand nous signale … plutôt que le faire
+  directement »; only what is temporary goes by itself ).
+- **loom's kernels stay compiled as a run asks for them**, nothing ahead ( Hugo ), but one node compiles a kernel and the others wait:
+  errand-lib's `DirLock` ( a `mkdir`, sound on NFS and Lustre, with no agent ) in place of `flock`, which does nothing there. Its
+  externals ( Eigen ) come through errand-lib ( `errand.local_path`, by their sha256 ): the copy an environment's `errand.Archive` made,
+  relayed where a node has no internet, and fetched by errand-lib alone without errand ( rather than by their variable, which would not
+  say their version ); its wheels stay a run on three systems, its
+  environments written in this ADR's form, `loom-builders.py` gone.
 
 ## Steps
 

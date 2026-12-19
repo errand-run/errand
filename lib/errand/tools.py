@@ -24,7 +24,10 @@ _CLAUSE  = re.compile( r"\s*(>=|<=|==|!=|>|<|=)?\s*(\d+(?:\.\d+)*)\s*" )
 
 
 class Archive:
-    """Where the site of a tool has it, ready to be unpacked: errand takes the newest version that suits, and writes in the lock which
+    """One file to unpack, fixed by its hash -- the sources of a build, or, put in an environment by itself, its own result ( headers
+    alone ): `errand.Archive( "https://…/eigen-3.4.0.tar.gz", sha256 = "…" )` gives the run `$EIGEN_DIR` ( `name` says another ).
+
+    Or where the site of a tool has it, ready to be unpacked: errand takes the newest version that suits, and writes in the lock which
     it was, its files and their hashes.
 
         errand.Archive( index = "https://…/versions.json" )                           # { version: { "files": [ { os, arch, url, sha256 } ] } }
@@ -32,13 +35,33 @@ class Archive:
 
     `system`, `arch`: the names it has for `macos`, `linux`, `windows`, and for `arm64`, `x86_64`, when they are others."""
 
-    def __init__( self, *, index: str = "", url: str = "", system: dict | None = None, arch: dict | None = None ):
+    def __init__( self, fixed: str = "", *, sha256: str = "", name: str = "", index: str = "", url: str = "", system: dict | None = None,
+                  arch: dict | None = None ):
+        self.fixed, self.url, self.sha256 = bool( fixed ), fixed or url, sha256.lower( )
+        if fixed:
+            if index or url or system or arch:
+                raise ValueError( f"Archive( {fixed!r} ): one file, with its sha256; `index` and `url` are where a tool's site has it" )
+            if not re.fullmatch( r"[0-9a-f]{64}", self.sha256 ):
+                raise ValueError( f"Archive( {fixed!r} ): its sha256, 64 hexadecimal digits ( `shasum -a 256 FILE` )" )
+            self.name = name or _named( fixed )
+            return
         if bool( index ) == bool( url ):
-            raise ValueError( "Archive( ): `index`, or `url`" )
+            raise ValueError( "Archive( ): a file and its sha256, or `index`, or `url`" )
         self.said = { "index": index, "url": url, "system": system, "arch": arch }
+
+    def __repr__( self ):
+        return f"Archive( {self.url!r}, sha256 = {self.sha256[ :12 ]!r}… )" if self.fixed else f"Archive( {self.said!r} )"
 
     def data( self ) -> dict:
         return { k: v for k, v in self.said.items() if v }
+
+
+def _named( url: str ) -> str:
+    """what an archive is called by: the letters its file's name starts with, `eigen` for `eigen-3.4.0.tar.gz`"""
+    m = re.match( r"[A-Za-z][A-Za-z_]*", url.rstrip( "/" ).rsplit( "/", 1 )[ -1 ] )
+    if not m:
+        raise ValueError( f"Archive( {url!r} ): a name, `name = …`, which gives the variable of the run" )
+    return m.group( 0 ).rstrip( "_" )
 
 
 class Tool:

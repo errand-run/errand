@@ -31,6 +31,8 @@ func (s setting) ofLanguage(a layer.Artefact, stack []project.Layer) (ofLanguage
 		return archive{s, a}, true
 	case "Prepare":
 		return prepared{s, a, stack}, true
+	case "Build":
+		return built{s, a, stack}, true
 	}
 	return nil, false
 }

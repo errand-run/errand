@@ -66,6 +66,8 @@ func Artefacts(stack []project.Layer) []Artefact {
 			}
 		case "Archive":
 			out = append(out, Artefact{l, archiveName(l)})
+		case "Build":
+			out = append(out, Artefact{l, builtName(l)})
 		case "Prepare":
 			out = append(out, Artefact{l, "what " + strings.Join(l.Strings("files"), ", ") + " says"})
 		case "Apptainer", "Docker", "Podman":
@@ -229,7 +231,7 @@ func MissingOf(stack []project.Layer) project.Layer {
 func Check(stack []project.Layer) error {
 	for _, l := range stack {
 		switch l.Type() {
-		case "Vars", "Venv", "ModuleLoad", "Wrap", "Uv", "Slurm", "Mpi", "Nix", "Guix", "Preload", "WindowsTools", "Archive", "Prepare", "Prefix":
+		case "Vars", "Venv", "ModuleLoad", "Wrap", "Uv", "Slurm", "Mpi", "Nix", "Guix", "Preload", "WindowsTools", "Archive", "Prepare", "Prefix", "Build":
 		case "Missing": // what this machine lacks to reach the environment: said, rather than nothing declared
 			return ErrDeclared(MissingSays(l))
 		case "Apptainer":

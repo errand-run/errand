@@ -78,6 +78,7 @@ func asLayers(e project.Env, at Place) (project.Env, []project.Layer, error) {
 	if len(a.vars) > 0 {
 		e.Stack = withVars(e.Stack, a.vars)
 	}
+	e.Stack = withBuilds(e.Stack, a.built)
 	e.Asks, e.Without, e.Found, e.UsesCard = nil, a.without, a.found, a.card
 	return e, a.prepare, nil
 }
@@ -90,8 +91,10 @@ type asks struct {
 	card                   bool     // one of its modules makes use of a card, and there is one
 	without                []string // the modules it is made without, and why
 	found                  []string // the programs of the place it takes as they are
+	placeCompiles          bool     // a compiler of the place is taken: it is told where the packages errand installs are
 	modules                []string // the modules of the cluster that give some of them
 	archives, prepare      []project.Layer
+	built                  []project.Layer // what the project builds, after the rest
 }
 
 func settled(said *project.Asks, at Place) (asks, error) {
@@ -106,6 +109,12 @@ func settled(said *project.Asks, at Place) (asks, error) {
 		}
 		if lacks != "" {
 			a.without = append(a.without, t.Said+": no "+lacks)
+			continue
+		}
+		if t.Build != nil {
+			if err := a.builds(t, at); err != nil {
+				return a, err
+			}
 			continue
 		}
 		if err := a.take(t, at); err != nil {
@@ -247,6 +256,9 @@ func direct(name string, a asks) ([]project.Layer, error) {
 			packages[i] = strings.TrimPrefix(p, "conda:")
 		}
 		l["type"], l["packages"] = "Micromamba", anys(packages)
+		if a.placeCompiles {
+			l["compiled_against"] = true
+		}
 	}
 	if len(a.programs) > 0 {
 		l["programs"] = a.programs

@@ -218,3 +218,69 @@ if test( "a lock of directories: one holder at a time; one left by a process tha
         t.join( 5 )
         assert took
         took[ 0 ].__exit__( None, None, None )
+
+
+if test( "a lock of directories: who waits gives up once what it waited for is made; shared holders keep out who takes it alone" ):
+    import threading
+    import time
+    from errand.dirlock import DirLock
+    with tempfile.TemporaryDirectory() as tmp:
+        lock, made = Path( tmp ) / "kernel", Path( tmp ) / "made"
+        first = DirLock( lock, "a kernel" )
+        assert first.acquire()
+        assert DirLock( lock ).holder().startswith( "a kernel on " )
+        gave_up = [ ]
+        t = threading.Thread( target = lambda: gave_up.append( not DirLock( lock ).acquire( until = made.exists ) ) )
+        t.start()
+        time.sleep( .5 )
+        made.mkdir()
+        t.join( 5 )
+        assert gave_up == [ True ]
+        first.release()
+        assert not lock.exists()
+        # two read at once; who writes waits for both
+        order = [ ]
+        def read( name ):
+            with DirLock( lock ).shared():
+                order.append( f"{name} in" )
+                time.sleep( .6 )
+                order.append( f"{name} out" )
+        readers = [ threading.Thread( target = read, args = ( n, ) ) for n in "ab" ]
+        for r in readers:
+            r.start()
+        time.sleep( .3 )
+        with DirLock( lock ):
+            order.append( "write" )
+        for r in readers:
+            r.join()
+        assert order.index( "write" ) == 4 and sorted( order[ :2 ] ) == [ "a in", "b in" ], order
+        assert sorted( p.name for p in Path( tmp ).iterdir() ) == [ "kernel.shared", "made" ]
+
+
+if test( "a file of entries run as a script says that none of them ran" ):
+    import subprocess
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path( tmp ) / "test_x.py"
+        f.write_text( 'from errand import test\n\nif test( "a" ):\n    print( "ran a" )\n' )
+        done = subprocess.run( [ sys.executable, str( f ) ], capture_output = True, text = True, cwd = tmp,
+                               env = { **os.environ, "PYTHONPATH": str( Path( errand.__file__ ).resolve().parent.parent ) } )
+        assert done.returncode == 0 and "ran a" not in done.stdout, done
+        assert "its 1 entry did not run ( errand run 'test_x.py::*' runs them )" in done.stderr, done.stderr
+
+
+if test( "a lock of directories whose holder was killed is taken at once on the same machine" ):
+    import subprocess
+    import time
+    from errand.dirlock import DirLock
+    with tempfile.TemporaryDirectory() as tmp:
+        lock = Path( tmp ) / "l.lock"
+        code = f"from errand.dirlock import DirLock\nimport time\nDirLock( {str( lock )!r} ).acquire()\nprint( 'held', flush = True )\ntime.sleep( 60 )\n"
+        child = subprocess.Popen( [ sys.executable, "-c", code ], stdout = subprocess.PIPE, text = True,
+                                  env = { **os.environ, "PYTHONPATH": str( Path( errand.__file__ ).resolve().parent.parent ) } )
+        assert child.stdout.readline().strip() == "held"
+        child.kill()
+        child.wait()
+        t0 = time.time()
+        with DirLock( lock ):
+            pass
+        assert time.time() - t0 < 5, time.time() - t0

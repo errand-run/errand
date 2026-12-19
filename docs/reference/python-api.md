@@ -207,6 +207,24 @@ Where the library `name` keeps what it makes, created if missing: `$ERRAND_CACHE
 a temporary directory only the user can write in ( one another may write in is refused: what it holds may be run ). A `$ERRAND_CACHES` that
 cannot be written is said on the error output. → [A library's caches](/guide/caching#a-library-s-caches-kept-tidy)
 
+### DirLock
+
+```python
+from errand.dirlock import DirLock
+
+with DirLock( cache / "locks" / name, "building " + name ):      # one at a time, on every machine that sees the directory
+    ...
+lock = DirLock( path, "a kernel" )
+if lock.acquire( until = made.exists, waiting = lambda s: print( f"waiting for {lock.holder()} ({s:.0f} s)" ) ):
+    try: ...
+    finally: lock.release()
+with DirLock( path ).shared(): ...                                   # with others that read; one alone waits for them
+```
+
+A lock that is a directory: `mkdir` is atomic on NFS and Lustre, where `flock` does nothing, and it needs no errand. Its holder
+dates it every 10 s; one silent for 60 s is taken over. errand's own locks are the same, so a download asked by errand and by a
+run is fetched once. `acquire( until = … )` gives up as soon as what it waited for is there.
+
 ### require
 
 ```python
@@ -439,6 +457,21 @@ A module of an environment, of one's own. `Tool( version = None, optional = Fals
 | `prepare` | the command that installs what they say |
 | `finds` | the command that says the version of the one a machine has |
 | `archive` | `errand.Archive( index = … )` or `( url = … )`: where its site has it, ready to be unpacked |
+
+### Build, Git, Archive
+
+```python
+errand.Build( name, sources = …, run = None, needs = [ ], also = { }, native = False )
+errand.Git( url, branch = "", tag = "", commit = "", submodules = False )
+errand.Archive( url, sha256 = "…", name = "" )      # one file; alone in an environment, its own result
+```
+
+What the project builds, as a module of an environment ( [What the project builds](/guide/environments#what-the-project-builds) ). `sources`:
+an `errand.Git`, an `errand.Archive`, or a directory of the project. `run`: the recipe, a script of the project or a command as a list of
+words, started in the sources with `$ERRAND_SOURCES`, `$ERRAND_PREFIX`, `$ERRAND_CPUS`; `None`: the sources are the result. `needs`: modules
+added to the environment for it. `also`: more sources, by where they go inside the first. `native`: `-march=native`, built for the
+processor. The run is given `$<NAME>_DIR` ( `GEOGRAM_DIR` ), the prefix's `bin`, `lib`, `CMAKE_PREFIX_PATH` and `PKG_CONFIG_PATH`.
+`Archive`'s `name` is the one its file's name starts with unless said ( `eigen` ).
 
 ### add_machine, add_partition, machines, checkout, uses
 

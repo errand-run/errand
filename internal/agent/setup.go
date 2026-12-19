@@ -67,6 +67,7 @@ type setting struct {
 	tell          func(map[string]any) // what whoever drives is to know: a resolution for the project's lock
 	force, dryRun bool
 	update        bool                       // resolved again, the latest that suits, in place of what was kept
+	cpus          int                        // what a build takes: the run's processors; 0: this machine's
 	stop          <-chan struct{}            // closed when whoever asked no longer wants it
 	want          func(download.Want) func() // a run's: what this machine has no way to is asked of whoever follows it
 }
@@ -106,7 +107,12 @@ func (s setting) line(text string, out io.Writer) (int, string) {
 // started: a command run from the project's root until it ends, or until whoever asked no longer wants it -> its exit code, what
 // it printed
 func (s setting) started(cmd *exec.Cmd, out io.Writer) (int, string) {
-	cmd.Dir = s.root
+	return s.startedIn(cmd, s.root, out)
+}
+
+// startedIn: the same, from another directory
+func (s setting) startedIn(cmd *exec.Cmd, dir string, out io.Writer) (int, string) {
+	cmd.Dir = dir
 	cmd.SysProcAttr = system.Apart()
 	var said strings.Builder
 	if out != nil {

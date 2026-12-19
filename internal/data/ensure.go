@@ -72,7 +72,7 @@ func Ensure(req Request, h Hooks) (Served, error) {
 	switch a.Scheme {
 	case "file":
 		return seenAsItIs(a, a.Local(), sha)
-	case "http", "https":
+	case "http", "https", "git+https", "git+ssh", "git+file":
 		return ensureURL(a, req, sha, h)
 	}
 	return ensureErrand(a, req, sha, h)

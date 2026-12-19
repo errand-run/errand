@@ -64,3 +64,30 @@ func TestTheCompilerIsTheMachines(t *testing.T) {
 		t.Errorf("in an image: %v %v", types, vars)
 	}
 }
+
+// the machine's compiler is told where the packages errand installs beside it are; errand's own compilers know it already
+func TestTheMachinesCompilerSeesThePackages(t *testing.T) {
+	asked := `{ "tools": [
+		{ "tool": "Cpp", "said": "Cpp( 17 )", "norm": 17, "packages": [ "cxx-compiler" ], "programs": { "CC": "cc", "CXX": "c++" } },
+		{ "tool": "Packages", "said": "Packages( 'tbb-devel' )", "packages": [ "tbb-devel" ] } ] }`
+	against := func(installed []project.Installed) any {
+		got, err := Lower("e", envOf(t, asked), place(Facts{System: "linux", Arch: "x86_64", Installed: installed}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range got.Stack {
+			if l.Type() == "Micromamba" {
+				return l["compiled_against"]
+			}
+		}
+		t.Fatalf("no conda environment: %v", got.Stack)
+		return nil
+	}
+	gcc := project.Installed{Kind: "Compiler", Name: "g++", Path: "/usr/bin/g++", Version: "14.2.0", Cpp: 23, C: 17}
+	if got := against([]project.Installed{gcc}); got != true {
+		t.Errorf("the machine's g++: %v", got)
+	}
+	if got := against(nil); got != nil {
+		t.Errorf("errand's compiler: %v", got)
+	}
+}

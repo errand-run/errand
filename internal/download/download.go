@@ -157,7 +157,7 @@ func proxyOf(environ []string) func(*http.Request) (*url.URL, error) {
 // FetchURL: `raw` into `d/<its hash>/name`, checked against `sha` when given -> its hash. An offlineError when
 // there is no way to it; any other error for a way that led to a refusal, or contents that are not those asked.
 func FetchURL(raw, d, name, sha string, environ []string, progress func(done, total int64)) (string, error) {
-	if surroundingsOf(environ, "ERRAND_NO_INTERNET") != "" && !strings.HasPrefix(raw, "file:") {
+	if surroundingsOf(environ, "ERRAND_NO_INTERNET") != "" && !strings.HasPrefix(raw, "file:") && !strings.HasPrefix(raw, "git+file:") {
 		return "", offlineError{raw + ": this place is said to have no way out ( ERRAND_NO_INTERNET )"}
 	}
 	parts := filepath.Join(d, workDir, "parts")
@@ -166,7 +166,16 @@ func FetchURL(raw, d, name, sha string, environ []string, progress func(done, to
 	}
 	var body io.ReadCloser
 	var total int64
-	if path, ok := strings.CutPrefix(raw, "file://"); ok {
+	from := raw
+	if IsGit(raw) { // ( made here into an archive, then taken as a file )
+		made, err := gitArchive(raw, parts, environ)
+		if err != nil {
+			return "", err
+		}
+		defer os.Remove(made)
+		from = "file://" + made
+	}
+	if path, ok := strings.CutPrefix(from, "file://"); ok {
 		f, err := os.Open(path)
 		if err != nil {
 			return "", fmt.Errorf("%s: %v", raw, err)

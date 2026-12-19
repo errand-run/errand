@@ -44,6 +44,7 @@ _LAZY = {
                        "providers" ), "config" ),
     **dict.fromkeys( ( "Machine", "Partition", "Qemu", "Sudo", "Apt", "Dnf", "Brew", "Compiler" ), "machine" ),
     "when": "condition",
+    **dict.fromkeys( ( "Build", "Git" ), "builds" ),
     **dict.fromkeys( ( "Tool", "Archive", "Python", "C", "Cpp", "Fortran", "Julia", "Rust", "Cuda", "Packages", "Gpu", "Cpu" ), "tools" ),
     **dict.fromkeys( ( "serve", "http", "Server", "ServeError" ), "servers" ),
     **dict.fromkeys( ( "runners", "Runner", "Errand", "Pytest", "Catch2", "Cargo", "Script", "Executable" ), "runner" ),

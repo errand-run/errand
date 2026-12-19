@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -745,7 +746,9 @@ func wrapMamba(l project.Layer, c Command, ctx Context) (Command, error) {
 	} else if ctx.getenv("CONDA_PREFIX") == ref.Prefix {
 		return c, nil // already active: nothing to wrap
 	}
-	told := toldPrograms(Command{under(c.Argv, python), c.Env}, programVars(l, ref.Prefix))
+	vars := programVars(l, ref.Prefix)
+	maps.Copy(vars, compiledAgainst(l, ref.Prefix, ctx))
+	told := toldPrograms(Command{under(c.Argv, python), c.Env}, vars)
 	argv := []string{ref.Exe, "run", "-r", filepath.Join(MambaStore(), "root"), "-p", ref.Prefix}
 	return Command{append(argv, told.Argv...), c.Env}, nil
 }

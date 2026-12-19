@@ -24,6 +24,8 @@ type Toolbox interface {
 	Keep(key string, t layer.LockedTool)
 	// Resolve: the newest version of an archive that suits `wants`, and where each system has it
 	Resolve(key, wants string, a project.Archive) (layer.LockedTool, error)
+	// Commit: the commit of a repository's branch or tag that sources are taken at: the one kept, else its newest, then kept
+	Commit(s project.Source) (string, error)
 }
 
 // tool: one module whose programs are its own, as it is taken on a place
@@ -82,6 +84,10 @@ func ToolKeys(e project.Env, root string) []string {
 		return nil
 	}
 	for _, said := range e.Asks.Tools {
+		if said.Build != nil {
+			out = append(out, buildKeys(*said.Build)...)
+			continue
+		}
 		if said.Archive == nil {
 			continue
 		}

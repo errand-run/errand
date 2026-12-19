@@ -19,7 +19,8 @@ from pathlib import Path
 from . import layers as L, local, marks, runner
 from .machine import Group, Machine, check_name, check_system, check_via
 from .runner import check_zones
-from .tools import Asks, Tool
+from .builds import as_build
+from .tools import Archive, Asks, Tool
 
 CONF_FILE  = "errand-conf.py"
 CONFIG_DIR = "ERRAND_CONFIG_DIR"       # the user's directory, `~/.errand` unless said
@@ -83,6 +84,7 @@ class Env:
     def __init__( self, *said, stack = None, prepare = None, tools = None, needs = None, vars = None, via = None, system = None, **tags ):
         if len( said ) == 1 and isinstance( said[ 0 ], ( list, tuple ) ) and stack is None:
             stack, said = said[ 0 ], ( )
+        said = tuple( as_build( t ) if isinstance( t, Archive ) and t.fixed else t for t in said )   # ( what it unpacks is the result )
         for t in said:
             if not isinstance( t, Tool ):
                 raise TypeError( f"Env( … {t!r} … ): a module, as errand.Python( \"3.13\" )" + ( ": a class, called to make one" if isinstance( t, type ) else "" ) )

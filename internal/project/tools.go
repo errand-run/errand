@@ -31,6 +31,8 @@ type Tool struct {
 	Finds    []string   `json:"finds"`    // the command that says the version of the one a machine has
 	Modules  []string   `json:"modules"`  // the names of the modules of a cluster that give it: julia, cuda
 	Archive  *Archive   `json:"archive"`
+	// of what the project builds
+	Build *BuildSaid `json:"build"`
 }
 
 // Archive: where the site of a tool has it, ready to be unpacked ( `errand.Archive` )

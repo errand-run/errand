@@ -32,6 +32,15 @@ func (s *shelf) Locked(key string) (layer.LockedTool, bool) {
 }
 func (s *shelf) Installed(env, pkg string) string    { return s.installed[env+" "+pkg] }
 func (s *shelf) Keep(key string, t layer.LockedTool) { s.locked[key] = t }
+func (s *shelf) Commit(src project.Source) (string, error) {
+	if kept, ok := s.locked[GitKey(src)]; ok {
+		return kept.Version, nil
+	}
+	s.asked = append(s.asked, GitKey(src))
+	s.locked[GitKey(src)] = layer.LockedTool{Version: "c0ffee0123456789"}
+	return "c0ffee0123456789", nil
+}
+
 func (s *shelf) Resolve(key, wants string, _ project.Archive) (layer.LockedTool, error) {
 	s.asked = append(s.asked, key+": "+wants)
 	s.locked[key] = s.site

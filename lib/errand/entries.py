@@ -127,10 +127,32 @@ def _declare( name, tags, kw, frame ):
     if target is None:
         tags = [ tags ] if isinstance( tags, str ) else list( tags or ( ) )
         collected.append( Entry( name, tags, params, said, frame.f_code.co_filename, line, module, nth ) )
+        if module == "__main__":
+            _say_none_ran( frame.f_code.co_filename )
         return False
     if ( module, line, nth ) != target.site:
         return False
     return Args( results = results, out_dir = out_dir(), **_resolved )
+
+
+_unran = [ ]
+
+
+def _say_none_ran( file: str ):
+    """A file of entries run as a script declares them and runs none: said when it ends, so that it does not pass for having
+    run them ( `errand run x.py` is the script, `errand run 'x.py::*'` its entries )"""
+    if _unran:
+        return
+    import atexit
+    _unran.append( file )
+
+    def said():
+        n = sum( 1 for e in collected if e.module == "__main__" )
+        rel = os.path.relpath( os.path.realpath( file ), os.path.realpath( os.getcwd() ) )
+        name = file if rel.startswith( ".." ) else rel
+        print( f"errand: {name} was run as a script: its {n} entr{'y' if n == 1 else 'ies'} did not run "
+               f"( errand run '{name}::*' runs them )", file = sys.stderr, flush = True )
+    atexit.register( said )
 
 
 def entry( name, tags = None, /, **kw ):

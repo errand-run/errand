@@ -266,6 +266,8 @@ func wrap(l project.Layer, c Command, ctx Context) (Command, error) {
 		return windowsTools(l, c, ctx)
 	case "Archive":
 		return wrapArchive(l, c, ctx)
+	case "Build":
+		return wrapBuild(l, c, ctx)
 	case "Mpi", "Slurm", "Preload", "Prepare":
 		// they wrap nothing: one says how several ranks are started, the other where the work is handed ( agent/ranks.go,
 		// agent/slurm.go read them; `Prepare` is done before: agent/prepared.go )
@@ -318,6 +320,8 @@ func Describe(stack []project.Layer) string {
 			}
 		case "Archive":
 			what = archiveName(l)
+		case "Build":
+			what = "build:" + builtName(l)
 		case "Prepare":
 			what = strings.Join(l.Strings("files"), ", ")
 		case "Venv":

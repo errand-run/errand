@@ -64,8 +64,13 @@ func Parse(raw string) (Address, error) {
 		}
 		a.Machine, a.Path = machine, cleanPath("/"+p)
 		return a, nil
-	case "s3", "ssh", "git+https", "git+ssh":
-		return a, fmt.Errorf("%s: %s:// is not one errand reads yet ( errand://, http(s)://, file:// )", raw, a.Scheme)
+	case "git+https", "git+ssh", "git+file": // a commit of a repository, fetched as an archive of its files ( download.gitArchive )
+		if _, err := download.ParseGit(raw); err != nil {
+			return a, err
+		}
+		return a, nil
+	case "s3", "ssh":
+		return a, fmt.Errorf("%s: %s:// is not one errand reads yet ( errand://, http(s)://, git+https://, file:// )", raw, a.Scheme)
 	}
 	return a, fmt.Errorf("%s: %s:// is not an address errand reads ( errand://, http(s)://, file:// )", raw, a.Scheme)
 }
@@ -81,6 +86,9 @@ func cleanPath(p string) string {
 func (a Address) Name() string {
 	if a.Scheme == "http" || a.Scheme == "https" {
 		return download.NameFromURL(a.Raw)
+	}
+	if download.IsGit(a.Raw) {
+		return download.GitName(a.Raw)
 	}
 	if n := path.Base(a.Path); n != "/" && n != "." {
 		return n

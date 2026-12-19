@@ -96,6 +96,7 @@ func (a *asks) compiledBy(t tool, program, dir, version string) {
 		}
 		return filepath.Join(dir, p)
 	}
+	a.placeCompiles = true
 	delete(a.programs, "CC")
 	a.vars["CC"] = at(f.c)
 	if t.Tool.Tool == "Cpp" {

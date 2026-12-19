@@ -195,6 +195,47 @@ everywhere, `errand.project( lock = True )`: what an environment comes to is wri
 after another keeps those versions wherever it can, the same Python, the same packages; to take newer ones, `--update`, or remove the file.
 A list of layers, as above, says the same by hand. [ADR 0057](/adr/0057-a-project-says-what-it-needs-a-machine-what-it-allows).
 
+### What the project builds
+
+A library no catalogue has, or one you want built for the processor it runs on, is a need of the environment like any other:
+
+```python
+GEOGRAM = errand.Build( "geogram",
+    sources = errand.Git( "https://github.com/BrunoLevy/geogram.git", submodules = True ),
+    needs   = [ errand.Cpp( 17 ), errand.Packages( "cmake" ) ],
+    run     = "scripts/build_geogram.sh",
+    native  = True )
+EIGEN = errand.Archive( "https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz", sha256 = "8586084f…" )
+
+errand.add_env( "bench", errand.Python( "3.13" ), GEOGRAM, EIGEN )
+```
+
+```sh
+#!/bin/sh -e
+# scripts/build_geogram.sh: started in the sources
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX="$ERRAND_PREFIX" -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j "$ERRAND_CPUS" --target install
+```
+
+errand knows no build tool: it fetches the sources, then runs your recipe ( a script of the project, or a command as a list of words )
+in them, before the run that needs it, on the machine of the run. The recipe is given `$ERRAND_SOURCES`, `$ERRAND_PREFIX` ( where to
+install ), `$ERRAND_CPUS`, and the environment's own compiler and packages, with the build's `needs` added to them: what is built links
+what the run loads. `native = True` adds `-march=native` to `$CFLAGS` and `$CXXFLAGS`, and builds again for another processor.
+
+The run is given `$GEOGRAM_DIR`, the prefix, whose `bin` is on the `PATH`, whose `lib` is where libraries are looked for, and which is in
+`CMAKE_PREFIX_PATH` and `PKG_CONFIG_PATH`. An `errand.Archive( url, sha256 = … )` alone in an environment is its own result:
+`$EIGEN_DIR` is what it unpacks to.
+
+Sources are `errand.Git( url, branch = …, tag = …, commit = …, submodules = … )`, `errand.Archive( url, sha256 = … )`, or a directory
+of the project ( `sources = "vendor/geogram"` ), built again when its files change; `also = { "sub/dir": errand.Git( … ) }` puts more
+inside the first. A branch is taken at its newest commit the first time, and kept by each machine until `errand setup --update`;
+`errand.project( lock = True )` writes the commit in `errand-envs.lock`. A machine with no internet gets the sources through one that
+has it, as an archive of the commit, submodules included, without `.git`.
+
+A build is named by everything that defines it: its sources, its recipe's contents, the environment, the compiler, the processor when
+it is native. It is built once and never changed: one run builds, the others wait, and two nodes alike share it. `errand caches` shows
+the builds, and proposes those no run used for a while; it removes nothing by itself.
+
 ## Machines
 
 Where work runs is written once, for whoever uses the machine, in your own file:
