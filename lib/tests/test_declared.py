@@ -313,3 +313,20 @@ if test( "a machine is how it is reached: an Ssh first, and nothing that says wh
     refused( lambda: C.machines.__setitem__( "m", [ ] ), "list of layers", kind = TypeError )
     refused( lambda: C.machines.__setitem__( "a b", [ errand.Ssh( host = "h" ) ] ), "a name of letters" )
     C.reset()
+
+if test( "an image is named once and asked for by its name: its setup is read into the declaration, its processor from the base's name" ):
+    with project( 'import errand\n'
+                  'errand.add_image( "manylinux", base = "quay.io/pypa/manylinux_2_28_x86_64", setup = "setup.sh" )\n'
+                  'errand.add_image( "mine", base = "docker://ubuntu:24.04", setup = [ "apt-get update", "apt-get -y install tree" ], arch = "arm64" )\n'
+                  'errand.add_env( "w", errand.Python( "3.13" ), via = "manylinux" )\n' ) as root:
+        ( root / "setup.sh" ).write_text( "dnf -y install tree\n" )
+        doc = json.loads( json.dumps( D.document( root ) ) )
+        assert doc[ "images" ] == { "manylinux": { "base": "quay.io/pypa/manylinux_2_28_x86_64", "setup": "dnf -y install tree\n", "arch": "x86_64" },
+                                    "mine": { "base": "docker://ubuntu:24.04", "setup": "apt-get update\napt-get -y install tree\n", "arch": "arm64" } }, doc[ "images" ]
+        assert doc[ "envs" ][ "w" ][ "asks" ][ "via" ] == "manylinux"
+        assert str( root / "setup.sh" ) in [ f[ "path" ] for f in doc[ "files" ] ], "a setup that changes is a declaration that changes"
+    refused( lambda: errand.add_image( "image", base = "x" ), "a word `via` has" )
+    refused( lambda: errand.add_image( "m", base = "" ), "the image it starts from" )
+    refused( lambda: errand.add_image( "m", base = "x", arch = "sparc" ), "'x86_64' or 'arm64'" )
+    refused( lambda: errand.Env( errand.Python( "3.13" ), via = "a b" ), "the name of an image" )
+    C.reset()

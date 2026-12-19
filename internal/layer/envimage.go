@@ -33,18 +33,22 @@ func environmentOf(l project.Layer) (project.Layer, bool) {
 	return nil, false
 }
 
-// madeByErrand: whether errand makes the image of the layer -- from a recipe, or of an environment
+// madeByErrand: whether errand makes the image of the layer -- from a recipe, of an environment, or of a base one names
 func madeByErrand(l project.Layer) bool {
 	_, ofEnvironment := environmentOf(l)
-	return l.Type() == "Apptainer" && (l.String("recipe") != "" || ofEnvironment)
+	return l.Type() == "Apptainer" && (l.String("recipe") != "" || ofEnvironment || isBase(l))
 }
 
 // environmentSteps: the lines that make the image of the environment the build runs in, at `target` -- its recipe written there,
 // since the place of the environment is known only where it is built
-func environmentSteps(target string, build func(out, from string) string) []string {
+func environmentSteps(target, base string, build func(out, from string) string) []string {
 	def := target + ".def"
 	prefix := `${CONDA_PREFIX:-$( cd "$( dirname "$( command -v python )" )/.." && pwd )}`
-	write := "mkdir -p " + Quote(filepath.Dir(target)) + ` && p="` + prefix + `" && printf '%s\n' 'Bootstrap: docker' ` + Quote("From: "+imageBase) + ` '' '%files' "    $p" '' '%post' ` +
+	bootstrap := "printf '%s\\n' 'Bootstrap: docker' " + Quote("From: "+imageBase)
+	if base != "" { // the image of a base one names, made on this machine first
+		bootstrap = "printf '%s\\n' 'Bootstrap: localimage' " + Quote("From: "+base)
+	}
+	write := "mkdir -p " + Quote(filepath.Dir(target)) + ` && p="` + prefix + `" && ` + bootstrap + ` '' '%files' "    $p" '' '%post' ` +
 		`"    mkdir -p ` + filepath.Dir(ImageEnv) + ` && ln -sfn $p ` + ImageEnv + `" > ` + Quote(def)
 	return []string{write + " && " + build(target, def) + " && rm -f " + Quote(def)}
 }

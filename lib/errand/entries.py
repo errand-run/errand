@@ -139,8 +139,8 @@ _unran = [ ]
 
 
 def _say_none_ran( file: str ):
-    """A file of entries run as a script declares them and runs none: said when it ends, so that it does not pass for having
-    run them ( `errand run x.py` is the script, `errand run 'x.py::*'` its entries )"""
+    """A file of entries run as a script declares them and runs none: said when it ends, and it fails, so that it does not pass
+    for having run them ( `errand run x.py` is the script, `errand run 'x.py::*'` its entries; Hugo )"""
     if _unran:
         return
     import atexit
@@ -152,6 +152,8 @@ def _say_none_ran( file: str ):
         name = file if rel.startswith( ".." ) else rel
         print( f"errand: {name} was run as a script: its {n} entr{'y' if n == 1 else 'ies'} did not run "
                f"( errand run '{name}::*' runs them )", file = sys.stderr, flush = True )
+        sys.stdout.flush()
+        os._exit( 1 )                           # ( a run that tested nothing has not passed )
     atexit.register( said )
 
 

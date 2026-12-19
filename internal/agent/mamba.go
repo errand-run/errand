@@ -377,7 +377,7 @@ func (s setting) resolve(exe string, d layer.Declaration, m layer.Machine, kept 
 }
 
 func (s setting) resolveAs(exe string, d layer.Declaration, m layer.Machine, kept layer.Versions) (layer.Resolution, error) {
-	r := layer.Resolution{Platform: m.Platform, Cuda: m.HasCuda(), Resolved: time.Now().Format("2006-01-02") + " on " + queue.Host()}
+	r := layer.Resolution{Platform: m.Platform, Within: s.withinID, Cuda: m.HasCuda(), Resolved: time.Now().Format("2006-01-02") + " on " + queue.Host()}
 	scratch := filepath.Join(layer.MambaStore(), "tmp", fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()))
 	defer os.RemoveAll(scratch)
 	args := []string{"create", "--dry-run", "--json", "--no-rc", "-y", "-r", mambaRoot(), "-p", filepath.Join(scratch, "env"), "--override-channels"}
@@ -687,6 +687,9 @@ func (s setting) ensureMamba(a layer.Artefact) error {
 				res, locked = rec.Res, true
 			}
 		}
+	}
+	if locked && res.Within != s.withinID { // made outside the image it is asked inside, or inside another: not this one
+		res, locked = layer.Resolution{}, false
 	}
 	rec, built := storeRecord{}, false
 	if locked {

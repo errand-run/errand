@@ -241,12 +241,18 @@ def document( root: Path ) -> dict:
         machines[ at ] = w.stack( layers, f"machines.{at}", None )[ 0 ]
         if offer:
             offers[ at ] = w.value( offer, f"machines.{at}" )
+    images = { }
+    for name, image in config.images.items():
+        script, path = image.script()
+        if path is not None:
+            files.append( { **seen( path, root ), "path": str( path ) } )
+        images[ name ] = { "base": image.base, **( { "setup": script } if script else { } ), **( { "arch": image.arch } if image.arch else { } ) }
     return { "v": V, "writer": WRITER, "errand": errand.__version__, "root": str( root ),
              "files": files, "settings": w.value( dataclasses.asdict( config.settings ), "settings" ),
              "default_env": errand._default_env, "default_run": errand._default_run, "lock": getattr( errand, "_lock", False ),
              "local_store": local_store( w, errand.local_store ),
              "first_env": own[ 0 ] if own else None,      # the default, when none is named: the project's own first
-             "envs": envs, "machines": machines, "machine_order": list( machines ), "offers": offers, "checkouts": [ { "path": p, "name": n } for p, n in config.checkouts.items() ],
+             "envs": envs, "images": images, "machines": machines, "machine_order": list( machines ), "offers": offers, "checkouts": [ { "path": p, "name": n } for p, n in config.checkouts.items() ],
              "uses": list( config.used ), "values": { k: plain( v ) for k, v in local.values().items() if plain( v ) is not None },
              "runners": { name: w.runner( name, r ) for name, r in runner.runners.items() }, "not_data": w.not_data }
 

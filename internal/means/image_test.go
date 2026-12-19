@@ -2,6 +2,7 @@ package means
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/errand-run/errand/internal/layer"
@@ -56,4 +57,46 @@ func TestAnEnvironmentInAnImage(t *testing.T) {
 		t.Error("an image on macOS")
 	}
 	mac.Images.Command = ""
+}
+
+// an image one names: its base made first, the environment built inside it, the image made from it; not where its processor is not
+func TestAnEnvironmentInANamedImage(t *testing.T) {
+	lmo := place(Facts{System: "linux", Arch: "x86_64", Internet: true, Images: "apptainer"}, "lmo")
+	named := map[string]project.Image{"manylinux": {Base: "quay.io/pypa/manylinux_2_28_x86_64", Setup: "dnf -y install tree\n", Arch: "x86_64"}}
+	lmo.Images = Imaging{Named: named, Builder: func(Facts) (Builder, error) { return Builder{Name: "lmo", Reach: []project.Layer{{"type": "Ssh", "host": "lmo"}}}, nil }}
+	env := envOf(t, tools(`{ "tool": "Python", "python": "3.13", "pip": [ "numpy" ] }`))
+	env.Asks.Via = "manylinux"
+	got, err := Lower("wheels", env, lmo)
+	if err != nil || !got.InImage || got.Image != "manylinux" {
+		t.Fatalf("%v %q %v", got.InImage, got.Image, err)
+	}
+	if got, err = Carried("wheels", got, lmo); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(got.Stack, func(l project.Layer) bool { return l.Type() == "Apptainer" })
+	image := got.Stack[i]
+	base, _ := image["base_image"].(map[string]any)
+	baked := image["environment"].(map[string]any)
+	if base["base"] != "quay.io/pypa/manylinux_2_28_x86_64" || base["setup"] != "dnf -y install tree\n" || !reflect.DeepEqual(baked["within"], base) {
+		t.Errorf("the image: %v", image)
+	}
+	built := image["build_on"].([]any)
+	if last := built[len(built)-1].(map[string]any); !reflect.DeepEqual(last["within"], base) {
+		t.Errorf("not built inside the base: %v", last)
+	}
+	// the command names it too; another processor, an image unknown: refused
+	env.Asks.Via = ""
+	lmo.Images.Command = "manylinux"
+	if got, err := Lower("wheels", env, lmo); err != nil || got.Image != "manylinux" {
+		t.Errorf("--via manylinux: %q %v", got.Image, err)
+	}
+	arm := lmo
+	arm.Facts = func() (Facts, error) { return Facts{System: "linux", Arch: "arm64", Internet: true, Images: "apptainer"}, nil }
+	if _, err := Lower("wheels", env, arm); err == nil || !Unsuited(err) {
+		t.Errorf("an x86_64 image on arm64: %v", err)
+	}
+	lmo.Images.Command = "other"
+	if _, err := Lower("wheels", env, lmo); err == nil {
+		t.Error("an image nobody declared")
+	}
 }

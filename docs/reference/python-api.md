@@ -473,6 +473,18 @@ added to the environment for it. `also`: more sources, by where they go inside t
 processor. The run is given `$<NAME>_DIR` ( `GEOGRAM_DIR` ), the prefix's `bin`, `lib`, `CMAKE_PREFIX_PATH` and `PKG_CONFIG_PATH`.
 `Archive`'s `name` is the one its file's name starts with unless said ( `eigen` ).
 
+### add_image, images
+
+```python
+errand.add_image( "manylinux", base = "quay.io/pypa/manylinux_2_28_x86_64", setup = "recipes/setup.sh" )   # or setup = [ "dnf -y install tree" ]
+errand.add_env( "wheels", errand.Python( "3.13" ), via = "manylinux" )                                  # or `errand run --via manylinux`
+```
+
+An image environments are put in, named: `base` ( a registry's name, `docker://…`, or a `.sif` of the machine ), `setup` run as root in
+it ( a script, from the file that declares the image, or commands ), `arch` when the base's name does not say it. The environment is
+built inside the image of the base, then put in an image made from it. `via` is `"direct"`, `"image"` ( errand's own base ) or such a
+name; `errand.images` holds them.
+
 ### add_machine, add_partition, machines, checkout, uses
 
 ```python

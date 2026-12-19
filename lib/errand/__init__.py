@@ -41,7 +41,8 @@ local_store = None
 _LAZY = {
     "main": "launcher",
     **dict.fromkeys( ( "configure", "project", "checkout", "uses", "Env", "add_env", "envs", "add_machine", "add_partition", "machines",
-                       "providers" ), "config" ),
+                       "images", "providers" ), "config" ),
+    **dict.fromkeys( ( "add_image", "Image" ), "images" ),
     **dict.fromkeys( ( "Machine", "Partition", "Qemu", "Sudo", "Apt", "Dnf", "Brew", "Compiler" ), "machine" ),
     "when": "condition",
     **dict.fromkeys( ( "Build", "Git" ), "builds" ),
@@ -58,7 +59,8 @@ __all__ = [ "Args", "Lin", "Log", "Param", "Skipped", "Static", "bench", "build_
 
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:                # the same names, for whoever cannot follow `__getattr__`
-    from .config import Env, add_env, add_machine, add_partition, checkout, envs, machines, project, providers, uses
+    from .config import Env, add_env, add_machine, add_partition, checkout, envs, images, machines, project, providers, uses
+    from .images import Image, add_image
     from .launcher import main
     from .machine import Apt, Brew, Compiler, Dnf, Machine, Partition, Qemu, Sudo
     from .condition import when

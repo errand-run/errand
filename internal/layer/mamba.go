@@ -324,6 +324,7 @@ type LockedDecl struct {
 type Resolution struct {
 	ID         string   `json:"id"`
 	Platform   string   `json:"platform"`         // "" for uv: one resolution for every platform ( `--universal` )
+	Within     string   `json:"within,omitempty"` // the image it is built inside, by what makes it ( `errand.add_image` )
 	Python     string   `json:"python,omitempty"` // for uv: the interpreter's exact version
 	Cuda       bool     `json:"cuda"`             // whether `__cuda` was there to resolve with
 	Requires   []string `json:"requires"`         // what its packages need of a machine ( their `depends` on virtual packages )
@@ -343,6 +344,9 @@ type PipPin struct {
 func (r *Resolution) Identify() {
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\x00%v\x00%s\x00", r.Platform, r.Cuda, r.Python)
+	if r.Within != "" {
+		fmt.Fprintf(h, "within %s\x00", r.Within)
+	}
 	for _, c := range r.Conda {
 		fmt.Fprintf(h, "%s\x00", c)
 	}

@@ -70,6 +70,8 @@ type setting struct {
 	cpus          int                        // what a build takes: the run's processors; 0: this machine's
 	stop          <-chan struct{}            // closed when whoever asked no longer wants it
 	want          func(download.Want) func() // a run's: what this machine has no way to is asked of whoever follows it
+	within        []string                   // what its commands are run through: an image they are inside ( `errand.add_image` )
+	withinID      string                     // that image, by what makes it: part of what is built inside it
 }
 
 // kept: the versions a lock has for an environment already, which a new resolution keeps where it can; none when updating
@@ -89,6 +91,9 @@ func (s setting) ctx() layer.Context {
 // line: a line of shell run from the project's root, in the surroundings given -> its exit code, what it printed
 func (s setting) line(text string, out io.Writer) (int, string) {
 	cmd := exec.Command("sh", "-c", text)
+	if len(s.within) > 0 {
+		cmd = exec.Command(s.within[0], append(append(s.within[1:len(s.within):len(s.within)], "sh", "-c"), text)...)
+	}
 	if layer.OnWindows {
 		var err error
 		if cmd, err = s.commandOf(text, out); err != nil {
@@ -509,6 +514,7 @@ func ensure(stack []project.Layer, s setting) error {
 			continue
 		}
 		if layer.StoreOwned(a.Layer) { // errand's, in its store ( ADR 0044 )
+			s := s.insideOf(a.Layer)
 			ensure := s.ensureMamba
 			if a.Layer.Type() == "Uv" {
 				ensure = s.ensureUv

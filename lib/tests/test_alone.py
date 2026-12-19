@@ -257,14 +257,14 @@ if test( "a lock of directories: who waits gives up once what it waited for is m
         assert sorted( p.name for p in Path( tmp ).iterdir() ) == [ "kernel.shared", "made" ]
 
 
-if test( "a file of entries run as a script says that none of them ran" ):
+if test( "a file of entries run as a script says that none of them ran, and fails" ):
     import subprocess
     with tempfile.TemporaryDirectory() as tmp:
         f = Path( tmp ) / "test_x.py"
         f.write_text( 'from errand import test\n\nif test( "a" ):\n    print( "ran a" )\n' )
         done = subprocess.run( [ sys.executable, str( f ) ], capture_output = True, text = True, cwd = tmp,
                                env = { **os.environ, "PYTHONPATH": str( Path( errand.__file__ ).resolve().parent.parent ) } )
-        assert done.returncode == 0 and "ran a" not in done.stdout, done
+        assert done.returncode == 1 and "ran a" not in done.stdout, done
         assert "its 1 entry did not run ( errand run 'test_x.py::*' runs them )" in done.stderr, done.stderr
 
 

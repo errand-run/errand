@@ -49,7 +49,8 @@ type Env struct {
 	Without  []string       `json:"-"`    // the modules it was made without there, and why
 	Found    []string       `json:"-"`    // the programs of that place it takes as they are
 	UsesCard bool           `json:"-"`    // it can use a card, and there is one
-	InImage  bool           `json:"-"`    // its environment goes there in an image errand makes ( `means.Carried` )
+	InImage  bool           `json:"-"`
+	Image    string         `json:"-"`    // the image it goes in, one named ( `errand.add_image` ); "": errand's own    // its environment goes there in an image errand makes ( `means.Carried` )
 	Cards    int            `json:"-"`    // how many there are, for a run that takes as many as it can
 	Stack    []Layer        `json:"stack"`
 	Prepare  []Layer        `json:"prepare"`
@@ -112,6 +113,7 @@ type Document struct {
 	Lock         bool               `json:"lock"`        // `errand.project( lock = True )`: the versions in `errand-envs.lock`, the same everywhere
 	LocalStore   string             `json:"local_store"` // `errand.local_store`, as said ( ADR 0050 ); "": ~/.cache/errand
 	Envs         map[string]Env     `json:"envs"`
+	NamedImages  map[string]Image   `json:"images"`        // the images one names, by name ( `errand.add_image`, ADR 0057 )
 	Machines     map[string][]Layer `json:"machines"`      // where work can run, by name ( ADR 0052 ): machines, and nodes
 	MachineOrder []string           `json:"machine_order"` // their names as declared, in that order
 	Offers       map[string]Offer   `json:"offers"`        // what is said of those that are an `errand.Machine` ( ADR 0057 )

@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import layers as L, local, marks, runner
+from .images import Images
 from .machine import Group, Machine, check_name, check_system, check_via
 from .runner import check_zones
 from .builds import as_build
@@ -330,6 +331,7 @@ _said: dict = { }              # the directories whose file calls `project`
 settings = Settings()
 envs     = Envs()
 machines = Machines()
+images   = Images()
 # What declares environments before the project does: functions of the project's root that fill `envs`. An installed package
 # declares one under the entry point group `errand.envs`. They run before the project's own file, which can then redefine what they
 # declared, and after the user's and those above, whose values they may read. One that reads files of its own answers their paths: a document kept of
@@ -351,6 +353,7 @@ def reset( ):
     vars( errand ).pop( "default_env", None ), vars( errand ).pop( "default_run", None )
     envs.clear()
     machines.clear()
+    images.clear()
     checkouts.clear()
     used.clear()
     _said.clear()

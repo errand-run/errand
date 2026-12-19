@@ -33,8 +33,10 @@ VIA = ( "direct", "image" )
 
 
 def check_via( via, where: str ):
-    if via is not None and via not in VIA:
-        raise ValueError( f"{where}( via = {via!r} ): how errand puts an environment there, {' or '.join( map( repr, VIA ) )}" )
+    """`direct`, `image`, or the name of an image one declares ( `add_image`, which may come later in the files )"""
+    if via is not None and ( not isinstance( via, str ) or via not in VIA and not NAME.fullmatch( via ) ):
+        raise ValueError( f"{where}( via = {via!r} ): how errand puts an environment there, {' or '.join( map( repr, VIA ) )}, "
+                          f"or the name of an image of `errand.add_image`" )
 
 
 @dataclass

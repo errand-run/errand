@@ -177,6 +177,9 @@ func carryOne(t *reach.Term, doc *project.Document, dest *reach.HostSpec, l *rea
 	if dest == nil && !building && filepath.Clean(builderImage) == filepath.Clean(destImage) {
 		return l, nil // one machine, one place: made where it is used
 	}
+	if building && dest != nil && reach.HostOf(builder.Stack[0]).Host == dest.Host && path.Clean(builderImage) == path.Clean(destImage) {
+		return l, nil // made by the machine it is used on, where it is used
+	}
 	stage := filepath.Join(doc.OutputsDir(), "state", "carry", w.Slug)
 	if err := os.MkdirAll(stage, 0o755); err != nil { // kept until the image is where it goes: what a cut left is taken up
 		return l, err

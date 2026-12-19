@@ -59,6 +59,9 @@ func containerName(l project.Layer) string {
 		if _, ok := environmentOf(l); ok {
 			return "image:" + l.String("name")
 		}
+		if isBase(l) {
+			return "image:" + l.String("name") + " ( " + l.String("base") + " )"
+		}
 		if l.String("image") == "" {
 			return "apptainer:" + filepath.Base(l.String("recipe"))
 		}
@@ -89,6 +92,8 @@ func ImageOf(l project.Layer, root string) string {
 	stem := strings.TrimSuffix(filepath.Base(recipe), filepath.Ext(recipe))
 	if _, ok := environmentOf(l); ok {
 		stem = l.String("name")
+	} else if isBase(l) {
+		stem = l.String("name") + "-base"
 	} else if recipe == "" || strings.Contains(recipe, "://") {
 		return ""
 	}
@@ -187,7 +192,7 @@ func recipeSources(root, recipe string, apptainer bool) []string {
 // and where it is built ( `scratch`, `fakeroot` ) do not change what comes out, and are not here.
 func (a Artefact) containerFields() []string {
 	if a.Layer.Type() == "Apptainer" { // ( not where it goes: an image moved is the same image )
-		return []string{"type", "recipe", "pip", "build_flags", "environment"}
+		return []string{"type", "recipe", "pip", "build_flags", "environment", "base", "setup", "base_image"}
 	}
 	return []string{"type", "image", "recipe", "pip", "engine"}
 }
@@ -394,14 +399,20 @@ func (a Artefact) containerSteps(root string) []string {
 		}
 		if scratch := l.String("scratch"); scratch != "" {
 			line = "mkdir -p " + Quote(scratch) + " && APPTAINER_TMPDIR=" + Quote(scratch) + " APPTAINER_CACHEDIR=" + Quote(scratch) + " " + line
-		} else if _, ok := environmentOf(l); ok {
+		} else if _, ok := environmentOf(l); ok { // ( not a base: its layers keep attributes an unprivileged unpacking cannot write on lmo's ext4, which a tmpfs takes )
 			line = "mkdir -p " + scratchOfEnvironment + " && APPTAINER_TMPDIR=" + scratchOfEnvironment + " " + line
 		}
 		return prefix + " && " + line
 	}
 	var steps []string
 	if _, ok := environmentOf(l); ok {
-		steps = environmentSteps(target, build)
+		from := ""
+		if base, ok := l["base_image"].(map[string]any); ok { // made on this machine just before, beside: its store of images, whoever's path is said
+			from = filepath.Join(filepath.Dir(image), filepath.Base(ImageOf(project.Layer(base), root)))
+		}
+		steps = environmentSteps(target, from, build)
+	} else if isBase(l) {
+		steps = baseSteps(target, l, build)
 	} else {
 		steps = []string{build(target, recipe)}
 	}

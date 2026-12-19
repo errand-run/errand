@@ -130,7 +130,7 @@ if test( "a machine is refused where it is written: what it is reached by, what 
     refused( lambda: errand.add_machine( "h", hardware = errand.Cpu( 4 ) ), "a list", kind = TypeError )
     refused( lambda: errand.add_machine( "h", tools = [ errand.Singularity( image = "x.sif" ) ] ), "which image is errand's" )
     refused( lambda: errand.add_machine( "h", tools = [ errand.Singularity( install = "idrcontmgr cp {image}" ) ] ), "the two together" )
-    refused( lambda: errand.add_machine( "h", via = "sif" ), "'direct' or 'image'" )
+    refused( lambda: errand.add_machine( "h", via = "a sif" ), "the name of an image" )
     refused( lambda: errand.add_machine( "h", tools = [ errand.Apptainer( build = "root" ) ] ), "'fakeroot' or 'sudo' or 'none'" )
     refused( lambda: errand.add_machine( "h", tools = [ "apt" ] ), "errand.Apt()", kind = TypeError )
     refused( lambda: errand.Module( "cuda/12.8.0", provides = errand.Cuda( "12.8" ) ), "a list of modules", kind = TypeError )

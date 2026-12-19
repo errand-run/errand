@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/errand-run/errand/internal/means"
@@ -11,23 +12,25 @@ import (
 // imaging: what is said of images for the place of an environment: by the command, by the machine; and, for a machine one reaches,
 // who makes them for it ( ADR 0057 )
 func (s *survey) imaging(env project.Env, offer project.Offer) means.Imaging {
-	out := means.Imaging{Command: s.via, Machine: offer.Via, Tool: offer.ImageTool}
+	out := means.Imaging{Command: s.via, Machine: offer.Via, Tool: offer.ImageTool, Named: s.doc.NamedImages}
 	if hostOf(env) != nil {
 		out.Builder = func(f means.Facts) (means.Builder, error) { return s.builder(env.Place, f) }
 	}
 	return out
 }
 
-// builder: the first of one's machines, as they are declared, that makes images for a place of these facts: of its system and
-// processor, with the internet and a program that builds images, and not one that says it makes none. Not a front, where nothing
-// runs, nor a node behind a scheduler, nor the place itself
+// builder: the place itself when it makes images, else the first of one's machines, as they are declared, that makes images for a
+// place of these facts: of its system and processor, with the internet and a program that builds images, and not one that says it
+// makes none. Not a front, where nothing runs, nor a node behind a scheduler
 func (s *survey) builder(place string, f means.Facts) (means.Builder, error) {
 	var why []string
-	for _, name := range s.doc.MachineOrder {
+	order := append([]string{place}, slices.DeleteFunc(slices.Clone(s.doc.MachineOrder), func(n string) bool { return n == place })...)
+	for _, name := range order {
 		offer, declared := s.doc.Offers[name]
-		switch {
-		case name == place:
+		if _, known := s.doc.Machines[name]; !known {
 			continue
+		}
+		switch {
 		case declared && (!offer.Runs() || offer.Kind != "" || offer.Builds != nil && !*offer.Builds):
 			continue
 		}

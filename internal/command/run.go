@@ -178,8 +178,8 @@ func parseRun(args []string) (runOptions, error) {
 				o.on = append(o.on, more...)
 			}
 		case name == "--via":
-			if o.via, err = take(); err == nil && o.via != "image" && o.via != "direct" {
-				err = fmt.Errorf("--via %s: image, or direct", o.via)
+			if o.via, err = take(); err == nil && o.via == "" {
+				err = fmt.Errorf("--via: image, direct, or the name of an image of `errand.add_image`")
 			}
 		case name == "--system":
 			if o.system, err = take(); err == nil && o.system != "windows" {

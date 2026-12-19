@@ -221,6 +221,14 @@ in what order a command is wrapped. They are no more what one writes.
 - **`module` is read by bash** ( `bash -lc` ): on Debian `sh` is dash, which cannot read the modules' profile ( cinaps's nodes ).
 - **What was read of a project is kept for one errand's Python only**, known by its contents: a module says its packages there, so the
   same file can mean something else to the next errand. Before it, loom kept clang 21 after the line above was corrected.
+- **An image one names** ( Hugo, 19/12: « on pourrait décrire de façon optionnelle des images nommées comme on décrit des machines » ):
+  `errand.add_image( "manylinux", base = …, setup = "recipes/setup.sh" )`, then `via = "manylinux"` or `--via manylinux`. The setup is a
+  script of the project or a list of commands, run as root, read into the declaration. **The environment is built inside the base**
+  ( Hugo: « plus fidèle, mais il y a tout de même le cache en commun » ): its commands run through `apptainer exec` of the base's image,
+  which sees the store and the caches of the tools at their paths; it is named with that image, so one built outside is not taken for it.
+  The image of the environment is made from the base's. The processor is read in the base's name, else said; none is emulated. The place
+  makes its own images when it can. The base is unpacked in `/tmp`: manylinux's layers carry attributes an unprivileged apptainer
+  cannot write on lmo's ext4 ( « unpriv.lsetxattr: invalid argument » ), which a tmpfs takes.
 - **What a project builds is a need of its environment** ( Hugo, three rounds, 19/12 ), like a package nobody provides:
 
       GEOGRAM = errand.Build( "geogram", sources = errand.Git( "https://github.com/BrunoLevy/geogram.git", submodules = True ),

@@ -55,7 +55,7 @@ func asLayers(e project.Env, at Place) (project.Env, []project.Layer, error) {
 		return e, nil, nil
 	}
 	var err error
-	if e.InImage, err = inImage(e.Asks.Via, at); err != nil {
+	if e.InImage, e.Image, err = inImage(e.Asks.Via, at); err != nil {
 		return e, nil, err
 	}
 	at.inImage = e.InImage

@@ -366,6 +366,27 @@ add_machine( "jz", access = Ssh( hostname = "jean-zay.idris.fr" ), store = "$WOR
 `module`: what `module load` makes it, loaded before the scheduler; `install`, a command run once the image is there; `run_from`, the
 directory a site runs images from. A run that has a card is given it ( `--nv` ).
 
+#### An image of one's own
+
+Errand's image starts from a Debian with nothing else. One that must start from another base is named, as a machine is, in your file or
+the project's, and asked for by its name:
+
+```python
+errand.add_image( "manylinux", base = "quay.io/pypa/manylinux_2_28_x86_64", setup = "recipes/manylinux-setup.sh" )
+errand.add_env( "wheels", errand.Python( "3.13", pip = [ "numpy" ] ), via = "manylinux" )
+```
+
+```bash
+errand run --env wheels --on lmo build.sh       # or --via manylinux, for any environment
+```
+
+errand makes the image of the base with its `setup` run as root ( a script of the project, or a list of commands: `[ "dnf -y install
+clang" ]` ), then builds the environment **inside** it, with the store and its caches shared with the machine: what it resolves and
+compiles sees the base's glibc and what the setup installed. The image of the environment is made from that one. The machine that makes
+it is the one the run goes to when it can, else the first of your file that can, as above. The processor is read in the base's name
+( `_x86_64`, `aarch64` ), else said ( `arch = "arm64"` ): an image goes only where it runs, none is emulated. A setup or a base that
+changes makes both again.
+
 ### On Windows
 
 Windows is a need of the environment, not a machine: `system = "windows"`, or `--system windows` on the command. A machine that has QEMU,

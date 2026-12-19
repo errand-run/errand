@@ -62,6 +62,9 @@ func Artefacts(stack []project.Layer) []Artefact {
 		switch l.Type() {
 		case "Micromamba", "Conda", "Uv": // only what declares its contents: what only names an environment names the user's ( ADR 0044 )
 			if StoreOwned(l) {
+				if base, ok := Within(l); ok { // the image it is built inside, first
+					out = append(out, Artefact{base, containerName(base)})
+				}
 				out = append(out, Artefact{l, MambaLabel(l)})
 			}
 		case "Archive":

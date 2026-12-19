@@ -17,6 +17,7 @@ import (
 type Imaging struct {
 	Command, Machine string             // "image", "direct", as the command and the machine say it; "": as errand finds
 	Tool             *project.ImageTool // how it runs them, where that cannot be seen
+	Named            map[string]project.Image // the images one names ( `errand.add_image` ), which `via` may name
 	// Builder: the first of one's machines that can make an image a place of these facts runs
 	Builder func(for_ Facts) (Builder, error)
 }
@@ -29,31 +30,56 @@ type Builder struct {
 }
 
 // inImage: whether an environment goes to the place in an image -- said by the command, the environment or the machine, else where the
-// place has no internet and runs images
-func inImage(said string, at Place) (bool, error) {
+// place has no internet and runs images -- and the image one names it goes in ( "": errand's own )
+func inImage(said string, at Place) (bool, string, error) {
 	if at.Images.Command != "" {
 		said = at.Images.Command
 	} else if said == "" {
 		said = at.Images.Machine
 	}
 	if said == "direct" {
-		return false, nil
+		return false, "", nil
+	}
+	if said != "" && said != "image" {
+		return namedImage(said, at)
 	}
 	if said == "image" || at.Images.Builder != nil && at.Facts != nil { // ( only a place another can make images for is looked at )
 		f, err := at.Facts()
 		if err != nil {
-			return false, err
+			return false, "", err
 		}
 		runs := f.Images != "" || at.Images.Tool != nil
 		if said == "image" {
 			if f.System != "linux" || !runs {
-				return false, fmt.Errorf("an image is asked for, and the place does not run images ( %s; `tools = [ errand.Singularity( … ) ]` says how it does )", f.Short())
+				return false, "", fmt.Errorf("an image is asked for, and the place does not run images ( %s; `tools = [ errand.Singularity( … ) ]` says how it does )", f.Short())
 			}
-			return true, nil
+			return true, "", nil
 		}
-		return f.System == "linux" && !f.Internet && runs && at.Images.Builder != nil, nil
+		return f.System == "linux" && !f.Internet && runs && at.Images.Builder != nil, "", nil
 	}
-	return false, nil
+	return false, "", nil
+}
+
+// namedImage: an image one names, where the place runs images of its processor -- none is emulated
+func namedImage(name string, at Place) (bool, string, error) {
+	image, ok := at.Images.Named[name]
+	if !ok {
+		return false, "", fmt.Errorf("via %s: no such image ( `errand.add_image( %q, base = … )` declares it; `image` is errand's own, `direct` none )", name, name)
+	}
+	if at.Facts == nil {
+		return true, name, nil
+	}
+	f, err := at.Facts()
+	if err != nil {
+		return false, "", err
+	}
+	switch {
+	case f.System != "linux" || f.Images == "" && at.Images.Tool == nil:
+		return false, "", ErrUnsuited{fmt.Sprintf("the image %s goes where images run ( %s )", name, f.Short())}
+	case image.Arch != "" && image.Arch != f.Arch:
+		return false, "", ErrUnsuited{fmt.Sprintf("the image %s is for %s, and the place is %s", name, image.Arch, f.Arch)}
+	}
+	return true, name, nil
 }
 
 // Carried: an environment errand builds, put in an image -- its layer of errand's becomes the image, built where the place's builder
@@ -67,6 +93,9 @@ func Carried(name string, e project.Env, at Place) (project.Env, error) {
 	if err != nil {
 		return e, err
 	}
+	if at.Images.Builder == nil {
+		return e, errors.New("an image is made by one of one's machines for another reached by ssh: here, nothing makes it")
+	}
 	builder, err := at.Images.Builder(f)
 	if err != nil {
 		return e, err
@@ -79,8 +108,13 @@ func Carried(name string, e project.Env, at Place) (project.Env, error) {
 	if tool.Program == "" {
 		tool.Program = "apptainer"
 	}
-	image := project.Layer{"type": "Apptainer", "name": name, "environment": map[string]any(baked), "exe": tool.Program,
-		"build_on": layersAsData(append(append([]project.Layer{}, builder.Reach...), baked)), "builder": builder.Name}
+	image := project.Layer{"type": "Apptainer", "name": name, "environment": map[string]any(baked), "exe": tool.Program, "builder": builder.Name}
+	if e.Image != "" { // a base one names: made first, the environment built inside it, the image made from it
+		base := baseLayer(e.Image, at.Images.Named[e.Image], tool.Program, builder.Build)
+		image["base_image"], baked["within"] = map[string]any(base), map[string]any(base)
+		image["environment"] = map[string]any(baked)
+	}
+	image["build_on"] = layersAsData(append(append([]project.Layer{}, builder.Reach...), baked))
 	if builder.Build == project.BuildsSudo {
 		image["build"] = builder.Build
 	}
@@ -116,6 +150,18 @@ func baked(l project.Layer) (project.Layer, project.Layer) {
 		}
 	}
 	return out, inside
+}
+
+// baseLayer: the image of a base one names, as errand makes it on the machine that makes images
+func baseLayer(name string, image project.Image, exe, build string) project.Layer {
+	l := project.Layer{"type": "Apptainer", "name": name, "base": image.Base, "exe": exe}
+	if image.Setup != "" {
+		l["setup"] = image.Setup
+	}
+	if build == project.BuildsSudo {
+		l["build"] = build
+	}
+	return l
 }
 
 func layersAsData(stack []project.Layer) []any {
