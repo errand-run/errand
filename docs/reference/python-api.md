@@ -449,7 +449,7 @@ A module of an environment, of one's own. `Tool( version = None, optional = Fals
 | `packages` | what brings it, by conda-forge's names; `{version}`: the version it takes |
 | `pip` | packages of PyPI |
 | `programs` | the variables that say where its programs are: `{ "CXX": "c++" }` |
-| `vars` | variables of the run; `{root}`, `{project}` ( the directory of its files ), `{caches}`; a list is a path, as `PATH` is one |
+| `vars` | variables of the run; `{root}`, `{project}` ( the directory of its files ), `{caches}`; a list is a path, as `PATH` is one, put before what the variable has where the run is ( in an image, `/.singularity.d/libs` stays ) |
 | `needs` | what the place must have, as a condition of `errand.when`: `"cuda >= 13"` |
 | `gpu` | it can use a card |
 | `files`, `lock` | the files of the project that say what it needs of it, and the one its tool writes from them |

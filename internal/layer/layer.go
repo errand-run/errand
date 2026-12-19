@@ -6,6 +6,7 @@
 package layer
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"os/exec"
@@ -189,6 +190,9 @@ func wrap(l project.Layer, c Command, ctx Context) (Command, error) {
 		}
 		for k, v := range vals { // ( of two layers that set one variable, the outer one is heard )
 			env[k] = valueIn(v, ctx)
+			if _, path := v.([]any); path { // a path goes before what the variable has there ( an image's driver, `/.singularity.d/libs` )
+				env[k] = pathBefore(env[k], cmp.Or(c.Env[k], ctx.getenv(k)))
+			}
 		}
 		return Command{c.Argv, env}, nil
 	case "Venv":

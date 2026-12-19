@@ -71,7 +71,7 @@ class Tool:
     pip         packages of PyPI
     programs    the variables that say where its programs are: { "CXX": "c++" }
     vars        variables of the run; `{root}` is the project's root there, `{project}` the directory of its files, `{caches}` where the
-                tools errand runs keep their caches, and a list is a path, as `PATH` is one
+                tools errand runs keep their caches, and a list is a path, as `PATH` is one, put before what the variable has there
     needs       what the place must have for it, as a condition of `errand.when`: "cuda >= 13"
     gpu         it can make use of a card: a run in its environment takes one where there is one
 
