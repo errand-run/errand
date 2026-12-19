@@ -115,25 +115,6 @@ func (a *Place) Tidy(now time.Time) []string {
 			}
 		}
 	}
-	for _, dir := range projectsGone() {
-		remove(dir, "the versions kept for a project that is gone")
-	}
-	return gone
-}
-
-// projectsGone: the directories of versions kept here ( kit.VersionsKept ) whose project's root is no more
-func projectsGone() []string {
-	var gone []string
-	dirs, _ := filepath.Glob(filepath.Join(kit.VersionsKept(), "*"))
-	for _, d := range dirs {
-		root, err := os.ReadFile(filepath.Join(d, kit.VersionsRoot))
-		if err != nil {
-			continue // ( not said: left alone )
-		}
-		if _, err := os.Stat(strings.TrimSpace(string(root))); os.IsNotExist(err) {
-			gone = append(gone, d)
-		}
-	}
 	return gone
 }
 

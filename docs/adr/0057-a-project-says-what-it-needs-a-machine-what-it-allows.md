@@ -200,8 +200,9 @@ in what order a command is wrapped. They are no more what one writes.
 - **No lock by default** ( Hugo, 18/12: « j'aimerais qu'on aille chercher ce que l'utilisateur demande, pas plus » ), in place of
   `errand-envs.lock` for every project: an environment is resolved on each machine to the latest that suits, and kept in its store until
   the declaration changes or `errand setup --update`; the version of a language a place took is kept by errand where the command is
-  typed, for that place ( `versions/` of its store, with the project's root: its agent's round removes them once that directory is
-  gone ). An environment no run used for 30 days goes from the store, and the next run resolves it again, maybe newer. Two machines may have different versions, and an image those of the machine that made it.
+  typed, for that place ( `versions/` of its store, with the project's root: once that directory is gone, `errand caches` proposes them
+  for removal ). An environment no run used for 30 days is proposed for removal ( ADR 0045: by hand ); once removed, the next run
+  resolves it again, maybe newer. Two machines may have different versions, and an image those of the machine that made it.
   `errand.project( lock = True )` writes the lock as before, and a place resolved after another keeps its versions. The project's own
   locks ( `Manifest.toml`, `Cargo.lock`, `uv.lock` ) still decide. A project that has the file already keeps using it; at the migration,
   the files are removed, but where Hugo says `lock = True` ( Hugo ).

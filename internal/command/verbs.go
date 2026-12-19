@@ -722,7 +722,7 @@ func showStore(t *reach.Term, v any, dry bool) float64 {
 	if len(store.Entries) == 0 && len(store.Removed) == 0 {
 		t.Println("    nothing")
 	}
-	for _, kind := range []string{"conda", "uv", "image", "windows"} {
+	for _, kind := range []string{"conda", "uv", "archive", "image", "windows", "versions"} {
 		n, size, idle, idleSize := 0, 0.0, 0, 0.0
 		for _, e := range store.Entries {
 			if e.Kind != kind {
@@ -737,7 +737,7 @@ func showStore(t *reach.Term, v any, dry bool) float64 {
 			continue
 		}
 		line := fmt.Sprintf("    %s: %d, %s", map[string]string{"conda": "conda environments", "uv": "uv environments", "image": "images",
-			"windows": "installed windows"}[kind], n, caches.Human(size))
+			"archive": "archives", "windows": "installed windows", "versions": "versions kept for a project that is gone"}[kind], n, caches.Human(size))
 		if idle > 0 {
 			line += fmt.Sprintf(" · %d no project declares ( %s )", idle, caches.Human(idleSize))
 			idleAll += idleSize

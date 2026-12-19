@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/errand-run/errand/internal/dirlock"
@@ -27,7 +28,7 @@ const (
 
 // StoreEntry: one thing of the store
 type StoreEntry struct {
-	Kind     string  `json:"kind"` // conda, uv, archive, image, windows
+	Kind     string  `json:"kind"` // conda, uv, archive, image, windows, versions
 	Path     string  `json:"path"`
 	Name     string  `json:"name"` // as a person reads it: the layer that made it, when it is known
 	Size     int64   `json:"size"`
@@ -149,8 +150,33 @@ func storeEntries(now time.Time, unused float64, drop bool) []StoreEntry {
 		}
 		add(StoreEntry{Kind: "windows", Path: b, Size: kit.TreeSize(b), busy: busy}, st.ModTime(), unused)
 	}
+	for _, d := range projectsGone() { // proposed at once: what they were kept for is no more ( Hugo: said, never removed by itself )
+		st, err := os.Stat(d)
+		if err != nil {
+			continue
+		}
+		root, _ := os.ReadFile(filepath.Join(d, kit.VersionsRoot))
+		names[filepath.Clean(d)] = "versions of " + strings.TrimSpace(string(root)) + ", gone"
+		add(StoreEntry{Kind: "versions", Path: d, Size: kit.TreeSize(d)}, st.ModTime(), 0)
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Kind+out[i].Path < out[j].Kind+out[j].Path })
 	return out
+}
+
+// projectsGone: the directories of versions kept here ( kit.VersionsKept ) whose project's root is no more
+func projectsGone() []string {
+	var gone []string
+	dirs, _ := filepath.Glob(filepath.Join(kit.VersionsKept(), "*"))
+	for _, d := range dirs {
+		root, err := os.ReadFile(filepath.Join(d, kit.VersionsRoot))
+		if err != nil {
+			continue // ( not said: left alone )
+		}
+		if _, err := os.Stat(strings.TrimSpace(string(root))); os.IsNotExist(err) {
+			gone = append(gone, d)
+		}
+	}
+	return gone
 }
 
 // tidyStore: what is due, removed -> what went, said
@@ -187,7 +213,7 @@ func tidyStore(entries []StoreEntry, dry bool) []string {
 				gone = gone[:len(gone)-1]
 				continue
 			}
-		case "windows":
+		case "windows", "versions":
 			_ = os.RemoveAll(e.Path)
 		}
 	}
