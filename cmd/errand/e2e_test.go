@@ -916,6 +916,31 @@ func TestAnUpdateIsARelay(t *testing.T) {
 	}
 }
 
+// a run followed by its command when another version comes: its agent is retired, and still ends the command -- the
+// run's output and its end, then what --pull brings back -- before it goes
+func TestARetiredAgentEndsTheCommandItFollows(t *testing.T) {
+	p := newPlace(t)
+	gate := filepath.Join(filepath.Dir(p.root), "gate")
+	p.write("long.sh", "#!/bin/sh\necho started; mkdir -p out; echo w > out/w; while [ ! -e "+gate+" ]; do sleep 0.1; done; echo finished; exit 5\n")
+	followed := make(chan outcome, 1)
+	go func() { followed <- p.errand("", "run", "-q", "--pull", "out", "long.sh") }()
+	for until := time.Now().Add(20 * time.Second); len(p.jobsLeft(p.cache())) == 0 && time.Now().Before(until); {
+		time.Sleep(100 * time.Millisecond)
+	}
+	p.program = builtNext
+	if o := p.errand("", "run", "-q", "echo", "new"); o.code != 0 {
+		t.Fatalf("a run by the new version: exit %d, %q", o.code, o.err)
+	}
+	_ = os.WriteFile(gate, nil, 0o644)
+	o := <-followed
+	if o.code != 5 || o.out != "started\nfinished\n" || strings.Contains(o.err, "went away") {
+		t.Errorf("the command that followed: exit %d, %q %q", o.code, o.out, o.err)
+	}
+	if _, err := os.Stat(filepath.Join(p.root, "out", "w")); err != nil {
+		t.Errorf("what --pull brings back: %v", err)
+	}
+}
+
 // tools: a `python3` and a `pip` of a moment, so that building an environment asks nothing of the network -- a venv
 // made by it holds a `python` that writes down what it is asked to install, and says its packages' directory changed
 func (p *scene) tools() string {

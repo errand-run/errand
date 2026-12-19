@@ -233,7 +233,9 @@ in what order a command is wrapped. They are no more what one writes.
   machine qui peut, et le dit » ): one named on the command with no `--on`, which does not say where it runs and which the machine where the
   command is typed refuses ( an image where none runs, Windows, a card ), goes to the first machine of the file that composes it and suits
   it: `wheels goes to lmo: here, the image manylinux goes where images run ( macos arm64 … )`. A wheel for each system is then three
-  environments and one command, with no machine said.
+  environments and one command, with no machine said. `errand setup` places the same way.
+- **On Windows, a checkout that `pip` names is on `PYTHONPATH`**, as what the project works on: pip installs what it needs and its extras,
+  not the package, which no index has while it is not published ( sviz, for sdot's checks ).
 - **clang on Windows is llvm-mingw** ( Hugo, 19/12: « `Cpp( 23, compiler = "clang" )` : errand installs llvm-mingw » ): its release
   20261006, UCRT, unpacked into the image when it is made; `$CC`, `$CXX`, `$ERRAND_CXX_KIND = clang`, its `bin` first on the `PATH`, and
   the norm as clang reads it. `Cpp( 23 )` stays Visual Studio's; another family is refused there. loom builds its wheels with clang on

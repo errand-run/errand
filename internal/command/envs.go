@@ -137,6 +137,14 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 			return 1
 		}
 	}
+	if verb == "setup" && len(on) == 0 { // what this machine cannot have is set up where a run of it would go
+		for i, name := range names {
+			if c, why := elsewhere(doc, name, where.suits(&runOptions{})); why != nil && c.Name != "" {
+				t.Say("  " + name + " goes to " + c.Machine + ": here, " + why.Error())
+				names[i] = c.Name
+			}
+		}
+	}
 	checkouts := newCheckouts(where, published, false)
 	if verb == "envs" {
 		checkouts = lookedAt(where, published)

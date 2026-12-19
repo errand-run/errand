@@ -279,7 +279,7 @@ takes what that one says of `store`, `tools`, `via` and `vars`, unless it says o
 `--on lab` takes the first machine reached through it that has what the run takes and what its environment needs, in the order of the file;
 for a name with a `*`, its partition, where the scheduler chooses. An environment named on the command that does not say where it runs, and that
 this machine cannot take ( an image where none runs, Windows, a card ), goes to the first machine of your file that can, and errand says
-which and why: `wheels goes to lmo: here, the image manylinux goes where images run`. Through the scheduler, a run that does not say its processors gets those
+which and why: `wheels goes to lmo: here, the image manylinux goes where images run`; `errand setup --env wheels` prepares it there. Through the scheduler, a run that does not say its processors gets those
 that go with its cards, all of them without a card. `vars = { … }` are for everything that runs there; the project's win.
 
 A machine is asked what it has. errand writes what it sees in the file that declares it, between two marks, and writes it again when it sees
@@ -405,7 +405,8 @@ errand run --env torch --on lmo --system windows  # an environment that does not
 ```
 
 errand sees QEMU with the rest ( `tools = [ Qemu() ]` ). The Python of the image is python.org's ( `Python( "3.13.5" )` names a release of
-it ), with what `pip` asks; what the project works on comes with its copy, on `PYTHONPATH`. `Cpp( 23 )` is Visual Studio's compiler,
+it ), with what `pip` asks; what the project works on comes with its copy, on `PYTHONPATH`, and so does a package `pip` names that
+is one of your checkouts ( below ): pip installs what it needs, not the package. `Cpp( 23 )` is Visual Studio's compiler,
 `/std:c++latest` in `$CXXFLAGS`. `Cpp( 23, compiler = "clang" )` is clang instead, llvm-mingw's ( clang, lld and libc++ for MinGW-w64,
 UCRT ), which errand puts in the image: `$CC` and `$CXX` are its, its `bin` first on the `PATH`, `-std=c++23` in `$CXXFLAGS`, so a project
 that builds with clang elsewhere builds the same way there; another family is refused. What errand does not install on Windows yet ( conda's packages, Julia, Rust ) refuses the machine, or is

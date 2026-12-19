@@ -101,3 +101,27 @@ func TestACheckoutThatHoldsTheProject(t *testing.T) {
 		t.Errorf("over there: %v %v %v", e, took, said)
 	}
 }
+
+// On the Windows errand boots, a checkout leaves pip for develop, found on PYTHONPATH there; what it needs stays in pip. Before, pip
+// asked the index for sviz, which is not published, and the setup of the Windows failed.
+func TestOnWindowsACheckoutLeavesPipForDevelop(t *testing.T) {
+	top := t.TempDir()
+	root := filepath.Join(top, "app")
+	at := func(p string) string { return filepath.Join(top, filepath.FromSlash(p)) }
+	putFile(t, at("app/pyproject.toml"), "[project]\nname = \"app\"\n")
+	putFile(t, at("viz/pyproject.toml"), "[project]\nname = \"sviz\"\ndependencies = [ \"pillow\" ]\n")
+	putFile(t, at("loom/pyproject.toml"), "[project]\nname = \"loom-ffi\"\ndependencies = [ \"numpy\" ]\n[project.optional-dependencies]\ncuda = [ \"cupy\" ]\n")
+	doc := &project.Document{Root: root, Checkouts: []project.Checkout{{Path: at("viz")}, {Path: at("loom")}}}
+	asks := &project.Asks{Tools: []project.Tool{{Tool: "Python", Pip: []any{"numpy", "loom-ffi[cuda]", "sviz", "jax==0.10.2"}}, {Tool: "Cpp"}}}
+	got, took := CheckoutsOf(doc).DevelopOnWindows(asks)
+	if namesOf(took) != "loom-ffi sviz" {
+		t.Errorf("taken: %s", namesOf(took))
+	}
+	py := got.Tools[0]
+	if fmt.Sprint(py.Pip) != "[numpy jax==0.10.2 cupy pillow]" || fmt.Sprint(py.Develop) != "[../loom[cuda] ../viz]" {
+		t.Errorf("pip %v, develop %v", py.Pip, py.Develop)
+	}
+	if fmt.Sprint(asks.Tools[0].Pip) != "[numpy loom-ffi[cuda] sviz jax==0.10.2]" {
+		t.Error("the declaration itself was changed")
+	}
+}

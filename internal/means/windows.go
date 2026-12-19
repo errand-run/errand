@@ -26,6 +26,9 @@ func onWindows(said *project.Asks, at Place) bool {
 	return cmp.Or(at.System, said.System) == "windows"
 }
 
+// OnWindows: whether the runs of an environment of modules are on the Windows a machine boots
+func OnWindows(e project.Env, at Place) bool { return e.Asks != nil && onWindows(e.Asks, at) }
+
 // inWindows: the layers of an environment that runs on the Windows the place boots, after those that reach the place
 func inWindows(e project.Env, at Place) (project.Env, error) {
 	guest, err := guestOf(at)

@@ -64,6 +64,10 @@ func (c *checkoutsOf) ready(name string) error {
 	}
 	asked := env
 	c.where.look(env)
+	var onWindows []layer.Checkout // ( found on PYTHONPATH there: taken before it is lowered )
+	if means.OnWindows(env, c.where.place(env)) {
+		env.Asks, onWindows = c.all.DevelopOnWindows(env.Asks)
+	}
 	env, err := means.Lower(name, env, c.where.place(env))
 	if err != nil {
 		return err
@@ -90,7 +94,7 @@ func (c *checkoutsOf) ready(name string) error {
 	for _, s := range said {
 		c.say(s)
 	}
-	for _, k := range took {
+	for _, k := range append(onWindows, took...) {
 		env.Takes = append(env.Takes, c.asItIs(k))
 	}
 	if env.InImage { // ( with the checkouts: what they need is in the image, they are not )
