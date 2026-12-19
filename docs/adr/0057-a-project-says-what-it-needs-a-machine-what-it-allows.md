@@ -229,6 +229,15 @@ in what order a command is wrapped. They are no more what one writes.
   The image of the environment is made from the base's. The processor is read in the base's name, else said; none is emulated. The place
   makes its own images when it can. The base is unpacked in `/tmp`: manylinux's layers carry attributes an unprivileged apptainer
   cannot write on lmo's ext4 ( « unpriv.lsetxattr: invalid argument » ), which a tmpfs takes.
+- **An environment this machine cannot take goes to the first that can, and says so** ( Hugo, 19/12: « errand choisit la première
+  machine qui peut, et le dit » ): one named on the command with no `--on`, which does not say where it runs and which the machine where the
+  command is typed refuses ( an image where none runs, Windows, a card ), goes to the first machine of the file that composes it and suits
+  it: `wheels goes to lmo: here, the image manylinux goes where images run ( macos arm64 … )`. A wheel for each system is then three
+  environments and one command, with no machine said.
+- **clang on Windows is llvm-mingw** ( Hugo, 19/12: « `Cpp( 23, compiler = "clang" )` : errand installs llvm-mingw » ): its release
+  20261006, UCRT, unpacked into the image when it is made; `$CC`, `$CXX`, `$ERRAND_CXX_KIND = clang`, its `bin` first on the `PATH`, and
+  the norm as clang reads it. `Cpp( 23 )` stays Visual Studio's; another family is refused there. loom builds its wheels with clang on
+  every system, which needs no Visual Studio.
 - **What a project builds is a need of its environment** ( Hugo, three rounds, 19/12 ), like a package nobody provides:
 
       GEOGRAM = errand.Build( "geogram", sources = errand.Git( "https://github.com/BrunoLevy/geogram.git", submodules = True ),

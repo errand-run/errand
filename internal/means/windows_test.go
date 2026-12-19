@@ -70,3 +70,28 @@ func TestAnEnvironmentOnWindows(t *testing.T) {
 		t.Errorf("--system windows: %v %v", got.Stack, err)
 	}
 }
+
+// clang on Windows: llvm-mingw installed in its image, the run told its compilers, the norm as clang reads it
+func TestClangOnWindows(t *testing.T) {
+	e := envOf(t, `{ "system": "windows", "tools": [
+		{ "tool": "Python", "said": "Python( '3.13' )", "python": "3.13", "pip": [ "numpy" ] },
+		{ "tool": "Cpp", "said": "Cpp( 23, compiler = 'clang' )", "compiler": "clang", "packages": [ "cxx-compiler" ], "vars": { "CXXFLAGS": "-std=c++23" } } ] }`)
+	e.Stack = []project.Layer{{"type": "Ssh", "host": "lmo"}}
+	got, err := Lower("win", e, place(Facts{System: "linux", Arch: "x86_64", Qemu: true, Internet: true}, "lmo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	provision := got.Stack[1].Strings("provision")
+	if len(provision) != 2 || !strings.Contains(provision[0], "llvm-mingw-20261006-ucrt-x86_64.zip") || !strings.Contains(provision[1], "pip install") {
+		t.Errorf("provision: %v", provision)
+	}
+	vars, _ := got.Stack[2]["values"].(map[string]any)
+	if vars["CXX"] != `C:\errand\llvm-mingw\llvm-mingw-20261006-ucrt-x86_64\bin\clang++.exe` || vars["CXXFLAGS"] != "-std=c++23" || vars["ERRAND_CXX_KIND"] != "clang" {
+		t.Errorf("vars: %v", vars)
+	}
+	gcc := envOf(t, `{ "system": "windows", "tools": [ { "tool": "Cpp", "said": "Cpp( 23, compiler = 'gcc' )", "compiler": "gcc" } ] }`)
+	gcc.Stack = e.Stack
+	if _, err := Lower("win", gcc, place(Facts{System: "linux", Arch: "x86_64", Qemu: true, Internet: true}, "lmo")); err == nil {
+		t.Error("gcc on Windows")
+	}
+}

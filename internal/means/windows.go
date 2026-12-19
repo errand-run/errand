@@ -3,6 +3,7 @@ package means
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -42,8 +43,16 @@ func inWindows(e project.Env, at Place) (project.Env, error) {
 	if at.Run.RAM > 0 {
 		box["ram"] = fmt.Sprintf("%dM", int(at.Run.RAM))
 	}
+	var provision []any
+	if w.clang {
+		provision = append(provision, llvmMingwInstalled)
+		maps.Copy(w.vars, llvmMingwVars())
+	}
 	if len(w.pip) > 0 {
-		box["provision"] = []any{pipInstalled(w.python, w.pip)}
+		provision = append(provision, pipInstalled(w.python, w.pip))
+	}
+	if len(provision) > 0 {
+		box["provision"] = provision
 	}
 	if len(w.also) > 0 {
 		box["also"] = anys(w.also)
@@ -78,6 +87,7 @@ type windowsNeeds struct {
 	pip, also []string
 	vars      map[string]any
 	without   []string
+	clang     bool // C and C++ by llvm-mingw's clang, which errand installs, in place of Visual Studio's
 }
 
 func windowsAsks(said *project.Asks, guest Place) (windowsNeeds, error) {
@@ -105,7 +115,14 @@ func windowsAsks(said *project.Asks, guest Place) (windowsNeeds, error) {
 		}
 		vars, _ := varsOf(t.Vars, t).(map[string]any)
 		if t.Tool == "C" || t.Tool == "Cpp" {
-			vars = msvcFlags(vars)
+			switch compilerAsked(t).family {
+			case "clang":
+				w.clang = true
+			case "":
+				vars = msvcFlags(vars)
+			default:
+				return w, ErrUnsuited{t.Said + ": on Windows, Visual Studio's compiler, or clang ( `compiler = \"clang\"` )"}
+			}
 		}
 		for k, raw := range vars {
 			if v, there, err := valueOf(raw, guest); err != nil {

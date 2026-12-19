@@ -9,6 +9,7 @@
 package command
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"sort"
@@ -155,7 +156,11 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 			}
 			env := doc.Envs[name]
 			state := "ok"
-			if st := windowsState(t, env); st != "" {
+			if c, why := elsewhere(doc, name, where.suits(&runOptions{})); why != nil { // ( where a run goes, and nothing asked there )
+				state = "goes to " + cmp.Or(c.Machine, "no machine")
+				t.Printf("  %-16s %-12s %s  ( here, %s )\n", name, state, means.Describe(env), why)
+				continue
+			} else if st := windowsState(t, env); st != "" {
 				state = st
 			} else if l, stack, where, err := placeOf(t, doc, name, env, false, false); err != nil {
 				state = "unreachable ( " + strings.SplitN(err.Error(), "\n", 2)[0] + " )"

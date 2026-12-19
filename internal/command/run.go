@@ -1300,6 +1300,7 @@ func envsToChoose(where *survey, o *runOptions) (map[string]map[string]any, erro
 				out[name] = e.Tags
 			}
 		}
+		placeElsewhere(where, o, out)
 		return out, nil
 	}
 	byTags := map[string]bool{}

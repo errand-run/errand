@@ -3,6 +3,7 @@
 package means
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path"
@@ -140,6 +141,11 @@ func Suits(e project.Env, at Place) error {
 			_, err = windowsAsks(e.Asks, guest)
 		}
 		return err
+	}
+	if via := cmp.Or(at.Images.Command, e.Asks.Via); via != "" && via != "image" && via != "direct" { // an image one names: where it runs
+		if _, _, err := namedImage(via, at); err != nil {
+			return err
+		}
 	}
 	for _, t := range e.Asks.Tools {
 		if t.Optional {
