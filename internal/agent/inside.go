@@ -291,6 +291,9 @@ func (a *Place) inside(stack []project.Layer, root string, tags map[string]any, 
 	if st, err := os.Stat(kit.ShortDir()); err == nil && st.IsDir() {
 		binds = append(binds, kit.ShortDir())
 	}
+	if tools := system.ToolsCache(); os.MkdirAll(tools, 0o755) == nil { // where the tools a run starts keep their caches ( pip, matplotlib ), written
+		binds = append(binds, tools)
+	}
 	if live := filesync.LiveOf(root); live != "" { // a place of this machine leads to the project, and to what errand keeps of it
 		binds = append(binds, live, kit.LocalCache())
 	}
