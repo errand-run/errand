@@ -55,8 +55,12 @@ func Collect(t *reach.Term, l *reach.Link, note RunNote, quiet bool) error {
 	if err != nil {
 		return err
 	}
+	root := far.Root
+	if r, ok := ReadRecord(filepath.Join(note.Leaf, ResultName)); ok && r.Project != "" {
+		root = r.Project // ( where it ran: a run that started while others of its launch waited went to a place of its own, ADR 0046 )
+	}
 	if len(far.Pull) > 0 {
-		more, err := filesync.PullBack(l, far.Root, note.Project, far.Pull, far.Name, t.Say)
+		more, err := filesync.PullBack(l, root, note.Project, far.Pull, far.Name, t.Say)
 		if err != nil {
 			return err
 		}
@@ -64,7 +68,7 @@ func Collect(t *reach.Term, l *reach.Link, note RunNote, quiet bool) error {
 	}
 	if len(far.Caches) > 0 {
 		keep, _ := filesync.NewSelection(NotCopied, false, nil)
-		if _, err := filesync.PullCaches(l, far.Root, note.Project, far.Caches, keep, note.comparedWith(), far.Name, t.Say); err != nil {
+		if _, err := filesync.PullCaches(l, root, note.Project, far.Caches, keep, note.comparedWith(), far.Name, t.Say); err != nil {
 			return err
 		}
 	}
