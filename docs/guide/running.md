@@ -68,7 +68,7 @@ several environments, errand returns non-zero when one of them failed. Ctrl-C re
 | `--grid=SEP` | several values make [several runs](./matrices), split on SEP |
 | `-o` | the run's files shown as its results: `$ERRAND_OUT_DIR`, its own directory, is handed to every run, and what it writes there comes back with its [record](./output#its-own-directory-o) |
 | `--out PATTERN` | the same, under another tree or a pattern of your own |
-| `--pull DIR` | from another machine, bring this directory of the project back after the command. Repeatable. A last resort: two runs that write the same directory write over each other, and `-o` does not |
+| `--pull DIR` | from another machine, or from the run's place here, bring this directory of the project back after the command. Repeatable. A last resort: two runs that write the same directory write over each other, and `-o` does not |
 | `--force`, `--keep-remote[=PATH,…]` | on another machine, files in the push's way that are not errand's: moved aside, or left as they are ( [Smart sync](./sync#the-copy-follows-the-project-carefully) ) |
 | `--batch` | launch it and give the shell back ( [Let it run](./detached) ) |
 | `--no-checkout` | take what is published, not your [checkouts](./environments#the-packages-you-work-on) |

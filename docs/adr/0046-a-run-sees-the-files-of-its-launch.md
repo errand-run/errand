@@ -154,7 +154,8 @@ whose files did not change, 0.25 s after one change.
    here. ADR 0048's search stays for a Windows, whose copy is no place. `errand merge`
    ( `internal/filesync/merge.go` ) settles what stayed in `left/`: git's merge of a file, over what it was at the launch, kept in the
    run's `base/` from the snapshot while there is one; `--theirs`, `--mine`. Not done: what a run writes in a neighbour ( `../loom` )
-   stays in its place.
+   stays in its place. `--pull DIR` brings back from a place here what it does from elsewhere, a `build` zone ( `dist` ) included
+   ( 2026-12-20, `internal/filesync/pullhere.go` ): a wheel made here stayed in the place.
 5. The merge in `errand web`.
 6. Paths shown. *For local runs, done 2026-12-17* ( `internal/agent/shown.go` ), in `output.txt` too. Not done for what comes from elsewhere.
 7. Local runs in a place. *Done 2026-12-17* ( `internal/filesync/lay.go`, `internal/command/inplace.go` ). An empty run, from the

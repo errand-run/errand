@@ -29,6 +29,7 @@ type LaunchSpec struct {
 	Checkouts []project.Checkout `json:"checkouts,omitempty"`
 	// typed by a run, in the place that run is in: it runs there too, and what it writes is that run's ( ADR 0046 )
 	Within    bool            `json:"within,omitempty"`
+	Pull      []string        `json:"pull,omitempty"` // in a place of this machine: what `--pull` brings back into the project as it ends
 	Commit    *string         `json:"commit,omitempty"`
 	Dirty     bool            `json:"dirty,omitempty"`
 	Stack     []project.Layer `json:"stack"` // what is left of the environment's, on this machine

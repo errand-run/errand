@@ -812,6 +812,7 @@ func (r aRun) launched() int {
 			return code
 		}
 		spec.File, spec.Root = r.fromRoot(), at.root
+		spec.Pull = o.pull
 		spec.Commit, spec.Dirty = runinfo.Provenance(root)
 	}
 	spec.Within = at == nil && filesync.InPlace(root)

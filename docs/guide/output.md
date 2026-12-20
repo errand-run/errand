@@ -141,14 +141,15 @@ An [entry](./declaring-work) always has its directory, as `p.out_dir`.
 
 ## Bringing back more: `--pull`
 
-A command that writes elsewhere in the project, over there, gets it back with `--pull`:
+A command that writes elsewhere in the project, over there or in its place here, gets it back with `--pull`:
 
 ```bash
 errand run --env cluster --pull plots --pull checkpoints train.py
 ```
 
 Each `DIR` is relative to the project root, and comes back after the command, whether it passed or
-failed. It is a last resort, for a program whose output directory cannot be chosen: `plots/` is one
+failed. A run of this machine needs it too for what it builds where each place has its own ( `dist`,
+`build`, and the other `build` [zones](./sync#zones) ): those stay in its place otherwise. It is a last resort, for a program whose output directory cannot be chosen: `plots/` is one
 directory for every run, so two runs at once write over each other's files there, and what comes back
 is whatever was there last. A run's own directory ( `-o` ) has none of that.
 

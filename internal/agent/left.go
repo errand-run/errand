@@ -34,6 +34,7 @@ func (j *job) leftovers(rec *runinfo.Record) {
 		}
 		if live != "" {
 			j.home(rec, live)
+			j.pullHome(live)
 		}
 		return
 	}
@@ -60,6 +61,20 @@ func (j *job) home(rec *runinfo.Record, live string) {
 	launch := strconv.FormatFloat(j.spec.When, 'f', -1, 64) // ( one stamp for the whole command )
 	if _, err := rec.ComeHome(live, filepath.Join(j.outputs, "state"), j.leaf, launch); err != nil {
 		j.say(fmt.Sprintf("errand: what the run wrote in the project stays in %s: %v\n", filepath.Join(j.leaf, filesync.LeftDir), err))
+	}
+}
+
+// pullHome: what `--pull` asked for, from the run's place into the project, as from another machine
+func (j *job) pullHome(live string) {
+	if len(j.spec.Pull) == 0 {
+		return
+	}
+	brought, err := filesync.PullHere(j.rec.Project, live, j.spec.Pull)
+	if len(brought) > 0 {
+		j.say(fmt.Sprintf("  ↓ %s brought back by --pull\n%s", files(len(brought)), listed(brought)))
+	}
+	if err != nil {
+		j.say(fmt.Sprintf("errand: --pull %s: %v\n", strings.Join(j.spec.Pull, " "), err))
 	}
 }
 
