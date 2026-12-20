@@ -1,6 +1,8 @@
 package means
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -15,7 +17,11 @@ func TestAnEnvironmentInAnImage(t *testing.T) {
 	jz := place(Facts{System: "linux", Arch: "x86_64", Cards: 4, Card: Card{"sm90", 80, "13.0"}}, "jz")
 	jz.Images = Imaging{Tool: &project.ImageTool{Program: "singularity", Module: "singularity", Install: "idrcontmgr cp {image}", RunFrom: "$SINGULARITY_ALLOWED_DIR"},
 		Builder: func(Facts) (Builder, error) { return Builder{Name: "lmo", Reach: builder}, nil }}
-	env := envOf(t, tools(`{ "tool": "Python", "python": "3.13", "pip": [ "numpy" ], "develop": [ "." ] }`, cpp, cudaToo))
+	jz.Root = t.TempDir() // what the project works on: not fetched under its name, what it needs is in the image
+	if err := os.WriteFile(filepath.Join(jz.Root, "pyproject.toml"), []byte("[project]\nname = \"waves\"\ndependencies = [ \"scipy\" ]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env := envOf(t, tools(`{ "tool": "Python", "python": "3.13", "pip": [ "numpy", "waves" ], "develop": [ "." ] }`, cpp, cudaToo))
 	env.Stack = []project.Layer{{"type": "Ssh", "host": "jz"}, {"type": "Slurm"}}
 	got, err := Lower("torch", env, jz)
 	if err != nil || !got.InImage {
@@ -33,6 +39,9 @@ func TestAnEnvironmentInAnImage(t *testing.T) {
 	}
 	image, inside := got.Stack[3], got.Stack[4]
 	baked := image["environment"].(map[string]any)
+	if !reflect.DeepEqual(baked["pip"], []any{"numpy", "scipy"}) {
+		t.Errorf("what pip puts in the image: %v", baked["pip"])
+	}
 	if baked["type"] != "Micromamba" || baked["develop"] != nil || image["exe"] != "singularity" || image["run_in"] != "$SINGULARITY_ALLOWED_DIR" ||
 		!reflect.DeepEqual(image["flags"], []any{"--nv"}) || len(image["build_on"].([]any)) != 2 {
 		t.Errorf("the image: %v", image)

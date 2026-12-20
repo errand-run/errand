@@ -100,7 +100,10 @@ func Carried(name string, e project.Env, at Place) (project.Env, error) {
 	if err != nil {
 		return e, err
 	}
-	baked, inside := baked(e.Stack[i])
+	baked, inside, err := baked(e.Stack[i], at.Root)
+	if err != nil {
+		return e, err
+	}
 	tool := project.ImageTool{Program: f.Images}
 	if at.Images.Tool != nil {
 		tool = *at.Images.Tool
@@ -135,7 +138,7 @@ func Carried(name string, e project.Env, at Place) (project.Env, error) {
 
 // baked: a layer of errand's as an image holds it -- conda's, which brings its own Python, without what the project works on -- and
 // what finds it there
-func baked(l project.Layer) (project.Layer, project.Layer) {
+func baked(l project.Layer, root string) (project.Layer, project.Layer, error) {
 	out := project.Layer{}
 	for k, v := range l {
 		if k != "develop" {
@@ -143,13 +146,20 @@ func baked(l project.Layer) (project.Layer, project.Layer) {
 		}
 	}
 	out["type"] = "Micromamba"
+	if _, works := l["develop"]; works { // what it works on is not fetched under its name: what it needs is, in the image
+		d, err := layer.DeclarationOf(project.Layer{"type": "Micromamba", "pip": l["pip"], "develop": l["develop"]}, root)
+		if err != nil {
+			return out, nil, err
+		}
+		out["pip"] = anys(d.Pip)
+	}
 	inside := project.Layer{"type": "Prefix", "path": layer.ImageEnv}
 	for _, k := range []string{"programs", "develop"} {
 		if v, ok := l[k]; ok {
 			inside[k] = v
 		}
 	}
-	return out, inside
+	return out, inside, nil
 }
 
 // baseLayer: the image of a base one names, as errand makes it on the machine that makes images
