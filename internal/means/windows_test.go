@@ -95,3 +95,12 @@ func TestClangOnWindows(t *testing.T) {
 		t.Error("gcc on Windows")
 	}
 }
+
+// the variants of an environment for Windows ( what the lock of micromamba holds ): none, and no panic -- there is no machine to ask
+func TestNoVariantOfWindows(t *testing.T) {
+	e := envOf(t, `{ "system": "windows", "tools": [ { "tool": "Python", "said": "Python( '3.13' )", "python": "3.13", "pip": [ "numpy" ] } ] }`)
+	e.Stack = []project.Layer{{"type": "Ssh", "host": "lmo"}}
+	if got, known := Variants("win", e); !known || len(got) != 0 {
+		t.Errorf("%v %v", got, known)
+	}
+}

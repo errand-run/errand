@@ -70,6 +70,9 @@ func inWindows(e project.Env, at Place) (project.Env, error) {
 
 // guestOf: the Windows a place boots, as the conditions of a project ask about it -> refused where the place cannot boot one
 func guestOf(at Place) (Place, error) {
+	if at.Facts == nil { // ( no machine, only the answers of a condition: see Variants ) -- and Windows has no lock of errand's
+		return at, ErrUnsuited{"Windows is booted by a machine, and none is said here"}
+	}
 	f, err := at.Facts()
 	if err != nil {
 		return at, err

@@ -2,6 +2,9 @@ package agent
 
 import (
 	"encoding/json"
+	"fmt"
+	"os"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -91,8 +94,21 @@ func (a *Place) serveCommand(req map[string]any, f *reach.FarChan) {
 			}
 		}
 	}()
-	code := CarryOut(t, kit.Text(req["verb"]), kit.Strs(req["args"]))
+	code := carriedOut(t, kit.Text(req["verb"]), kit.Strs(req["args"]), f)
 	close(done)
 	b, _ := json.Marshal(map[string]any{"code": code})
 	f.Out(kit.EXIT, b)
+}
+
+// carriedOut: the command, and what it ended with -- a command that panics is said to whoever typed it, its stack in this agent's
+// log, and ends: its terminal would otherwise wait for an end that never comes
+func carriedOut(t *reach.Term, verb string, args []string, f *reach.FarChan) (code int) {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Fprintf(os.Stderr, "errand %s %v: %v\n%s\n", verb, args, r, debug.Stack())
+			f.Out(kit.ERR, []byte(fmt.Sprintf("errand: an error of errand's own, in `errand %s`: %v ( its stack: %s )\n", verb, r, "the log of this machine's agent")))
+			code = 70
+		}
+	}()
+	return CarryOut(t, verb, args)
 }
