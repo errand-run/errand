@@ -186,6 +186,7 @@ func (w *windowsNeeds) takePython(t project.Tool, guest Place, develop *[]string
 func (w *windowsNeeds) developed(develop []string, root string) {
 	var paths []string
 	for _, d := range develop {
+		d, _, _ = strings.Cut(d, "[") // ( its extras: pip has installed what they need )
 		d = path.Clean(filepath.ToSlash(d))
 		if d == ".." || strings.HasPrefix(d, "../") {
 			w.also = added(w.also, d)

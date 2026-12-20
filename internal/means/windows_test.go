@@ -19,7 +19,7 @@ func TestAnEnvironmentOnWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := envOf(t, `{ "system": "windows", "tools": [
-		{ "tool": "Python", "said": "Python( '3.13' )", "python": "3.13", "pip": [ "numpy", "jax>=0.7" ], "develop": [ ".", "../sviz" ] },
+		{ "tool": "Python", "said": "Python( '3.13' )", "python": "3.13", "pip": [ "numpy", "jax>=0.7" ], "develop": [ ".", "../sviz[view]" ] },
 		{ "tool": "Cpp", "said": "Cpp( 23 )", "packages": [ "cxx-compiler" ], "vars": { "CXXFLAGS": "-std=c++23" } },
 		{ "tool": "Cuda", "said": "Cuda( optional = True )", "optional": true, "needs": "gpu", "gpu": true, "packages": [ "cuda-nvcc" ] } ],
 		"vars": { "A": "1" } }`)

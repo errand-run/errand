@@ -75,6 +75,28 @@ func (d *Document) Images() []string {
 	return out
 }
 
+// copyRoot: where the project's copy is on a Windows, under `base`: its name, and deeper when what goes with it is further up
+// than its parent ( `../../loom` ), so that it lands beside it as here: `E:/sdot-ffi/roues/sdot-ffi`, with `E:/sdot-ffi/loom`
+func copyRoot(base, root string, also []string) string {
+	up := 1
+	for _, a := range also {
+		n := 0
+		for _, part := range strings.Split(path.Clean(filepath.ToSlash(a)), "/") {
+			if part != ".." {
+				break
+			}
+			n++
+		}
+		up = max(up, n)
+	}
+	parts := strings.Split(strings.Trim(filepath.ToSlash(root), "/"), "/")
+	name := parts[len(parts)-1]
+	if up == 1 || up > len(parts) {
+		return base + name
+	}
+	return base + name + "/" + strings.Join(parts[len(parts)-up:], "/")
+}
+
 func under(root, p string) string {
 	if filepath.IsAbs(p) {
 		return p
@@ -94,11 +116,10 @@ func (d *Document) Folded(stack []Layer) []Layer {
 	default:
 		return stack
 	}
-	name := filepath.Base(d.Root)
 	out := Layer{"type": "Ssh", "also": win["also"], "fetch": win["fetch"]}
 	box, mark := win.Type() == "WindowsBox", ""
 	if box {
-		out["host"], out["options"], out["store"], out["root"] = via["host"], via["options"], via["store"], orString(win, "root", "C:/errand/work/"+name)
+		out["host"], out["options"], out["store"], out["root"] = via["host"], via["options"], via["store"], orString(win, "root", copyRoot("C:/errand/work/", d.Root, win.Strings("also")))
 		setup := d.setupOf(win)
 		b, _ := json.Marshal(setup)
 		sum := sha256.Sum256(b)
@@ -127,9 +148,9 @@ func (d *Document) Folded(stack []Layer) []Layer {
 				}
 			}
 		}
-		root := "C:/errand/" + name
+		root := copyRoot("C:/errand/", d.Root, win.Strings("also"))
 		if data != "" {
-			root = "E:/" + name
+			root = copyRoot("E:/", d.Root, win.Strings("also"))
 		}
 		image := imageName(win, d.Root)
 		cpus := 0 // ( unsaid: what the run asks, else half of the machine that boots it )
