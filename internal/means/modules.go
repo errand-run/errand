@@ -18,21 +18,18 @@ import (
 // The modules of a cluster ( environment modules, Lmod ) are seen on the machine one logs in to, and written in its `tools`; its
 // nodes, which share its disks, take them ( ADR 0057 ).
 
-// ModulesHere: the modules this machine offers, and what those errand knows by their name provide, loaded one by one and their program
-// asked; what was found is kept in `known`, and only a module never looked at is loaded
-func ModulesHere(known string) []project.Installed {
+// ModulesHere: the modules this machine offers that errand makes use of, and what each provides, loaded one by one and their program
+// asked; what was found is kept in `known`, and only a module never looked at is loaded. -> those, and how many others there are: a
+// cluster has hundreds ( Jean Zay, 1400 ), which nothing of errand's asks for by their name
+func ModulesHere(known string) ([]project.Installed, int) {
 	names := modulesNamed()
-	if len(names) == 0 {
-		return nil
-	}
 	kept := map[string][]project.Provided{}
 	if said, err := os.ReadFile(known); err == nil {
 		_ = json.Unmarshal(said, &kept)
 	}
 	looked := false
-	out := make([]project.Installed, len(names))
-	for i, name := range names {
-		out[i] = project.Installed{Kind: "Module", Name: name}
+	var out []project.Installed
+	for _, name := range names {
 		if len(providersNamed(name)) == 0 {
 			continue
 		}
@@ -41,12 +38,12 @@ func ModulesHere(known string) []project.Installed {
 			p, looked = provided(name), true
 			kept[name] = p
 		}
-		out[i].Provides = p
+		out = append(out, project.Installed{Kind: "Module", Name: name, Provides: p})
 	}
 	if looked {
 		_ = kit.WriteWholeJSON(known, kept)
 	}
-	return out
+	return out, len(names) - len(out)
 }
 
 // provider: what a module of a cluster may provide: what such modules are named, and how what one provides is found, loaded

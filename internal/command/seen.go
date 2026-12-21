@@ -92,7 +92,7 @@ func noteIn(file, at, like string, f means.Facts, environ []string) error {
 	if !kit.IsFile(file) {
 		return errors.New("it is not in " + file)
 	}
-	cmd := exec.Command(project.Python(environ), "-m", "errand.noted", file, at, f.Declared(), f.DeclaredTools(), like)
+	cmd := exec.Command(project.Python(environ), "-m", "errand.noted", file, at, f.Declared(), f.DeclaredTools(), like, f.ToolsNote())
 	var err error
 	if cmd.Env, err = lib.With(environ); err != nil {
 		return err

@@ -1,12 +1,13 @@
 """What a machine was seen to have, written in the file that declares it, between errand's marks ( ADR 0057, `marks.py` ): nothing errand
 knows of a machine is hidden somewhere else.
 
-    python -m errand.noted FILE NAME HARDWARE TOOLS [LIKE]
+    python -m errand.noted FILE NAME HARDWARE TOOLS [LIKE [NOTE]]
         "node22" '[ errand.Gpu( 2, arch = "sm86" ), errand.Cpu( 64, "avx2" ) ]' '[ errand.Apptainer() ]' "node*"
 
 In the call that declares NAME, the lists `hardware` and `tools` get what is between the marks, added where there are none, replaced where
 there are; a `"?"` the user wrote outside them is replaced by what is seen. LIKE: the name with a `*` that stands for a machine not
-declared by its own name; a call of its own is added after that one's. The rest of the file stays as it was written, its comments and its
+declared by its own name; a call of its own is added after that one's. NOTE: a comment at the end of the tools, what errand saw and leaves
+out ( "and 1385 other modules, …" ). The rest of the file stays as it was written, its comments and its
 layout with it. Exit codes: 0 written, 4 nothing to change, 3 nowhere to write it ( a machine declared in a loop, say ).
 """
 from __future__ import annotations
@@ -24,7 +25,7 @@ NOWHERE, UNCHANGED = 3, 4
 ASKED = "?"
 
 
-def noted( text: str, name: str, hardware: str, tools: str, like: str = "" ) -> str | None:
+def noted( text: str, name: str, hardware: str, tools: str, like: str = "", note: str = "" ) -> str | None:
     """the text with what a machine has between errand's marks; None when there is nowhere to write it"""
     if not marks.declaring( ast.parse( text ), name ) and like:
         text = added( text, name, like )
@@ -38,7 +39,7 @@ def noted( text: str, name: str, hardware: str, tools: str, like: str = "" ) -> 
     for what, said in seen.items():
         if what == "tools" and not said and marks.keyword( calls[ 0 ], what ) is None:
             continue                                     # ( nothing to say: no list for it )
-        text = listed( text, name, what, said )
+        text = listed( text, name, what, said, note if what == "tools" else "" )
         if text is None:
             return None
     text = asked( text, name, seen[ "hardware" ] )
@@ -79,15 +80,16 @@ def names_in( said: list[ str ] ) -> list[ str ]:
     return sorted( { n.func.id for s in said for n in ast.walk( ast.parse( s, mode = "eval" ) ) if isinstance( n, ast.Call ) and isinstance( n.func, ast.Name ) } )
 
 
-def block( indent: str, said: list[ str ] ) -> list[ str ]:
-    return [ f"{indent}{START}\n", *( f"{indent}{s},\n" for s in said ), f"{indent}{END}\n" ]
+def block( indent: str, said: list[ str ], note: str = "" ) -> list[ str ]:
+    noted_too = [ f"{indent}# {note}\n" ] if note else []
+    return [ f"{indent}{START}\n", *( f"{indent}{s},\n" for s in said ), *noted_too, f"{indent}{END}\n" ]
 
 
 def indent_of( line: str ) -> str:
     return line[ : len( line ) - len( line.lstrip() ) ]
 
 
-def listed( text: str, name: str, what: str, said: list[ str ] ) -> str | None:
+def listed( text: str, name: str, what: str, said: list[ str ], note: str = "" ) -> str | None:
     """`what = [ … ]` in the call, with `said` between the marks"""
     call = marks.declaring( ast.parse( text ), name )[ 0 ]
     lines = text.splitlines( keepends = True )
@@ -95,27 +97,27 @@ def listed( text: str, name: str, what: str, said: list[ str ] ) -> str | None:
     value = marks.keyword( call, what )
     if value is None:                                      # no list: one, after what is said
         last = max( [ *call.args, *( k.value for k in call.keywords ) ], key = lambda a: ( a.end_lineno, a.end_col_offset ) )
-        return inserted( lines, last.end_lineno, last.end_col_offset, "".join( [ f", {what} = [\n", *block( indent + "    ", said ), f"{indent}]" ] ) )
+        return inserted( lines, last.end_lineno, last.end_col_offset, "".join( [ f", {what} = [\n", *block( indent + "    ", said, note ), f"{indent}]" ] ) )
     if not isinstance( value, ast.List ):
         return None
     marked = [ ( a, b ) for a, b in marks.ranges( text ) if value.lineno <= a and b <= value.end_lineno ]
     if marked:                                             # errand's: replaced
         a, b = marked[ 0 ]
         inner = indent_of( lines[ a - 1 ] )
-        return "".join( lines[ : a - 1 ] + block( inner, said ) + lines[ b : ] )
+        return "".join( lines[ : a - 1 ] + block( inner, said, note ) + lines[ b : ] )
     if value.elts:                                         # the user's alone: errand's after them
         end = value.elts[ -1 ]
         if end.end_lineno == value.end_lineno:
             return replaced( lines, ( end.end_lineno, end.end_col_offset ), ( value.end_lineno, value.end_col_offset - 1 ),
-                             "".join( [ ",\n", *block( indent + "    ", said ), indent ] ) )
+                             "".join( [ ",\n", *block( indent + "    ", said, note ), indent ] ) )
     if not value.elts and value.lineno == value.end_lineno:  # `[ ]`: the list, written again
         return replaced( lines, ( value.lineno, value.col_offset ), ( value.end_lineno, value.end_col_offset ),
-                         "".join( [ "[\n", *block( indent + "    ", said ), indent, "]" ] ) )
+                         "".join( [ "[\n", *block( indent + "    ", said, note ), indent, "]" ] ) )
     closing = lines[ value.end_lineno - 1 ].encode()[ : value.end_col_offset - 1 ]
     if value.elts and not closing.strip():                 # `]` on a line of its own: the marks on lines before it
         inner = indent_of( lines[ value.elts[ -1 ].lineno - 1 ] )
-        return "".join( lines[ : value.end_lineno - 1 ] + block( inner, said ) + lines[ value.end_lineno - 1 : ] )
-    return inserted( lines, value.end_lineno, value.end_col_offset - 1, "".join( [ "\n", *block( indent + "    ", said ), indent ] ) )
+        return "".join( lines[ : value.end_lineno - 1 ] + block( inner, said, note ) + lines[ value.end_lineno - 1 : ] )
+    return inserted( lines, value.end_lineno, value.end_col_offset - 1, "".join( [ "\n", *block( indent + "    ", said, note ), indent ] ) )
 
 
 def inserted( lines: list[ str ], lineno: int, col: int, what: str ) -> str:
@@ -215,10 +217,11 @@ def write( path: Path, text: str ):
 
 
 def main( argv = None ) -> int:
-    path, name, hardware, tools, *like = sys.argv[ 1 : ] if argv is None else argv
+    path, name, hardware, tools, *rest = sys.argv[ 1 : ] if argv is None else argv
+    like, note = ( rest + [ "", "" ] )[ : 2 ]
     with open( path, encoding = "utf-8", newline = "" ) as f:
         text = f.read()
-    out = noted( text, name, hardware, tools, like[ 0 ] if like else "" )
+    out = noted( text, name, hardware, tools, like, note )
     if out is None:
         return NOWHERE
     if out == text:

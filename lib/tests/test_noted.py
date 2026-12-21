@@ -44,6 +44,12 @@ if test( "what errand wrote is written again when it sees otherwise, and not whe
     again = N.noted( once, "lmo", HW.replace( "13.2", "13.3" ), "[ ]" )
     assert again.count( "written by errand" ) == 1 and 'cuda = "13.3"' in again and "13.2" not in again
 
+if test( "what errand leaves out of the modules it saw is said in a comment, at the end of the tools" ):
+    # Jean Zay: 1400 modules, most of which nothing of errand's asks for; before, each had its line
+    out = N.noted( CONF, "lmo", HW, '[ errand.Module( "cuda/12.8.0", provides = [ errand.Cuda( "12.8" ) ] ) ]', "", "and 1385 other modules" )
+    assert '    Module( "cuda/12.8.0", provides = [ Cuda( "12.8" ) ] ),\n    # and 1385 other modules\n    # ---- end ----\n' in out, out
+    assert N.noted( out, "lmo", HW, '[ errand.Module( "cuda/12.8.0", provides = [ errand.Cuda( "12.8" ) ] ) ]', "", "and 1385 other modules" ) == out
+
 if test( "what the user wrote stays first, which wins; a \"?\" of theirs is replaced by what is seen" ):
     out = N.noted( CONF, "node22", HW, "[ ]" )
     assert 'hardware = [ Gpu( ram = "46G", cuda = "13.2" ),\n' + SEEN + "] )" in out, out

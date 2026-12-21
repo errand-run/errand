@@ -37,6 +37,14 @@ func (f Facts) Declared() string {
 // DeclaredTools: what is installed there that errand makes use of, as it is written in an `errand-conf.py`
 func (f Facts) DeclaredTools() string { return project.DeclaredAll(f.Installed) }
 
+// ToolsNote: what is said after them, of what was seen and is not written; "" when nothing was left out
+func (f Facts) ToolsNote() string {
+	if f.OtherModules == 0 {
+		return ""
+	}
+	return fmt.Sprintf("and %d other modules, which errand makes no use of ( module avail lists them )", f.OtherModules)
+}
+
 // Differs: what is declared of a place and is not what was seen there; "" when all that is said is so
 func (f Facts) Differs(has project.Has) string {
 	var out []string

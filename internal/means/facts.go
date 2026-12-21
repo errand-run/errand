@@ -30,7 +30,8 @@ type Facts struct {
 	Qemu       bool   `json:"qemu"`     // it boots the Windows errand installs ( windows.go )
 	// what is installed there that errand makes use of, as it is written ( installed.go ); the modules of a cluster, of a machine one
 	// logs in to ( modules.go )
-	Installed []project.Installed `json:"installed"`
+	Installed    []project.Installed `json:"installed"`
+	OtherModules int                 `json:"other_modules,omitempty"` // those of its modules errand makes no use of: counted, not written
 }
 
 // Card: a card: what it can compute, its memory, how far its driver goes

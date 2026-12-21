@@ -118,7 +118,8 @@ func (a *Place) uiOp(req map[string]any, f *reach.FarChan) {
 func factsAsked(node, known string) means.Facts {
 	f := means.Here()
 	if node == "" {
-		f.Installed = append(f.Installed, means.ModulesHere(known)...)
+		modules, others := means.ModulesHere(known)
+		f.Installed, f.OtherModules = append(f.Installed, modules...), others
 		return f
 	}
 	return f.OfNode(nodeSaid(node))
