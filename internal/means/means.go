@@ -56,29 +56,52 @@ func asLayers(e project.Env, at Place) (project.Env, []project.Layer, error) {
 	if e.Asks == nil {
 		return e, nil, nil
 	}
-	var err error
-	if e.InImage, e.Image, err = inImage(e.Asks.Via, at); err != nil {
-		return e, nil, err
-	}
-	at.inImage = e.InImage
-	a, err := settled(e.Asks, at)
+	a, over, err := meansOf(&e, at)
 	if err != nil {
 		return e, nil, err
 	}
-	direct, err := direct(at.env, a)
-	if err != nil {
+	made, modules := []project.Layer{}, a.modules
+	if over != nil {
+		python, err := over.venv(at.env, a, at)
+		if err != nil {
+			return e, nil, err
+		}
+		made, modules = []project.Layer{python}, append(slices.Clone(modules), over.module)
+		a.found = append(a.found, fmt.Sprintf("module %s ( Python %s )", over.module, over.python.Version))
+	} else if made, err = direct(at.env, a); err != nil {
 		return e, nil, err
 	}
-	if len(a.modules) > 0 { // ( loaded first: what errand installs comes before them on the PATH )
-		direct = append([]project.Layer{moduleLoad(at.First, a.modules)}, direct...)
+	if len(modules) > 0 { // ( loaded first: what errand installs comes before them on the PATH )
+		made = append([]project.Layer{moduleLoad(at.First, modules)}, made...)
 	}
-	e.Stack = append(append(append([]project.Layer{}, e.Stack...), direct...), a.archives...)
+	e.Stack = append(append(append([]project.Layer{}, e.Stack...), made...), a.archives...)
 	if len(a.vars) > 0 {
 		e.Stack = withVars(e.Stack, a.vars)
 	}
 	e.Stack = withBuilds(e.Stack, a.built)
 	e.Asks, e.Without, e.Found, e.UsesCard = nil, a.without, a.found, a.card
 	return e, a.prepare, nil
+}
+
+// meansOf: what an environment needs on the place, and the module of the cluster whose Python it takes: first, where how it goes there
+// is not said ( pythonmodule.go ); else whether it goes in an image ( image.go )
+func meansOf(e *project.Env, at Place) (asks, *overModule, error) {
+	if cmp.Or(at.Images.Command, e.Asks.Via, at.Images.Machine) == "" && at.offersPython() {
+		a, err := settled(e.Asks, at)
+		if err != nil {
+			return a, nil, err
+		}
+		if over, ok := a.pythonModule(at); ok {
+			return a, &over, nil
+		}
+	}
+	var err error
+	if e.InImage, e.Image, err = inImage(e.Asks.Via, at); err != nil {
+		return asks{}, nil, err
+	}
+	at.inImage = e.InImage
+	a, err := settled(e.Asks, at)
+	return a, nil, err
 }
 
 // moduleLoad: the layer that loads modules, after those the place loads first: in one `module load`, as a login shell started
@@ -94,6 +117,7 @@ func moduleLoad(first, modules []string) project.Layer {
 // asks: what an environment needs on one place, its conditions answered, the modules the place has no use for left out
 type asks struct {
 	python                 string
+	pythonKey              string // what the lock calls what completes the Python asked; "": none is
 	pip, packages, develop []string
 	programs, vars         map[string]any
 	card                   bool     // one of its modules makes use of a card, and there is one
@@ -204,6 +228,9 @@ func (a *asks) take(t project.Tool, at Place) error {
 		for _, item := range items {
 			*l.to = added(*l.to, item)
 		}
+	}
+	if asksPython(t) {
+		a.pythonKey = pythonKey(t)
 	}
 	if v, there, err := valueOf(t.Python, at); err != nil {
 		return err

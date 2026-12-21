@@ -46,7 +46,7 @@ type storeRecord struct {
 	Res      layer.Resolution `json:"resolution"`
 }
 
-const builtMark = "errand-built.json" // in a prefix: it is complete
+const builtMark = layer.BuiltMark // in a prefix: it is complete
 
 // storeDir: where the store keeps the environments of a kind ( `mamba`, `uv` )
 func storeDir(kind string) string {
@@ -887,6 +887,8 @@ func Python(stack []project.Layer, root string) (string, error) {
 			return "", fmt.Errorf("the interpreter is inside %s: `errand shell` enters it", layer.Describe(stack[i:i+1]))
 		case layer.StoreOwned(l):
 			return layer.Interpreter(root, l)
+		case l.Type() == "ModuleVenv":
+			return filepath.Join(layer.ModuleVenvPrefix(l, root), "bin", "python"), nil
 		case l.Type() == "Micromamba" || l.Type() == "Conda":
 			return "", fmt.Errorf("%s is an environment of yours: `micromamba run -n %s which python` says", layer.Describe(stack[i:i+1]), l.String("name"))
 		case l.Type() == "Venv":

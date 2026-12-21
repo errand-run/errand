@@ -19,6 +19,8 @@ type shelf struct {
 	installed map[string]string
 	site      layer.LockedTool
 	asked     []string // what was asked of the site
+	pypi      []layer.Wheel
+	wheels    []layer.WheelsAsked // what was asked of PyPI
 }
 
 func (s *shelf) There(finds []string) string {
@@ -40,6 +42,11 @@ func (s *shelf) Commit(src project.Source) (string, error) {
 	s.asked = append(s.asked, GitKey(src))
 	s.locked[GitKey(src)] = layer.LockedTool{Version: "c0ffee0123456789"}
 	return "c0ffee0123456789", nil
+}
+
+func (s *shelf) Wheels(asked layer.WheelsAsked) ([]layer.Wheel, error) {
+	s.wheels = append(s.wheels, asked)
+	return s.pypi, nil
 }
 
 func (s *shelf) Resolve(key, wants string, _ project.Archive) (layer.LockedTool, error) {

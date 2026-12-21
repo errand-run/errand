@@ -55,7 +55,7 @@ func TestABuildOfTheProject(t *testing.T) {
 	if other, _ := Lower("e", env, p); layer.BuildID(other.Stack[1]) == id {
 		t.Error("a recipe changed, the same build")
 	}
-	if keys := ToolKeys(env, ""); !reflect.DeepEqual(keys, []string{"git https://h/geogram.git", "git https://h/x.git tag v1"}) {
+	if keys := ToolKeys(env, ""); !reflect.DeepEqual(keys, []string{pythonKey(env.Asks.Tools[0]), "git https://h/geogram.git", "git https://h/x.git tag v1"}) {
 		t.Errorf("keys: %v", keys)
 	}
 }

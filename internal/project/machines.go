@@ -2,6 +2,7 @@ package project
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -32,8 +33,8 @@ type Offer struct {
 	Modules   []Module       `json:"modules"` // the modules of a cluster there, said and seen
 	// of a partition: the modules loaded before any other on its nodes, which make the others there ( Jean Zay's `arch/h100` )
 	ModulesFirst []string `json:"modules_first"`
-	Builds    *bool          `json:"builds"`  // false: it makes no image for the others
-	Qemu      bool           `json:"qemu"`    // it boots the Windows errand installs, said or seen ( `errand.Qemu()` )
+	Builds       *bool    `json:"builds"` // false: it makes no image for the others
+	Qemu         bool     `json:"qemu"`   // it boots the Windows errand installs, said or seen ( `errand.Qemu()` )
 }
 
 // Module: a module of a cluster, and what it provides ( `errand.Module( "cuda/12.8.0", provides = [ errand.Cuda( "12.8" ) ] )` )
@@ -43,22 +44,46 @@ type Module struct {
 	Provides []Provided `json:"provides"` // nil: unsaid; empty: nothing errand knows
 }
 
-// Provided: what a module provides, in the words of an environment: `errand.Cuda( "12.8" )`; or a compiler, `errand.Compiler( "g++",
-// version = "14.2.0", cpp = 23, c = 17 )`
+// Provided: what a module provides, in the words of an environment: `errand.Cuda( "12.8" )`; a compiler, `errand.Compiler( "g++",
+// version = "14.2.0", cpp = 23, c = 17 )`; a Python and its packages, `errand.Python( "3.12.13", packages = { "torch": "2.13.0" } )`
 type Provided struct {
-	Tool    string `json:"tool"`
-	Version string `json:"version"`
-	Name    string `json:"name,omitempty"` // of a compiler, its program
-	Cpp     int    `json:"cpp,omitempty"`
-	C       int    `json:"c,omitempty"`
+	Tool     string            `json:"tool"`
+	Version  string            `json:"version"`
+	Name     string            `json:"name,omitempty"` // of a compiler, its program
+	Cpp      int               `json:"cpp,omitempty"`
+	C        int               `json:"c,omitempty"`
+	Packages map[string]string `json:"packages,omitempty"` // of a Python: its packages and their versions, by their normal names
 }
 
 // Declared: as it is written in an `errand-conf.py`
 func (p Provided) Declared() string {
-	if p.Tool == "Compiler" {
+	switch {
+	case p.Tool == "Compiler":
 		return Installed{Kind: p.Tool, Name: p.Name, Version: p.Version, Cpp: p.Cpp, C: p.C}.Declared()
+	case len(p.Packages) > 0:
+		return fmt.Sprintf("errand.%s( %q, packages = %s )", p.Tool, p.Version, declaredPackages(p.Packages))
 	}
 	return fmt.Sprintf("errand.%s( %q )", p.Tool, p.Version)
+}
+
+// declaredPackages: `{ "numpy": "2.4.4", "torch": "2.13.0" }`, in the order of their names
+func declaredPackages(all map[string]string) string {
+	names := slices.Sorted(maps.Keys(all))
+	parts := make([]string, len(names))
+	for i, n := range names {
+		parts[i] = fmt.Sprintf("%q: %q", n, all[n])
+	}
+	return "{ " + strings.Join(parts, ", ") + " }"
+}
+
+// Provided: what a module provides of a tool, as said or as errand saw it; false when nothing of it is known
+func (m Module) Provided(tool string) (Provided, bool) {
+	for _, p := range m.Provides {
+		if p.Tool == tool {
+			return p, true
+		}
+	}
+	return Provided{}, false
 }
 
 // Giving: the version of a module of an environment it provides: as said; unsaid, as its name says it, `julia/1.11.6`, for a module

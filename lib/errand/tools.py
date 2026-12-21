@@ -146,11 +146,14 @@ class Tool:
 class Python( Tool ):
     """`errand.Python( "3.13", pip = [ "torch", "numpy>=2" ], develop = [ "." ] )`. `develop`: the project itself, or what is in it, installed
     as it is edited; the packages one works on are `errand.checkout`'s. A path in place of the version is an interpreter of one's own,
-    in which errand installs nothing."""
+    in which errand installs nothing.
+
+    In what a module of a cluster provides, its Python and the packages it comes with, by their versions:
+    `errand.Module( "pytorch-gpu/py3/2.13.0", provides = [ errand.Python( "3.12.13", packages = { "torch": "2.13.0" } ) ] )`."""
 
     LISTS = ( "packages", "pip", "develop" )
 
-    def __init__( self, version = None, *, pip = ( ), develop = ( ), optional = False ):
+    def __init__( self, version = None, *, pip = ( ), develop = ( ), packages = None, optional = False ):
         for v in leaves( [ version ] ):
             if v is not None and not isinstance( v, str ):
                 raise TypeError( f"Python( {v!r} ): a version, as \"3.13\"" )
@@ -158,14 +161,27 @@ class Python( Tool ):
         self.version, self.pip, self.develop = version, pip, develop
         for field in ( "pip", "develop" ):
             check_list( "Python", field, getattr( self, field ) )
+        self.module_packages = provided_packages( packages )
 
     def data( self ) -> dict:
+        if self.module_packages:
+            raise TypeError( f"{self!r}: `packages = {{ … }}` says what a module provides, in its `provides`; an environment asks for packages "
+                             f"by `pip = [ … ]`" )
         out = { **super().data(), "python": self.version, "develop": self.develop, "version": None }
         return { k: v for k, v in out.items() if v }
 
     def seen_from( self, root, where ):
         here = lambda p: Path( os.path.relpath( where / p, root ) ).as_posix()
         return Python( self.version, pip = self.pip, develop = each( self.develop, here ), optional = self.optional )
+
+
+def provided_packages( packages ) -> dict:
+    """`{ "torch": "2.13.0" }`: packages a module provides and their versions, each a string"""
+    if packages is None:
+        return { }
+    if not isinstance( packages, dict ) or not all( isinstance( k, str ) and isinstance( v, str ) for k, v in packages.items() ):
+        raise TypeError( f"Python( …, packages = {packages!r} ): the packages of a module's Python by their versions, {{ \"torch\": \"2.13.0\" }}" )
+    return dict( packages )
 
 
 class _Compiled( Tool ):

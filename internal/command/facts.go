@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/errand-run/errand/internal/layer"
 	"github.com/errand-run/errand/internal/means"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/queue"
@@ -19,13 +20,14 @@ type survey struct {
 	seen map[string]factsOrNot
 	// the runs take as many cards as there are, up to a number: it has to be known
 	ranged   bool
-	looks    bool              // the command only says what there is: it writes nothing in the project
-	via      string            // how the command asks the environments to be put where they run: image, direct; "": as errand finds
-	nodes    int               // how many nodes of a partition the runs take; 0: as the declaration says
-	system   string            // the system the command asks the runs to be on: windows; "": as the environments say
-	run      queue.Needs       // what the command asks of the machine for each run
-	programs map[string]string // the versions of the programs of the places, asked once
-	update   bool              // what was taken is taken again: the latest that suits ( `errand setup --update` )
+	looks    bool                     // the command only says what there is: it writes nothing in the project
+	via      string                   // how the command asks the environments to be put where they run: image, direct; "": as errand finds
+	nodes    int                      // how many nodes of a partition the runs take; 0: as the declaration says
+	system   string                   // the system the command asks the runs to be on: windows; "": as the environments say
+	run      queue.Needs              // what the command asks of the machine for each run
+	programs map[string]string        // the versions of the programs of the places, asked once
+	update   bool                     // what was taken is taken again: the latest that suits ( `errand setup --update` )
+	wheels   map[string][]layer.Wheel // what completes the Python of a module, resolved once a command ( wheels.go )
 }
 
 type factsOrNot struct {
@@ -34,7 +36,7 @@ type factsOrNot struct {
 }
 
 func newSurvey(t *reach.Term, doc *project.Document) *survey {
-	return &survey{t: t, doc: doc, seen: map[string]factsOrNot{}, programs: map[string]string{}}
+	return &survey{t: t, doc: doc, seen: map[string]factsOrNot{}, programs: map[string]string{}, wheels: map[string][]layer.Wheel{}}
 }
 
 // place: where an environment is to run, as its conditions ask about it

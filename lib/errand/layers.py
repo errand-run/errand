@@ -47,7 +47,8 @@ class ModuleLoad( Layer ):
         if self.provides is None:
             return None
         fields = ( "name", "version", "cpp", "c" )
-        return [ { "tool": type( p ).__name__, **{ f: getattr( p, f ) for f in fields if getattr( p, f, None ) } } for p in self.provides ]
+        return [ { "tool": type( p ).__name__, **{ f: getattr( p, f ) for f in fields if getattr( p, f, None ) },
+                   **( { "packages": p.module_packages } if getattr( p, "module_packages", None ) else { } ) } for p in self.provides ]
 
     def tool( self ) -> list:
         """as the `tools` of a machine say it"""

@@ -40,7 +40,7 @@ func ModulesHere(known string, first []string) ([]project.Installed, int) {
 			p, looked = provided(name, loading(first, name)), true
 			kept[key] = p
 		}
-		out = append(out, project.Installed{Kind: "Module", Name: name, Provides: p})
+		out = append(out, project.Installed{Kind: "Module", Name: name, Provides: asWritten(p)})
 	}
 	if looked {
 		_ = kit.WriteWholeJSON(known, kept)
@@ -65,13 +65,23 @@ func loading(first []string, modules ...string) string {
 
 // provider: what a module of a cluster may provide: what such modules are named, and how what one provides is found, loaded
 type provider struct {
-	names []string
+	names []string                                   // `cuda`; `pytorch-*` for every name that starts so
 	look  func(load string) (project.Provided, bool) // `load`: the line that loads it ( `loading` )
 }
 
-// providers: those errand knows: CUDA, the languages with tools of their own that say their modules ( Julia, Rust ), the compilers
+// named: whether a module of that name, before its first `/`, may provide it
+func (p provider) named(base string) bool {
+	base = strings.ToLower(base)
+	return slices.ContainsFunc(p.names, func(n string) bool {
+		prefix, starred := strings.CutSuffix(n, "*")
+		return base == n || starred && strings.HasPrefix(base, prefix)
+	})
+}
+
+// providers: those errand knows: CUDA, the languages with tools of their own that say their modules ( Julia, Rust ), the compilers,
+// Python and the packages it comes with ( pythonsurvey.go )
 func providers() []provider {
-	out := []provider{asked("Cuda", []string{"cuda"}, []string{"nvcc", "--version"})}
+	out := []provider{asked("Cuda", []string{"cuda"}, []string{"nvcc", "--version"}), {pythonModules, pythonInModule}}
 	var names []string
 	for name, t := range project.Languages() {
 		if len(t.Modules) > 0 && len(t.Finds) > 0 {
@@ -105,7 +115,7 @@ func providersNamed(module string) []provider {
 	base, _, _ := strings.Cut(module, "/")
 	var out []provider
 	for _, p := range providers() {
-		if slices.Contains(p.names, strings.ToLower(base)) {
+		if p.named(base) {
 			out = append(out, p)
 		}
 	}

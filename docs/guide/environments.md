@@ -344,6 +344,22 @@ forget them ):
 add_partition( "jz-h100", access = Slurm( "jz", partition = "gpu_p6", account = "vst@h100" ), modules = [ "arch/h100" ] )
 ```
 
+A module that carries a Python ( `python`, `pytorch-*`, `tensorflow-*`, `jax-*`, `anaconda-*` ) is loaded once too, and its Python asked
+its version and its packages, with nothing installed. errand writes the Python and the framework packages ( torch, jax, jaxlib,
+tensorflow, numpy ); the whole list stays in what it keeps of the modules:
+
+```python
+    Module( "pytorch-gpu/py3/2.13.0", provides = [ Python( "3.12.13", packages = { "numpy": "2.4.4", "torch": "2.13.0" } ) ] ),
+```
+
+The project does not change: `Python( "3.12", pip = [ "torch", "matplotlib" ] )` as everywhere. Where a module provides the framework
+packages asked, at the versions asked, and a Python of the version asked ( "3.12" takes 3.12.13 ), it comes first, the newest of those
+that do; the one taken is kept, until `errand setup --update`. What it lacks goes in a venv over its Python, `--system-site-packages`, in
+errand's store: the wheels are resolved on the machine you type on, for the module's system and its Python, fetched as data are ( relayed
+to a cluster with no internet ) and installed without the network. A package the module has is not installed again when you give no
+version; a version it has not goes in the venv, over the module's. What you work on, `develop`, is found from the venv. A package PyPI
+has no wheel of is refused, with what to do. `via = "image"` takes errand's own environment instead.
+
 A machine's compilers are seen too, each tried once on an empty file for the newest norms it accepts, and those of the modules of gcc and
 llvm: `Compiler( "g++", path = "/usr/bin/g++", version = "13.3.0", cpp = 23, c = 17 )`, `Module( "gcc/14.2.0", provides = [ Compiler(
 "g++", version = "14.2.0", cpp = 26, c = 23 ) ] )`. `Cpp( 23 )` takes the first on the PATH that accepts C++ 23, then the latest module

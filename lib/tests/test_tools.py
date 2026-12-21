@@ -140,6 +140,10 @@ if test( "a machine is refused where it is written: what it is reached by, what 
     assert errand.Cpp( 23, compiler = "gcc >= 14" ).data()[ "packages" ][ 0 ] == "gxx>=14" and errand.C( 17, compiler = "clang 19" ).data()[ "packages" ][ 0 ] == "clang=19"
     assert errand.Module( "gcc/14.2.0", provides = [ errand.Compiler( "g++", version = "14.2.0", cpp = 26 ) ] ).tool() == [
         { "name": "gcc/14.2.0", "provides": [ { "tool": "Compiler", "name": "g++", "version": "14.2.0", "cpp": 26 } ] } ]
+    assert errand.Module( "pytorch-gpu/py3/2.13.0", provides = [ errand.Python( "3.12.13", packages = { "torch": "2.13.0", "numpy": "2.4.4" } ) ] ).tool() == [
+        { "name": "pytorch-gpu/py3/2.13.0", "provides": [ { "tool": "Python", "version": "3.12.13", "packages": { "torch": "2.13.0", "numpy": "2.4.4" } } ] } ]
+    refused( lambda: errand.Python( "3.12", packages = [ "torch" ] ), "by their versions", kind = TypeError )
+    refused( lambda: errand.Python( "3.12", packages = { "torch": "2.13.0" } ).data(), "an environment asks for packages by `pip", kind = TypeError )
     refused( lambda: errand.add_partition( "p", access = errand.Slurm() ), "the scheduler of a machine", kind = TypeError )
     refused( lambda: errand.add_partition( "p*", access = errand.Slurm( "x" ) ), "a name of letters" )
     refused( lambda: errand.add_partition( "p", access = errand.Slurm( "x" ), modules = "arch/h100" ), "a list", kind = TypeError )

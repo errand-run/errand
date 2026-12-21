@@ -33,6 +33,8 @@ func (s setting) ofLanguage(a layer.Artefact, stack []project.Layer) (ofLanguage
 		return prepared{s, a, stack}, true
 	case "Build":
 		return built{s, a, stack}, true
+	case "ModuleVenv":
+		return moduleVenv{s, a, stack}, true
 	}
 	return nil, false
 }
@@ -130,10 +132,13 @@ type prepared struct {
 }
 
 // around: the layers it is done in: those before it, on this machine
-func (x prepared) around() []project.Layer {
+func (x prepared) around() []project.Layer { return aroundOf(x.stack, x.a.Layer) }
+
+// aroundOf: the layers before one of a stack, on this machine: what it is made in
+func aroundOf(stack []project.Layer, of project.Layer) []project.Layer {
 	var out []project.Layer
-	for _, l := range x.stack {
-		if l.Type() == "Prepare" && fmt.Sprint(l) == fmt.Sprint(x.a.Layer) {
+	for _, l := range stack {
+		if l.Type() == of.Type() && fmt.Sprint(l) == fmt.Sprint(of) {
 			break
 		}
 		if l.Type() != "Ssh" && l.Type() != "Slurm" && !layer.IsContainer(l) {

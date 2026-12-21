@@ -209,6 +209,8 @@ func wrap(l project.Layer, c Command, ctx Context) (Command, error) {
 		return wrapMamba(l, c, ctx)
 	case "Prefix": // an environment that is there already: in an image errand made
 		return wrapPrefix(l, c, ctx)
+	case "ModuleVenv": // a venv over the Python of a module
+		return wrapModuleVenv(l, c, ctx)
 	case "Micromamba", "Conda":
 		if MambaOwned(l) { // errand's: in its store
 			return wrapMamba(l, c, ctx)
@@ -332,6 +334,8 @@ func Describe(stack []project.Layer) string {
 			what += ":" + l.String("python")
 		case "Prefix":
 			what += ":" + l.String("path")
+		case "ModuleVenv":
+			what = moduleVenvName(l)
 		case "Uv":
 			if n := l.String("name"); n != "" {
 				what += ":" + n

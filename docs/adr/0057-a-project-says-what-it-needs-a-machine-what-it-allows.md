@@ -287,6 +287,34 @@ in what order a command is wrapped. They are no more what one writes.
    `cuda/13.x` is there only after it. They go first in the environment's own `module load` ( a nested `bash -lc` resets
    MODULEPATH, so one loaded outside would be lost ), and in what errand loads to see the modules of the partition's nodes, which a
    run arriving there now does until one of them was seen to have some ( Hugo, 21/12/2026 ).
+
+   **PyTorch from a module** ( Hugo, 21/12/2026, rounds `rapports/pytorch-module-1.view`, `-retiens` ). The project does not change:
+   it asks `errand.Python( "3.12", pip = [ "torch", … ] )` as everywhere. A machine says what its modules provide,
+   `Module( "pytorch-gpu/py3/2.5.0", provides = [ Python( "3.12.7", packages = { "torch": "2.5.0", "numpy": "1.26.4" } ) ] )`, and
+   errand chooses the module as it chooses one of CUDA.
+
+   What errand looks at: the modules whose name says they carry a Python ( `python`, `pytorch-*`, `tensorflow-*`, `jax-*`,
+   `anaconda-*` ) are loaded once, and their Python asked its version and its packages ( `importlib.metadata`, no pip needed ). It
+   writes only the Python and the framework packages ( torch, jax, jaxlib, tensorflow, numpy ); the whole list stays in what it keeps
+   of the modules ( `modules-provided.json` ). Jean Zay's `pytorch-gpu/py3/2.13.0` has Python 3.12.13, torch 2.13.0, numpy 2.4.4,
+   691 packages.
+
+   The choice: the module comes first, where how the environment goes there is not said, when it provides the framework packages
+   asked at the versions asked; among several, the newest. The module imposes its Python: it suits if its version is the one asked
+   ( "3.12" takes 3.12.7 ), else errand's own environment. `via = "image"` forces errand's own image or environment. An environment
+   that asks nothing of a framework, or needs conda ( `Packages( … )` ), keeps errand's.
+
+   What the module lacks goes into a venv `--system-site-packages` over its Python, kept in errand's store and named by what it
+   holds: the module, the added packages, what one works on. Its wheels are resolved where the command is typed, which has the
+   internet, for the module's system ( manylinux 2.28 ) and its Python, by uv twice: with the module's packages at their versions, so
+   that what depends on them goes with them, then without them, so that what only they need ( torch's libraries of CUDA ) is not
+   fetched. They are fetched as data are ( ADR 0045 ), relayed to Jean Zay, which has no internet at all, and installed without the
+   network ( `pip install --no-index --find-links` ). A package with no wheel is refused, saying what to do. A package the module
+   has already is not installed again when the project gives no version; a version the module lacks goes in the venv and shadows the
+   module's. `develop` goes in the venv on top, found from a `.pth` as in an image, what it needs following the rest.
+
+   errand-envs.lock, or what errand keeps for the place, records the module chosen and the wheels added, as it records a resolution
+   of micromamba: the module taken is taken again while it suits; `errand setup --update` chooses again. Not tried on Jean Zay yet.
 7. The files of every project written again, at once; lists of layers are then refused, with what to write. Only then is it installed.
 
 Until the last step both are read, so that a project runs as before.

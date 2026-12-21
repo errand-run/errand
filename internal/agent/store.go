@@ -28,7 +28,7 @@ const (
 
 // StoreEntry: one thing of the store
 type StoreEntry struct {
-	Kind     string  `json:"kind"` // conda, uv, archive, image, windows, versions
+	Kind     string  `json:"kind"` // conda, uv, archive, build, venv, image, windows, versions
 	Path     string  `json:"path"`
 	Name     string  `json:"name"` // as a person reads it: the layer that made it, when it is known
 	Size     int64   `json:"size"`
@@ -87,7 +87,7 @@ func storeEntries(now time.Time, unused float64, drop bool) []StoreEntry {
 		e.Due = !e.Declared && !e.busy && e.Days >= days
 		out = append(out, e)
 	}
-	for _, kind := range []string{"mamba", "uv", "archive", "build"} {
+	for _, kind := range []string{"mamba", "uv", "archive", "build", "venv"} {
 		records, _ := filepath.Glob(filepath.Join(storeDir(kind), "*.json"))
 		for _, path := range records {
 			var rec storeRecord
@@ -108,7 +108,7 @@ func storeEntries(now time.Time, unused float64, drop bool) []StoreEntry {
 				days = storeReplacedDays
 			}
 			lock := filepath.Join(storeDir(rec.Kind), rec.ID+".lock")
-			add(StoreEntry{Kind: map[string]string{"mamba": "conda", "uv": "uv", "archive": "archive", "build": "build"}[kind], Path: prefix, Size: kit.TreeSize(prefix), Replaced: rec.Replaced,
+			add(StoreEntry{Kind: map[string]string{"mamba": "conda", "uv": "uv", "archive": "archive", "build": "build", "venv": "venv"}[kind], Path: prefix, Size: kit.TreeSize(prefix), Replaced: rec.Replaced,
 				busy: dirlock.InUse(prefix) || dirlock.Held(lock, dirlock.How{}), lock: lock}, used, days)
 		}
 	}
@@ -298,6 +298,8 @@ func usesOf(stack []project.Layer, root string) []string {
 			out = append(out, layer.ArchivePrefix(l))
 		case l.Type() == "Build":
 			out = append(out, layer.BuildPrefix(l))
+		case l.Type() == "ModuleVenv":
+			out = append(out, layer.ModuleVenvPrefix(l, root))
 		case l.Type() == "Apptainer":
 			if image := layer.ImageOf(l, root); image != "" && layer.InStore(image) {
 				out = append(out, image)

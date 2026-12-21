@@ -26,6 +26,9 @@ type Toolbox interface {
 	Resolve(key, wants string, a project.Archive) (layer.LockedTool, error)
 	// Commit: the commit of a repository's branch or tag that sources are taken at: the one kept, else its newest, then kept
 	Commit(s project.Source) (string, error)
+	// Wheels: the files of PyPI that complete the Python of a module, resolved here ( pythonmodule.go ); none for a command that only
+	// looks
+	Wheels(asked layer.WheelsAsked) ([]layer.Wheel, error)
 }
 
 // tool: one module whose programs are its own, as it is taken on a place
@@ -87,6 +90,9 @@ func ToolKeys(e project.Env, root string) []string {
 		if said.Build != nil {
 			out = append(out, buildKeys(*said.Build)...)
 			continue
+		}
+		if asksPython(said) { // ( what completes the Python of a module, where one is taken )
+			out = append(out, pythonKey(said))
 		}
 		if said.Archive == nil {
 			continue

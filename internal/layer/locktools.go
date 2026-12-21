@@ -7,6 +7,7 @@ import "strings"
 type LockedTool struct {
 	Version  string                   `json:"version"`
 	Archives map[string]LockedArchive `json:"archives,omitempty"`
+	Over     map[string]OverModule    `json:"over,omitempty"` // of a Python: by the module of a cluster taken, what completes it
 }
 
 type LockedArchive struct {
