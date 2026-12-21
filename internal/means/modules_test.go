@@ -12,3 +12,12 @@ func TestTheModulesOfACluster(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestTheModulesOfJeanZay(t *testing.T) {
+	said := "/lustre/fshomisc/sup/hpe/pub/module-rh/modulefiles:\narch/h100\nbloom/torch-1.13.0(default)\ngcc/8.5.0(8.3.1:8.4.1)\ncuda/13.2.1\n" +
+		"pytorch-gpu/py3/2.8.0\n"
+	want := []string{"arch/h100", "bloom/torch-1.13.0", "gcc/8.5.0", "cuda/13.2.1", "pytorch-gpu/py3/2.8.0"}
+	if got := modulesIn(said); !reflect.DeepEqual(got, want) {
+		t.Errorf("%q", got)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -139,8 +140,14 @@ func hasModules() bool {
 	if os.Getenv("MODULESHOME") != "" || os.Getenv("LMOD_CMD") != "" {
 		return true
 	}
-	for _, p := range []string{"/etc/profile.d/modules.sh", "/etc/profile.d/lmod.sh", "/usr/share/lmod", "/usr/share/modules"} {
+	for _, p := range []string{"/usr/share/lmod", "/usr/share/modules"} {
 		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	// what a login shell reads to have `module`: `modules.sh`, `lmod.sh`, Jean Zay's `z_modules.sh`
+	for _, pattern := range []string{"/etc/profile.d/*modules*.sh", "/etc/profile.d/*lmod*.sh"} {
+		if found, _ := filepath.Glob(pattern); len(found) > 0 {
 			return true
 		}
 	}
@@ -155,9 +162,9 @@ func modulesIn(said string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, line := range strings.Split(said, "\n") {
-		name := strings.TrimSpace(line)
-		for _, mark := range []string{"(default)", "(D)", "<L>"} {
-			name = strings.TrimSpace(strings.TrimSuffix(name, mark))
+		name := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), "<L>"))
+		if i := strings.IndexByte(name, '('); i > 0 && strings.HasSuffix(name, ")") { // `(default)`, `(D)`, its aliases `(8.3.1:8.4.1)`
+			name = strings.TrimSpace(name[:i])
 		}
 		if name == "" || strings.HasSuffix(name, ":") || strings.HasSuffix(name, "/") || strings.ContainsAny(name, " \t") || ofModules[name] || seen[name] {
 			continue
