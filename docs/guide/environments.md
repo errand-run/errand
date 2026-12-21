@@ -335,6 +335,15 @@ lock. Those seen on a front stay there, its nodes may not have them; those you w
 machines reached through it, and your word is taken. A module you write without `provides` is read by its name, `Module( "julia/1.11.6" )`;
 when the name does not say it, say it: `Module( "nvhpc-cuda", provides = [ Cuda( "12.8" ) ] )`.
 
+The modules of a partition's nodes are seen when a first run arrives there, and written under the partition. Some are there only once
+another is loaded: on Jean Zay, `cuda/13.x` after `arch/h100`. A partition says those, loaded before any other module on its nodes,
+wherever something runs there and when errand looks at what they have, in the same `module load` ( a login shell started inside would
+forget them ):
+
+```python
+add_partition( "jz-h100", access = Slurm( "jz", partition = "gpu_p6", account = "vst@h100" ), modules = [ "arch/h100" ] )
+```
+
 A machine's compilers are seen too, each tried once on an empty file for the newest norms it accepts, and those of the modules of gcc and
 llvm: `Compiler( "g++", path = "/usr/bin/g++", version = "13.3.0", cpp = 23, c = 17 )`, `Module( "gcc/14.2.0", provides = [ Compiler(
 "g++", version = "14.2.0", cpp = 26, c = 23 ) ] )`. `Cpp( 23 )` takes the first on the PATH that accepts C++ 23, then the latest module

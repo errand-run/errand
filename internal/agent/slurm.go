@@ -905,7 +905,7 @@ func (a *Place) serveAllocation(dir string, looked chan struct{}) {
 			}
 			_ = kit.AppendLine(runFile(dir, id), map[string]any{"taken": queue.Host()})
 			var got runinfo.Launched
-			err := arrived(spec)
+			err := a.arrived(spec)
 			if err == nil {
 				got, err = a.launch(spec)
 			}
@@ -956,15 +956,19 @@ func (a *Place) serveAllocation(dir string, looked chan struct{}) {
 	}
 }
 
-// arrived: what this node has, said in the directory of a run as it arrives ( ADR 0057 ) -> why it does not start here: its
-// environment was made for what is not there
-func arrived(s runinfo.LaunchSpec) error {
+// arrived: what this node has, said in the directory of a run as it arrives ( ADR 0057 ), its modules with them when the run asks
+// -> why it does not start here: its environment was made for what is not there
+func (a *Place) arrived(s runinfo.LaunchSpec) error {
 	node := os.Getenv("SLURMD_NODENAME")
-	a := runinfo.Arrival{Facts: means.Here().There(nodeSaid(node)), Node: node}
-	a.Unlike = a.Facts.Unlike(s.Assumes)
-	_ = kit.WriteRecord(filepath.Join(s.Leaf, runinfo.ArrivalName), a)
-	if len(a.Unlike) > 0 {
-		return notMadeFor{fmt.Sprintf("%s is not what the environment %s was made for: %s ( there: %s )", queue.Host(), s.Env, strings.Join(a.Unlike, ", "), a.Facts.Short())}
+	got := runinfo.Arrival{Facts: means.Here().There(nodeSaid(node)), Node: node}
+	if s.SeeModules != nil {
+		modules, others := means.ModulesHere(a.modulesKnown(), s.SeeModules.First)
+		got.Facts.Installed, got.Facts.OtherModules = append(got.Facts.Installed, modules...), others
+	}
+	got.Unlike = got.Facts.Unlike(s.Assumes)
+	_ = kit.WriteRecord(filepath.Join(s.Leaf, runinfo.ArrivalName), got)
+	if len(got.Unlike) > 0 {
+		return notMadeFor{fmt.Sprintf("%s is not what the environment %s was made for: %s ( there: %s )", queue.Host(), s.Env, strings.Join(got.Unlike, ", "), got.Facts.Short())}
 	}
 	return nil
 }

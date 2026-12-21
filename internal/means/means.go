@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/errand-run/errand/internal/layer"
@@ -69,11 +70,7 @@ func asLayers(e project.Env, at Place) (project.Env, []project.Layer, error) {
 		return e, nil, err
 	}
 	if len(a.modules) > 0 { // ( loaded first: what errand installs comes before them on the PATH )
-		names := make([]any, len(a.modules)) // ( as a declaration reads )
-		for i, m := range a.modules {
-			names[i] = m
-		}
-		direct = append([]project.Layer{{"type": "ModuleLoad", "names": names}}, direct...)
+		direct = append([]project.Layer{moduleLoad(at.First, a.modules)}, direct...)
 	}
 	e.Stack = append(append(append([]project.Layer{}, e.Stack...), direct...), a.archives...)
 	if len(a.vars) > 0 {
@@ -82,6 +79,16 @@ func asLayers(e project.Env, at Place) (project.Env, []project.Layer, error) {
 	e.Stack = withBuilds(e.Stack, a.built)
 	e.Asks, e.Without, e.Found, e.UsesCard = nil, a.without, a.found, a.card
 	return e, a.prepare, nil
+}
+
+// moduleLoad: the layer that loads modules, after those the place loads first: in one `module load`, as a login shell started
+// inside it would forget them
+func moduleLoad(first, modules []string) project.Layer {
+	var names []any // ( as a declaration reads )
+	for _, m := range append(slices.Clone(first), modules...) {
+		names = append(names, m)
+	}
+	return project.Layer{"type": "ModuleLoad", "names": names}
 }
 
 // asks: what an environment needs on one place, its conditions answered, the modules the place has no use for left out

@@ -24,9 +24,25 @@ import (
 func (s *survey) learn(place, node string, f means.Facts) bool {
 	at := s.seenAs(place, node)
 	offer := s.doc.Offers[at]
+	if !slices.ContainsFunc(f.Installed, isModule) { // ( its modules were not looked at: they are as they were )
+		f.Installed = append(f.Installed, modulesAmong(offer.SeenTools)...)
+	}
 	s.note(at, f)
 	delete(s.seen, at)
 	return offer.Has.GPU == nil && offer.Has.CPU == nil && offer.Seen.GPU == nil && offer.Seen.CPU == nil
+}
+
+func isModule(t project.Installed) bool { return t.Kind == "Module" }
+
+// modulesAmong: the modules of a cluster among what is installed
+func modulesAmong(tools []project.Installed) []project.Installed {
+	var out []project.Installed
+	for _, t := range tools {
+		if isModule(t) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // note: what a declared place was seen to have: said where it is not what one wrote of it, written between errand's marks where it is

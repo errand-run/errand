@@ -81,6 +81,8 @@ type LaunchSpec struct {
 	Missing  string            `json:"missing,omitempty"` // what to say when its program is not there
 	Out      string            `json:"out,omitempty"`     // its directory, under another tree than the outputs' runs, or as a pattern
 	Mem      string            `json:"mem,omitempty"`     // a ceiling on its memory, where the system can hold one
+	// the modules of the node to be seen as it arrives, those of a partition nobody has seen yet ( ADR 0057 )
+	SeeModules *SeeModules `json:"see_modules,omitempty"`
 	// a run errand makes for itself ( a listing ): filed apart, in errand's state, and in no summary
 	Aside string `json:"aside,omitempty"`
 	// why this run is not made, said by the agent that was to prepare what it needs: it is recorded as failed, with that
@@ -90,6 +92,11 @@ type LaunchSpec struct {
 	Environ []string `json:"environ,omitempty"`
 	// the data it reads ( `--data`, ADR 0045 ): copied where it runs before it takes its turn
 	Data []DataAsk `json:"data,omitempty"`
+}
+
+// SeeModules: how the modules of a node are seen: after those loaded first there ( Jean Zay's `arch/h100` )
+type SeeModules struct {
+	First []string `json:"first,omitempty"`
 }
 
 // TtySpec: what a run's terminal is -- the terminal of whoever typed the command, as it was when the run was asked for.

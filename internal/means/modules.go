@@ -19,10 +19,11 @@ import (
 // nodes, which share its disks, take them ( ADR 0057 ).
 
 // ModulesHere: the modules this machine offers that errand makes use of, and what each provides, loaded one by one and their program
-// asked; what was found is kept in `known`, and only a module never looked at is loaded. -> those, and how many others there are: a
-// cluster has hundreds ( Jean Zay, 1400 ), which nothing of errand's asks for by their name
-func ModulesHere(known string) ([]project.Installed, int) {
-	names := modulesNamed()
+// asked; what was found is kept in `known`, and only a module never looked at is loaded. `first`: what is loaded before any of them,
+// that makes them there ( a partition's, Jean Zay's `arch/h100` ). -> those, and how many others there are: a cluster has hundreds
+// ( Jean Zay, 1400 ), which nothing of errand's asks for by their name
+func ModulesHere(known string, first []string) ([]project.Installed, int) {
+	names := modulesNamed(first)
 	kept := map[string][]project.Provided{}
 	if said, err := os.ReadFile(known); err == nil {
 		_ = json.Unmarshal(said, &kept)
@@ -33,10 +34,11 @@ func ModulesHere(known string) ([]project.Installed, int) {
 		if len(providersNamed(name)) == 0 {
 			continue
 		}
-		p, ok := kept[name]
+		key := keptAs(first, name)
+		p, ok := kept[key]
 		if !ok {
-			p, looked = provided(name), true
-			kept[name] = p
+			p, looked = provided(name, loading(first, name)), true
+			kept[key] = p
 		}
 		out = append(out, project.Installed{Kind: "Module", Name: name, Provides: p})
 	}
@@ -46,10 +48,25 @@ func ModulesHere(known string) ([]project.Installed, int) {
 	return out, len(names) - len(out)
 }
 
+// keptAs: what a module provides is kept under: its name, after those loaded before it ( the same module may provide otherwise
+// after others )
+func keptAs(first []string, module string) string {
+	return strings.Join(append(slices.Clone(first), module), " ")
+}
+
+// loading: the line that loads modules, the first ones first, and says nothing; "" for none
+func loading(first []string, modules ...string) string {
+	all := append(slices.Clone(first), modules...)
+	if len(all) == 0 {
+		return ""
+	}
+	return "module load " + layer.ShellWords(all) + " >/dev/null 2>&1"
+}
+
 // provider: what a module of a cluster may provide: what such modules are named, and how what one provides is found, loaded
 type provider struct {
 	names []string
-	look  func(module string) (project.Provided, bool)
+	look  func(load string) (project.Provided, bool) // `load`: the line that loads it ( `loading` )
 }
 
 // providers: those errand knows: CUDA, the languages with tools of their own that say their modules ( Julia, Rust ), the compilers
@@ -67,7 +84,7 @@ func providers() []provider {
 		out = append(out, asked(name, t.Modules, t.Finds))
 	}
 	for _, f := range families {
-		out = append(out, provider{familyModules[f.name], func(module string) (project.Provided, bool) { return compilerInModule(module, f) }})
+		out = append(out, provider{familyModules[f.name], func(load string) (project.Provided, bool) { return compilerInModule(load, f) }})
 	}
 	return out
 }
@@ -77,8 +94,8 @@ var familyModules = map[string][]string{"gcc": {"gcc", "gnu"}, "clang": {"llvm",
 
 // asked: a provider whose program says its version
 func asked(tool string, names, finds []string) provider {
-	return provider{names, func(module string) (project.Provided, bool) {
-		v := loaded(module, finds)
+	return provider{names, func(load string) (project.Provided, bool) {
+		v := loaded(load, finds)
 		return project.Provided{Tool: tool, Version: v}, v != ""
 	}}
 }
@@ -95,22 +112,22 @@ func providersNamed(module string) []provider {
 	return out
 }
 
-// provided: what a module provides, loaded and its programs asked; empty for one that leads nowhere
-func provided(module string) []project.Provided {
+// provided: what a module provides, loaded by `load` and its programs asked; empty for one that leads nowhere
+func provided(module, load string) []project.Provided {
 	out := []project.Provided{}
 	for _, p := range providersNamed(module) {
-		if got, ok := p.look(module); ok {
+		if got, ok := p.look(load); ok {
 			out = append(out, got)
 		}
 	}
 	return out
 }
 
-// loaded: the version a program says, with a module loaded; "" where it is not there
-func loaded(module string, finds []string) string {
+// loaded: the version a program says, with a module loaded by `load`; "" where it is not there
+func loaded(load string, finds []string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	line := "module load " + layer.Quote(module) + " >/dev/null 2>&1 && exec " + layer.ShellWords(finds)
+	line := load + " && exec " + layer.ShellWords(finds)
 	out, err := exec.CommandContext(ctx, "bash", "-lc", line).Output()
 	if err != nil {
 		return ""
@@ -118,18 +135,27 @@ func loaded(module string, finds []string) string {
 	return layer.VersionIn(string(out))
 }
 
-// modulesNamed: the modules this machine offers, as `module -t avail` says them; none where there is no `module`
-func modulesNamed() []string {
+// modulesNamed: the modules this machine offers, as `module -t avail` says them once `first` are loaded; none where there is no
+// `module`, or `first` cannot be loaded
+func modulesNamed(first []string) []string {
 	if !hasModules() {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "bash", "-lc", "module -t avail 2>&1").Output()
+	out, err := exec.CommandContext(ctx, "bash", "-lc", availLine(first)).Output()
 	if err != nil {
 		return nil
 	}
 	return modulesIn(string(out))
+}
+
+// availLine: what lists the modules there are once `first` are loaded
+func availLine(first []string) string {
+	if len(first) == 0 {
+		return "module -t avail 2>&1"
+	}
+	return loading(first) + " && module -t avail 2>&1"
 }
 
 // hasModules: whether a system of modules is installed

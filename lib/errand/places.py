@@ -24,6 +24,7 @@ class Reached:
     tools  : list = field( default_factory = list )
     via    : str | None = None
     vars   : dict = field( default_factory = dict )
+    modules_first: list = field( default_factory = list )   # of a partition: what is loaded before any other module
 
 
 def places( declared: dict ) -> dict:
@@ -67,7 +68,7 @@ class Lowering:
         said = { "via": d.via or r.via, "image_tool": image_tool_of( tools + d.seen_tools, d.KIND ), "modules": modules or None,
                  "builds": False if d.builds is False else None, "computes": False if getattr( d, "computes", True ) is False else None,
                  "kind": "partition" if isinstance( d, Group ) else "pattern" if is_pattern( name ) else None,
-                 "asks": asks( d.hardware ) or None, "qemu": True if any( isinstance( t, Qemu ) for t in tools + d.seen_tools ) else None }
+                 "modules_first": getattr( d, "modules", None ) or r.modules_first or None, "asks": asks( d.hardware ) or None, "qemu": True if any( isinstance( t, Qemu ) for t in tools + d.seen_tools ) else None }
         return { "machine": name, "through": r.through, "has": hardware_of( d.hardware, d.KIND ), "seen": hardware_of( d.seen_hardware, d.KIND ),
                  "seen_tools": [ x for t in d.seen_tools for x in seen_of( t ) ],
                  "said_tools": [ x for t in tools for x in seen_of( t ) ], "vars": { **r.vars, **d.vars }, "nodes": self.reached_through( name ), "file": d.file,
@@ -141,7 +142,7 @@ class Lowering:
         """what is taken of what one goes through: its layers, and what it says of the rest"""
         d = self.declared[ names[ 0 ] ]
         return Reached( layers = list( r.layers ), through = [ *names, *r.through ], store = r.store, tools = d.tools or r.tools,
-                        via = d.via or r.via, vars = { **r.vars, **d.vars } )
+                        via = d.via or r.via, vars = { **r.vars, **d.vars }, modules_first = getattr( d, "modules", None ) or r.modules_first )
 
     @staticmethod
     def stored( r: Reached, d ) -> Reached:

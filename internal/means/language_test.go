@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -189,5 +190,24 @@ func TestALanguageFromAModuleOfTheCluster(t *testing.T) {
 		{Name: "Julia/1.11.2", Seen: true, Provides: []project.Provided{{Tool: "Julia", Version: "1.11.2"}}}}
 	if got, err = Lower("e", env, p); err != nil || !reflect.DeepEqual(got.Stack[0].Strings("names"), []string{"Julia/1.11.2"}) {
 		t.Errorf("seen: %v %v", got.Stack, err)
+	}
+}
+
+// on a place that loads modules first ( Jean Zay's `arch/h100` ), they come before the environment's, in the same layer
+func TestTheModulesAPlaceLoadsFirst(t *testing.T) {
+	s := &shelf{there: map[string]string{}, locked: map[string]layer.LockedTool{}}
+	p := none
+	p.Tools, p.Root = s, written(t, map[string]string{"Project.toml": ""})
+	p.Modules = func() []project.Module { return []project.Module{{Name: "Julia/1.11.6"}} }
+	p.First = []string{"arch/h100"}
+	got, err := Lower("e", languageEnv("Julia", ".", "1.11"), p)
+	if err != nil || got.Stack[0].Type() != "ModuleLoad" || !reflect.DeepEqual(got.Stack[0].Strings("names"), []string{"arch/h100", "Julia/1.11.6"}) {
+		t.Fatalf("%v %v", got.Stack, err)
+	}
+	// with no module of the environment's, nothing is loaded
+	p.Modules = func() []project.Module { return nil }
+	s.there["julia"] = "1.11.6"
+	if got, err = Lower("e", languageEnv("Julia", ".", "1.11"), p); err != nil || slices.ContainsFunc(got.Stack, func(l project.Layer) bool { return l.Type() == "ModuleLoad" }) {
+		t.Errorf("%v %v", got.Stack, err)
 	}
 }

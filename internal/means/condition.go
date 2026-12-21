@@ -22,6 +22,7 @@ type Place struct {
 	Root    string                          // the project's root, where its files are read
 	Images  Imaging                         // how it runs images, and who makes them for it
 	Modules func() []project.Module         // the modules of a cluster there
+	First   []string                        // the modules loaded there before any other, which make the others there
 	System  string                          // the system the command asks its runs to be on: "windows"; "": as the environment says
 	Run     queue.Needs                     // what the command asks of the machine for each run
 	env     string                          // the environment, as the lock names it

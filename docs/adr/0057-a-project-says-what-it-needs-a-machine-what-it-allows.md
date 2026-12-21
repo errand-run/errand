@@ -283,6 +283,10 @@ in what order a command is wrapped. They are no more what one writes.
    ( `idrcontmgr cp` ) is run by a login shell with the tool's module loaded, and an image is there only once it is where the
    site runs it from too: an install that failed is done again. A command that loses its connection follows its run again
    by itself, from where it was, for ten minutes ( Hugo, 21/12/2026: « il faudrait qu'errand soit capable de reprendre par lui-même » ).
+   A partition says the modules loaded before any other on its nodes, `add_partition( "jz-h100", …, modules = [ "arch/h100" ] )`:
+   `cuda/13.x` is there only after it. They go first in the environment's own `module load` ( a nested `bash -lc` resets
+   MODULEPATH, so one loaded outside would be lost ), and in what errand loads to see the modules of the partition's nodes, which a
+   run arriving there now does until one of them was seen to have some ( Hugo, 21/12/2026 ).
 7. The files of every project written again, at once; lists of layers are then refused, with what to write. Only then is it installed.
 
 Until the last step both are read, so that a project runs as before.

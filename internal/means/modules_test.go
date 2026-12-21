@@ -21,3 +21,20 @@ func TestTheModulesOfJeanZay(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// what a partition loads first goes in the same `module load`, before the module looked at, and what it provides is kept apart
+func TestTheModulesLoadedFirst(t *testing.T) {
+	first := []string{"arch/h100"}
+	if got := loading(first, "cuda/13.0.3"); got != "module load arch/h100 cuda/13.0.3 >/dev/null 2>&1" {
+		t.Errorf("%q", got)
+	}
+	if got := availLine(first); got != "module load arch/h100 >/dev/null 2>&1 && module -t avail 2>&1" {
+		t.Errorf("%q", got)
+	}
+	if got := availLine(nil); got != "module -t avail 2>&1" {
+		t.Errorf("%q", got)
+	}
+	if keptAs(first, "cuda/13.0.3") == keptAs(nil, "cuda/13.0.3") || keptAs(nil, "cuda/13.0.3") != "cuda/13.0.3" {
+		t.Errorf("%q %q", keptAs(first, "cuda/13.0.3"), keptAs(nil, "cuda/13.0.3"))
+	}
+}

@@ -47,7 +47,7 @@ add_machine( "node14", access = Ssh( jump = "cinaps" ), vars = { "OMP_NUM_THREAD
 add_machine( "jz", access = Ssh( hostname = "jean-zay.idris.fr" ), store = "$WORK/errand", computes = False, via = "image", tools = [
     Singularity( module = "singularity", install = "idrcontmgr cp {image}", run_from = "$SINGULARITY_ALLOWED_DIR" ),
     Module( "cuda/12.8.0", provides = [ Cuda( "12.8" ) ] ) ] )
-add_partition( "jz-h100", access = Slurm( "jz", partition = "gpu_p6", account = "vst@h100" ), builds = False )
+add_partition( "jz-h100", access = Slurm( "jz", partition = "gpu_p6", account = "vst@h100" ), builds = False, modules = [ "arch/h100" ] )
 '''
 
 if test( "an environment is a list of modules, each with what is its own, and what changes with the place by a condition" ):
@@ -113,6 +113,7 @@ if test( "a machine is written once; one reached through another takes what it s
         assert doc[ "machines" ][ "jz-h100" ][ 1 ] == { "type": "Slurm", "partition": "gpu_p6", "account": "vst@h100" }
         assert h100[ "modules" ] == [ { "name": "cuda/12.8.0", "provides": [ { "tool": "Cuda", "version": "12.8" } ] } ], "a node takes the modules of its front"
         assert "modules" not in n22, "what errand saw on a front may not be on its nodes: a module of /usr/local"
+        assert h100[ "modules_first" ] == [ "arch/h100" ] and "modules_first" not in n22, "loaded before any other module on the partition's nodes"
         assert doc[ "offers" ][ "cinaps" ][ "modules" ] == [ { "name": "Julia/1.11.6", "provides": [ ], "seen": True }, { "name": "go/1.25.2", "seen": True } ]
         assert doc[ "offers" ][ "cinaps" ][ "seen_tools" ] == [ { "kind": "Module", "name": "Julia/1.11.6", "provides": [ ] }, { "kind": "Module", "name": "go/1.25.2" } ]
         assert "builds" not in doc[ "offers" ][ "jz" ]
@@ -141,6 +142,9 @@ if test( "a machine is refused where it is written: what it is reached by, what 
         { "name": "gcc/14.2.0", "provides": [ { "tool": "Compiler", "name": "g++", "version": "14.2.0", "cpp": 26 } ] } ]
     refused( lambda: errand.add_partition( "p", access = errand.Slurm() ), "the scheduler of a machine", kind = TypeError )
     refused( lambda: errand.add_partition( "p*", access = errand.Slurm( "x" ) ), "a name of letters" )
+    refused( lambda: errand.add_partition( "p", access = errand.Slurm( "x" ), modules = "arch/h100" ), "a list", kind = TypeError )
+    refused( lambda: errand.add_partition( "p", access = errand.Slurm( "x" ), modules = [ errand.Module( "arch/h100" ) ] ), "the names of modules loaded before any other", kind = TypeError )
+    refused( lambda: errand.add_machine( "h", modules = [ "arch/h100" ] ), "modules", kind = TypeError )
     refused( lambda: errand.Env( [ errand.Vars( { } ) ], via = "image" ), "a list of layers says its own" )
     refused( lambda: errand.Env( errand.Python( "3.13" ), system = "linux" ), "'windows'" )
     refused( lambda: errand.Env( [ errand.Vars( { } ) ], system = "windows" ), "errand.Windows" )
@@ -150,6 +154,11 @@ if test( "a machine is refused where it is written: what it is reached by, what 
     C.reset()
     errand.add_machine( "n*", access = errand.Ssh() )
     refused( lambda: places( C.machines ), "errand.Partition" )
+    C.reset()
+    errand.add_machine( "f", access = errand.Ssh() )
+    errand.add_partition( "f-h100", access = errand.Slurm( "f" ), modules = [ "arch/h100" ] )
+    errand.add_machine( "fn*", access = errand.Partition( "f-h100" ) )
+    assert places( C.machines )[ "fn*" ][ 1 ][ "modules_first" ] == [ "arch/h100" ], "a node takes what its partition loads first"
     C.reset()
 
 if test( "how an environment goes there is written for errand's program" ):

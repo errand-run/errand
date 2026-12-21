@@ -103,9 +103,9 @@ func compilerAt(path string, f family) (project.Installed, bool) {
 	return found, ok
 }
 
-// compilerInModule: the compiler of a family a module of a cluster puts on the PATH, as a module provides it
-func compilerInModule(module string, f family) (project.Provided, bool) {
-	said, ok := compilerSaid(run("bash", "-lc", "module load "+layer.Quote(module)+" >/dev/null 2>&1 || exit 1\n"+compilerScript(f)), f)
+// compilerInModule: the compiler of a family a module of a cluster puts on the PATH, loaded by `load`, as a module provides it
+func compilerInModule(load string, f family) (project.Provided, bool) {
+	said, ok := compilerSaid(run("bash", "-lc", load+" || exit 1\n"+compilerScript(f)), f)
 	return project.Provided{Tool: "Compiler", Name: said.Name, Version: said.Version, Cpp: said.Cpp, C: said.C}, ok
 }
 

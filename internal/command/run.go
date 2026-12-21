@@ -787,6 +787,9 @@ func (r aRun) launched() int {
 	}
 	spec.BuildDir, spec.Src, spec.Requires, spec.Missing, spec.Tools = r.buildDir(), doc.Settings.Src, r.requires, r.missing, r.env.Tools
 	spec.Values = valuesFor(t, doc)
+	if r.where != nil {
+		spec.SeeModules = r.where.modulesToSee(r.env.At)
+	}
 	for _, address := range o.data { // what the run reads: copied where it runs, by the agent there, before its turn is taken
 		ask := runinfo.DataAsk{Address: address}
 		if a, err := data.Parse(address); err != nil {

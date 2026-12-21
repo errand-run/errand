@@ -216,11 +216,18 @@ class Machine( Declared ):
 @dataclass
 class Group( Declared ):
     """A partition: nodes alike that a scheduler chooses among, `errand.add_partition( "jz-h100", access = errand.Slurm( "jz", partition =
-    "gpu_p6" ) )`. `--on jz-h100` takes one of them, `--nodes 2` two; `hardware` is that of one."""
+    "gpu_p6" ) )`. `--on jz-h100` takes one of them, `--nodes 2` two; `hardware` is that of one.
+    `modules = [ "arch/h100" ]`: loaded before any other module on its nodes, which makes the others there -- wherever something runs
+    there, and when errand looks at what modules they have."""
+    modules: list = field( default_factory = list )
+
     KIND = "add_partition"
 
     def __post_init__( self ):
         if not isinstance( self.access, L.Slurm ) or not self.access.front:
             raise TypeError( f"add_partition( access = {self.access!r} ): the scheduler of a machine, errand.Slurm( \"jz\", partition = … )" )
         check_name( self.access.front, "Slurm" )
+        self.modules = listed( self.modules, "modules", self.KIND )
+        if not all( isinstance( m, str ) and m and not m.isspace() for m in self.modules ):
+            raise TypeError( f"add_partition( modules = {self.modules!r} ): the names of modules loaded before any other, [ \"arch/h100\" ]" )
         super().__post_init__()

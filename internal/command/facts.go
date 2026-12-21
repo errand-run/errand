@@ -53,19 +53,21 @@ func (s *survey) place(env project.Env) means.Place {
 		Root:    s.doc.Root,
 		Images:  s.imaging(env, offer),
 		Modules: func() []project.Module { return s.modulesOf(env.Place) },
+		First:   offer.ModulesFirst,
 		System:  s.system,
 		Run:     s.run,
 	}
 }
 
 // modulesOf: the modules of a cluster a place has: its own, and those said of what it is reached through ( what errand saw on a
-// front may not be on its nodes )
+// front may not be on its nodes ), with those seen on its partition ( whose nodes are alike )
 func (s *survey) modulesOf(place string) []project.Module {
 	offer := s.doc.Offers[place]
 	out := slices.Clone(offer.Modules)
 	for _, n := range offer.Through {
-		for _, m := range s.doc.Offers[n].Modules {
-			if !m.Seen && !slices.ContainsFunc(out, func(o project.Module) bool { return o.Name == m.Name }) {
+		through := s.doc.Offers[n]
+		for _, m := range through.Modules {
+			if (!m.Seen || through.Kind == "partition") && !slices.ContainsFunc(out, func(o project.Module) bool { return o.Name == m.Name }) {
 				out = append(out, m)
 			}
 		}

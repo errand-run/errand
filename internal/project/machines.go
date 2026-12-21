@@ -30,6 +30,8 @@ type Offer struct {
 	Via       string         `json:"via"`      // how an environment is put there, said: "image", "direct"
 	ImageTool *ImageTool     `json:"image_tool"`
 	Modules   []Module       `json:"modules"` // the modules of a cluster there, said and seen
+	// of a partition: the modules loaded before any other on its nodes, which make the others there ( Jean Zay's `arch/h100` )
+	ModulesFirst []string `json:"modules_first"`
 	Builds    *bool          `json:"builds"`  // false: it makes no image for the others
 	Qemu      bool           `json:"qemu"`    // it boots the Windows errand installs, said or seen ( `errand.Qemu()` )
 }
