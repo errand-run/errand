@@ -278,7 +278,11 @@ in what order a command is wrapped. They are no more what one writes.
 3. Languages with tools of their own: Julia, Rust. Done.
 4. A real project written again in a copy ( loom ), looked at by Hugo.
 5. Images, and who makes them ( done ); machines said by named arguments, partitions ( done ); modules of a cluster ( done ); Windows as a need ( done ); tools written with what is found of them ( done ); what a module provides ( done ); the compiler that is found ( done ); no lock by default ( done ); builds.
-6. Jean Zay. ( PyTorch from a module can only be checked there; in maintenance on 17/12/2026. )
+6. Jean Zay. ( PyTorch from a module can only be checked there; in maintenance on 17/12/2026. ) Its modules are those its login
+   shell reads from a file of its own ( `/etc/profile.d/z_modules.sh` ), named without their aliases. An image's `install`
+   ( `idrcontmgr cp` ) is run by a login shell with the tool's module loaded, and an image is there only once it is where the
+   site runs it from too: an install that failed is done again. A command that loses its connection follows its run again
+   by itself, from where it was, for ten minutes ( Hugo, 21/12/2026: « il faudrait qu'errand soit capable de reprendre par lui-même » ).
 7. The files of every project written again, at once; lists of layers are then refused, with what to write. Only then is it installed.
 
 Until the last step both are read, so that a project runs as before.

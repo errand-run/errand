@@ -299,12 +299,22 @@ func runFrom(l project.Layer, root string) string {
 	return l.String("run_from")
 }
 
-// Installs: the lines run where the image is used, once it is there
+// Installs: the lines run where the image is used, once it is there. A site's command is on the PATH of a login shell, and its
+// tool may be a module ( Jean Zay's `idrcontmgr`, `module load singularity` ): it is run by one, with the module loaded.
 func (a Artefact) Installs(root string) []string {
-	if install := a.Layer.String("install"); install != "" {
-		return []string{strings.ReplaceAll(install, "{image}", Quote(a.ImagePath(root)))}
+	install := a.Layer.String("install")
+	if install == "" {
+		return nil
 	}
-	return nil
+	return []string{a.byLoginShell(strings.ReplaceAll(install, "{image}", Quote(a.ImagePath(root))))}
+}
+
+// byLoginShell: a line run by a login shell, with the site's module loaded -- where its commands and its variables are
+func (a Artefact) byLoginShell(line string) string {
+	if module := a.Layer.String("module"); module != "" {
+		line = "module load " + Quote(module) + " && " + line
+	}
+	return "bash -lc " + Quote(line)
 }
 
 // Shows: whether what a build says is shown as it says it, and not kept for when it fails -- an image takes minutes,
@@ -340,7 +350,15 @@ func (a Artefact) Made(stamp string) (float64, bool) {
 
 func (a Artefact) containerProbe(root string) string {
 	if a.Layer.Type() == "Apptainer" {
-		return sh("test", "-e", a.ImagePath(root))
+		probe := sh("test", "-e", a.ImagePath(root))
+		if from := runFrom(a.Layer, root); from != "" && a.Layer.String("install") != "" {
+			// installed where the site runs it too: an install that failed left the image in the store alone. Its place is
+			// said by the tool's module, loaded before the job and handed to it ( Jean Zay's H100 nodes have no such module ),
+			// or by a login shell that loads it
+			at := "test -e \"" + from + "\""
+			probe += " && { " + at + " || " + a.byLoginShell(at) + "; }"
+		}
+		return probe
 	}
 	return sh(engine(a), "image", "inspect", a.Layer.String("image"))
 }

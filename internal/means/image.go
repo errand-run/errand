@@ -126,6 +126,9 @@ func Carried(name string, e project.Env, at Place) (project.Env, error) {
 	}
 	if tool.Install != "" {
 		image["install"], image["run_in"] = tool.Install, tool.RunFrom
+		if tool.Module != "" {
+			image["module"] = tool.Module
+		}
 	}
 	stack := append(append(append([]project.Layer{}, e.Stack[:i]...), image, inside), e.Stack[i+1:]...)
 	if tool.Module != "" {

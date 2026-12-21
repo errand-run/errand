@@ -96,3 +96,22 @@ func TestAnImageIsBuiltThroughSudoWhereThatIsHow(t *testing.T) {
 		t.Fatalf("built as oneself: %s", steps)
 	}
 }
+
+func TestAnImageIsInstalledByALoginShellWithItsModule(t *testing.T) {
+	// Jean Zay: `idrcontmgr` is on the PATH of a login shell, with `module load singularity`; before, `sh` did not find it ( exit 127 )
+	a := Artefact{Layer: project.Layer{"type": "Apptainer", "image": "/w/x.sif", "install": "idrcontmgr cp {image}", "module": "singularity"}}
+	if got := a.Installs("/"); len(got) != 1 || got[0] != `bash -lc 'module load singularity && idrcontmgr cp /w/x.sif'` {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestAnImageWhoseInstallFailedIsNotThere(t *testing.T) {
+	// Jean Zay: the image reached the store, `idrcontmgr cp` failed; before, the next run found it there and ran an image
+	// the site did not have
+	a := Artefact{Layer: project.Layer{"type": "Apptainer", "image": "/w/x.sif", "install": "idrcontmgr cp {image}",
+		"module": "singularity", "run_in": "$ALLOWED"}}
+	want := `test -e /w/x.sif && { test -e "$ALLOWED/x.sif" || bash -lc 'module load singularity && test -e "$ALLOWED/x.sif"'; }`
+	if got := a.containerProbe("/"); got != want {
+		t.Errorf("%s", got)
+	}
+}
