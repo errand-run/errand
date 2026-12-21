@@ -3,7 +3,8 @@
 // As a service is: started when a command needs it, never twice, counted in the machine's queue -- firm while it is
 // used, giving way while it is only kept warm --, and stopped when nobody uses it. A command holds it on a channel
 // ( `vm_hold` ) for as long as it lasts, so that a command that goes, however it goes, lets go of it; a run of it that
-// goes on by itself holds it too: the agent of the guest says it has one.
+// goes on by itself holds it too: the agent of the guest says it has one, and while it does not answer, a run handed
+// to it that it has not said ended is still going.
 //
 // What is asked of the guest's agent goes through here ( `vm_in` ): the guest listens on no address but this machine's
 // own. What comes after it in a stack is the guest's business, as another machine's is.
@@ -39,10 +40,14 @@ import (
 )
 
 const (
-	vmBootWait  = 20 * time.Minute
-	vmBusyEvery = 30 * time.Second
-	vmUser      = "Administrator"
+	vmBootWait = 20 * time.Minute
+	vmUser     = "Administrator"
+	// a guest that has not answered for that long is stuck: a run handed to it no longer keeps it up
+	vmGuestSilent = 30 * time.Minute
 )
+
+// vmBusyEvery: how often the guest is asked whether it runs something ( a variable: for the tests )
+var vmBusyEvery = 30 * time.Second
 
 var vmGuestOptions = []string{"-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
 	"-o", "LogLevel=ERROR", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5"}
@@ -61,13 +66,17 @@ type vmMachine struct {
 	port    int
 	pid     int
 	users   int
-	used    bool // it served somebody
+	used    bool      // it served somebody
+	handed  bool      // a run was handed to the guest, and the guest has not said since that none is left
+	unheard time.Time // since when the guest has not answered whether it runs something; zero when it answered
 	last    time.Time
 	guest   *reach.Link
 	changed chan struct{}
 	quit    chan struct{}
 	ended   bool
 	lock    *os.File
+
+	runs func() (int, error) // how many runs the guest has; its agent asked when nil ( a test's stand-in )
 }
 
 func vmID(image string) string {
@@ -549,19 +558,62 @@ func (m *vmMachine) keepUp(granted held, gone chan struct{}) string {
 	}
 }
 
+// guestBusy: whether a run goes on inside, whose command went -- as the guest says, or, while it does not answer, as
+// what was handed to it says
 func (m *vmMachine) guestBusy() bool {
 	m.mu.Lock()
-	served := m.used
+	served, handed := m.used, m.handed
 	m.mu.Unlock()
-	if !served {
+	if !served && !handed {
 		return false
+	}
+	n, err := m.guestRuns()
+	return m.heard(n, err, time.Now())
+}
+
+// guestRuns: how many runs the guest's agent has, asked of it
+func (m *vmMachine) guestRuns() (int, error) {
+	if m.runs != nil {
+		return m.runs()
 	}
 	l, err := m.reach()
 	if err != nil {
-		return false
+		return 0, err
 	}
 	got, err := l.Ask(map[string]any{"op": "hello"})
-	return err == nil && kit.Num(got["running"], 0) > 0
+	if err != nil {
+		return 0, err
+	}
+	return int(kit.Num(got["running"], 0)), nil
+}
+
+// heard: what the guest answered, kept -> whether a run goes on inside. A guest that does not answer is not one that
+// runs nothing: it is often only busy ( seen: a guest whose cpus all compiled, given way to a computation of the
+// machine's while its run went on, and the run lost with it )
+func (m *vmMachine) heard(runs int, err error, now time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err == nil {
+		m.unheard = time.Time{}
+		if runs == 0 {
+			m.handed = false
+		}
+		return runs > 0
+	}
+	if m.unheard.IsZero() {
+		m.unheard = now
+	}
+	return m.handed && now.Sub(m.unheard) < vmGuestSilent
+}
+
+// handing: a request passed on to the guest -- a run it launches goes on once its command went
+func (m *vmMachine) handing(req map[string]any) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.used = true
+	if kit.Text(req["op"]) == "launch" {
+		m.handed = true
+	}
 }
 
 // hold: the machine, up and held for somebody, what it is at said as it changes -> what lets go of it
@@ -684,6 +736,7 @@ func (a *Place) serveVM(req map[string]any, f *reach.FarChan) {
 			m.last = time.Now()
 			m.mu.Unlock()
 		}()
+		m.handing(inner)
 		passOn(l, inner, f)
 	case "vm_install":
 		a.vmInstall(req, want, f)
