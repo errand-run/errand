@@ -26,9 +26,9 @@ func TestANodeTakesThePartitionsCompilers(t *testing.T) {
 	}
 }
 
-// the modules of a partition's nodes are seen as a run arrives, after those it loads first, until one of its nodes was seen to have
-// some; not on a cluster that has none
-func TestThePartitionsModulesAreSeenOnce(t *testing.T) {
+// the modules of a partition's nodes are asked to be seen as a run arrives, after those it loads first ( the node's store looks once
+// for what errand knows of them ); not on a cluster that has none
+func TestThePartitionsModulesAreSeen(t *testing.T) {
 	cuda := project.Module{Name: "cuda/12.8.0", Seen: true}
 	offers := map[string]project.Offer{
 		"jz":      {Modules: []project.Module{cuda}},
@@ -51,10 +51,6 @@ func TestThePartitionsModulesAreSeenOnce(t *testing.T) {
 	}
 	if got := s.modulesToSee("bare"); got != nil {
 		t.Errorf("no partition: %+v", got)
-	}
-	offers["jzn12"] = project.Offer{Through: []string{"jz-h100", "jz"}, Modules: []project.Module{{Name: "cuda/13.0.3", Seen: true}}}
-	if got := s.modulesToSee("jz-h100"); got != nil {
-		t.Errorf("seen on a node: %+v", got)
 	}
 	// those seen on the partition are its nodes', those seen on its front are not
 	offers["jz-h100"] = project.Offer{Kind: "partition", Through: []string{"jz"}, Modules: []project.Module{{Name: "cuda/13.0.3", Seen: true}}}

@@ -987,9 +987,10 @@ func (a *Place) sayEnded(dir, id string, code int) {
 func (a *Place) arrived(s runinfo.LaunchSpec) error {
 	node := os.Getenv("SLURMD_NODENAME")
 	got := runinfo.Arrival{Facts: means.Here().There(nodeSaid(node)), Node: node}
-	if s.SeeModules != nil {
-		modules, others := means.ModulesHere(a.modulesKnown(), s.SeeModules.First)
+	if see := s.SeeModules; see != nil && means.ModulesDue(a.modulesMark(see.First)) { // ( not looked at: those written stay )
+		modules, others := means.ModulesHere(a.modulesKnown(), see.First)
 		got.Facts.Installed, got.Facts.OtherModules = append(got.Facts.Installed, modules...), others
+		means.ModulesLooked(a.modulesMark(see.First))
 	}
 	got.Unlike = got.Facts.Unlike(s.Assumes)
 	_ = kit.WriteRecord(filepath.Join(s.Leaf, runinfo.ArrivalName), got)

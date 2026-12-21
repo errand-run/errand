@@ -1,6 +1,8 @@
 package means
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -36,5 +38,21 @@ func TestTheModulesLoadedFirst(t *testing.T) {
 	}
 	if keptAs(first, "cuda/13.0.3") == keptAs(nil, "cuda/13.0.3") || keptAs(nil, "cuda/13.0.3") != "cuda/13.0.3" {
 		t.Errorf("%q %q", keptAs(first, "cuda/13.0.3"), keptAs(nil, "cuda/13.0.3"))
+	}
+}
+
+func TestTheModulesAreLookedAtAgainWhenErrandKnowsMore(t *testing.T) {
+	// Jean Zay: the H100 nodes were looked at before errand knew the modules that carry a Python; before, never again
+	mark := filepath.Join(t.TempDir(), "modules-looked-arch_h100")
+	if !ModulesDue(mark) {
+		t.Fatal("never looked at")
+	}
+	ModulesLooked(mark)
+	if ModulesDue(mark) {
+		t.Fatal("looked at with what errand knows")
+	}
+	_ = os.WriteFile(mark, []byte("1\n"), 0o644)
+	if !ModulesDue(mark) {
+		t.Fatal("looked at with less")
 	}
 }

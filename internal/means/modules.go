@@ -48,6 +48,19 @@ func ModulesHere(known string, first []string) ([]project.Installed, int) {
 	return out, len(names) - len(out)
 }
 
+// modulesLook: what errand knows of the modules of a cluster, by generation: a store looks at them again when it changes ( 2: the
+// modules that carry a Python )
+const modulesLook = "2"
+
+// ModulesDue: whether the modules are to be looked at, by what `mark` says of the last look
+func ModulesDue(mark string) bool {
+	said, err := os.ReadFile(mark)
+	return err != nil || strings.TrimSpace(string(said)) != modulesLook
+}
+
+// ModulesLooked: the look, said in `mark`
+func ModulesLooked(mark string) { _ = os.WriteFile(mark, []byte(modulesLook+"\n"), 0o644) }
+
 // keptAs: what a module provides is kept under: its name, after those loaded before it ( the same module may provide otherwise
 // after others )
 func keptAs(first []string, module string) string {

@@ -2,10 +2,8 @@ package command
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
-	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/runinfo"
 )
 
@@ -37,11 +35,12 @@ func (r aRun) run() int {
 	}
 }
 
-// modulesToSee: how the node a run goes to sees its modules as it arrives: those of a partition none of whose nodes was seen to have
-// any, on a cluster that has some ( said or seen on its front, or loaded first on the partition ); nil when there is nothing to see
+// modulesToSee: how the node a run goes to sees its modules as it arrives, on a partition of a cluster that has some ( said or seen on its
+// front, or loaded first on the partition ); nil when there is nothing to see. The node looks only when its store has not looked with
+// what errand knows of modules today ( means.ModulesDue ): asking costs a file read
 func (s *survey) modulesToSee(place string) *runinfo.SeeModules {
 	partition := s.partitionOf(place)
-	if partition == "" || s.seenThrough(partition) {
+	if partition == "" {
 		return nil
 	}
 	offer := s.doc.Offers[partition]
@@ -61,17 +60,6 @@ func (s *survey) partitionOf(place string) string {
 		return offer.Through[0]
 	}
 	return ""
-}
-
-// seenThrough: whether errand saw modules on a partition, or on one of its nodes
-func (s *survey) seenThrough(partition string) bool {
-	seen := func(m project.Module) bool { return m.Seen }
-	for name, offer := range s.doc.Offers {
-		if (name == partition || len(offer.Through) > 0 && offer.Through[0] == partition) && slices.ContainsFunc(offer.Modules, seen) {
-			return true
-		}
-	}
-	return false
 }
 
 // arrival: what the node a run went to said of itself as it arrived -> false for a run that went to none, or never got there

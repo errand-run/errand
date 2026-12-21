@@ -125,8 +125,17 @@ func factsAsked(node, known string) means.Facts {
 	return f.OfNode(nodeSaid(node))
 }
 
-// modulesKnown: where what the modules of this machine were found to provide is kept
-func (a *Place) modulesKnown() string { return filepath.Join(a.Root, "modules-provided.json") }
+// modulesKnown: where what the modules of a cluster were found to provide is kept: beside the places of the store, which its front
+// and its nodes share ( a module is kept by its name after those loaded first )
+func (a *Place) modulesKnown() string {
+	return filepath.Join(filepath.Dir(a.Root), "modules-provided.json")
+}
+
+// modulesMark: where the last look at the modules of the nodes that load `first` first is said ( means.ModulesDue )
+func (a *Place) modulesMark(first []string) string {
+	name := strings.NewReplacer("/", "_", " ", "+").Replace(strings.Join(first, " "))
+	return filepath.Join(filepath.Dir(a.Root), "modules-looked-"+name)
+}
 
 // nodeSaid: what the scheduler says of one of its nodes; "" when it says nothing
 func nodeSaid(node string) string {
