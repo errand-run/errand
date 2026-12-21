@@ -805,7 +805,7 @@ func (b *batchJob) follow(req map[string]any, f *reach.FarChan) {
 		names = []string{"both"}
 	}
 	kinds := map[string]byte{"out": kit.OUT, "err": kit.ERR, "both": kit.OUT}
-	at := map[string]int64{}
+	at := followedFrom(req)
 	buf := make([]byte, kit.Chunk)
 	said, last := "", false
 	wanted := map[string]bool{}

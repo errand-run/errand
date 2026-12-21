@@ -784,7 +784,8 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Vars( { 
 		t.Errorf("once looked at, it is not listed any more: %q", o.out)
 	}
 
-	// the way to it breaks while it is followed: the run goes on over there, and is followed again to its end
+	// the way to it breaks while it is followed: the run goes on over there, and the command follows it again by itself,
+	// from where it was -- no line twice
 	_ = os.Remove(gate)
 	run := p.command("run", "-q", "--env", "box", "long.sh")
 	seen.Reset()
@@ -795,15 +796,10 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Vars( { 
 		time.Sleep(100 * time.Millisecond)
 	}
 	_ = exec.Command("pkill", "-f", filepath.Join(p.farCache(), "bin")+".* there").Run()
-	if err := run.Wait(); err == nil || !strings.Contains(said.String(), "The run goes on if it was running") {
-		t.Errorf("a connection lost: %v, %q", err, said.String())
-	}
-	if o = p.errand("", "status"); !strings.Contains(o.out, "running") {
-		t.Fatalf("the run went with its connection: %q %q", o.out, o.err)
-	}
+	time.Sleep(500 * time.Millisecond)
 	_ = os.WriteFile(gate, nil, 0o644)
-	if o = p.errand("", "attach"); o.code != 5 || o.out != "started\nfinished\n" {
-		t.Errorf("followed again after the connection was lost: exit %d, %q %q", o.code, o.out, o.err)
+	if err := run.Wait(); err == nil || seen.String() != "started\nfinished\n" || !strings.Contains(said.String(), "followed again as soon as it can be") {
+		t.Errorf("a connection lost, then followed again: %v, %q %q", err, seen.String(), said.String())
 	}
 
 	// stopped from here; the machine over there given back

@@ -19,7 +19,14 @@ errand attach                       # later: the rest of the output, the end, th
 
 Every run belongs to the [agent](./agents) of the machine it runs on, this one included: it writes the
 run's output into the run's directory as it comes, so a closed laptop, a dropped network or a closed
-terminal loses nothing. The work goes on, and the command here says so before it gives up:
+terminal loses nothing. The work goes on, and the command here follows it again by itself as soon as
+the machine answers, from where it was: no line twice, none missing.
+
+```text
+errand: the connection to login.hpc was lost: it is followed again as soon as it can be ( for 10m0s at most )
+```
+
+After ten minutes without an answer, it gives up, and says how to take it up later:
 
 ```text
 errand: the connection to login.hpc was lost. The run goes on if it was running: `errand attach 9d41c0e2` follows it again

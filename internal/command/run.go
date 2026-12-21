@@ -921,20 +921,90 @@ func follow(t *reach.Term, note runinfo.RunNote, o view, banner, cwd string, min
 		begin.Links = append(begin.Links, "file://"+(&url.URL{Path: note.Leaf}).EscapedPath()+"/")
 		t.Event(map[string]any{"begin": begin})
 	}
+	st := &followed{from: map[string]int64{}, code: 1}
+	var lostAt time.Time
+	for wait := keptFollowingFirst; ; wait = min(2*wait, keptFollowingMost) {
+		got, done, lost := followOnce(t, note, o, drawn, mine, st)
+		if done {
+			break
+		}
+		if lost == "" {
+			return got
+		}
+		if lostAt.IsZero() {
+			lostAt = time.Now()
+			t.Sayf("errand: %s: it is followed again as soon as it can be ( for %v at most )", lost, keptFollowing)
+		}
+		if time.Since(lostAt) > keptFollowing { // the way to it broke, not the run: its agent holds it
+			t.Sayf("errand: %s. The run goes on if it was running: `errand attach %s` follows it again", lost, note.ID[:8])
+			return 1
+		}
+		time.Sleep(wait)
+		st.resumed = true
+	}
+	code, interrupted, again, l := st.code, st.interrupted, st.again, st.link
+	if note.Host != nil { // what it wrote, brought back before anything is said of it
+		if err := runinfo.Collect(t, l, note, o.quiet); err != nil {
+			t.Sayf("errand: the run ended ( exit %d ), and its files could not be brought back: %v\n  `errand attach %s` tries again", code, err, note.ID[:8])
+			return 1
+		}
+		if project.IsAside(note.Leaf) { // read, and gone, as its agent does of one made here
+			defer os.RemoveAll(note.Leaf)
+		}
+	} else {
+		_, _ = l.Ask(map[string]any{"op": "forget", "id": note.ID})                          // looked at: its agent keeps nothing of it
+		if rec, ok := runinfo.ReadRecord(filepath.Join(note.Leaf, runinfo.ResultName)); ok { // ( its files are home already: what is not, said )
+			runinfo.SayHome(t, note.Leaf, rec, false, true)
+		}
+	}
+	note.Forget()
+	said := ending(t, note, o, cwd, code)
+	if interrupted {
+		return 130
+	}
+	if len(again) == 0 {
+		if res, ok := runinfo.ReadRecord(filepath.Join(note.Leaf, runinfo.ResultName)); ok && res.Status == "FAIL" && (code == 0 || (code == 75 && len(res.Asked) > 0)) {
+			return 1 // it asked, and was not run again: that is a failure, whatever its tool's own code said
+		}
+		return said
+	}
+	// It asked for what it did not have, and was run again: the command goes on with those, and ends as the last does
+	worst := 0
+	for _, next := range again {
+		next.Write()
+		if got := follow(t, next, o, banner, cwd, mine); got == 130 {
+			return 130
+		} else if got != 0 && got != 77 {
+			worst = got
+		}
+	}
+	return worst
+}
+
+// followOnce: a run followed through one connection to its agent, from where `st` says the last one left it -> how it ended
+// ( `done` ), or what broke the way to it ( `lost` ), or the code the command ends with
+func followOnce(t *reach.Term, note runinfo.RunNote, o view, drawn, mine bool, st *followed) (code int, done bool, lost string) {
 	l, err := reach.LinkTo(t, note.Host)
 	if err != nil {
+		if st.resumed { // ( still out of reach: tried again )
+			return 0, false, err.Error()
+		}
 		t.Sayln("errand:", err)
-		return 1
+		return 1, false, ""
 	}
+	st.link = l
 	feeds := mine && (!t.TtyIn || t.TtyOut) // what this command was given to read is the run's to read
-	c := l.Open(map[string]any{"op": "follow", "id": note.ID, "both": drawn, "mine": feeds, "status": t.TtyOut && !o.quiet})
+	c := l.Open(map[string]any{"op": "follow", "id": note.ID, "both": drawn, "mine": feeds, "status": t.TtyOut && !o.quiet,
+		"from": st.from, "resumed": st.resumed})
 	defer c.Close()
 	reply, err := c.Reply()
 	if err != nil {
+		if st.resumed {
+			return 0, false, err.Error()
+		}
 		t.Sayf("errand: the run %s cannot be followed: %v", note.ID[:8], err)
-		return 1
+		return 1, false, ""
 	}
-	interrupted := false
 	over := make(chan struct{})
 	defer close(over)
 	defer func() { // what was shown of it goes with it
@@ -947,10 +1017,10 @@ func follow(t *reach.Term, note runinfo.RunNote, o view, banner, cwd string, min
 			select {
 			case <-t.Sigs:
 				first := syscall.SIGINT
-				if interrupted {
+				if st.interrupted {
 					first = syscall.SIGTERM
 				}
-				interrupted = true
+				st.interrupted = true
 				_ = c.SendJSON(kit.SIGNAL, map[string]any{"stop": true, "first": int(first)})
 			case <-over:
 				return
@@ -1012,8 +1082,7 @@ func follow(t *reach.Term, note runinfo.RunNote, o view, banner, cwd string, min
 			}
 		}
 	}()
-	code, ended, lost := 1, false, ""
-	var again []runinfo.RunNote // what was made after it, when it asked for what it did not have ( agent/rerun.go )
+	ended, lost := false, ""
 	for !ended && lost == "" {
 		var kind byte
 		var payload []byte
@@ -1025,15 +1094,16 @@ func follow(t *reach.Term, note runinfo.RunNote, o view, banner, cwd string, min
 			}
 			kind, payload = m.Kind, m.Payload
 		case <-t.Gone: // whoever followed it went, without a word: the run is its agent's, and stays to be looked at
-			return 1
+			return 1, false, ""
 		case <-t.Detach: // asked to let go of it: it goes on, with its input as it is, and `errand attach` follows it again
 			_ = c.SendJSON(kit.SIGNAL, map[string]any{"keep": true})
 			t.Sayf("errand: detached. The run goes on, over there if it is: `errand attach %s` follows it again", note.ID[:8])
-			return 0
+			return 0, false, ""
 		}
 		switch kind {
 		case kit.OUT, kit.ERR:
 			t.Output(kind, payload)
+			st.from[streamOf(kind, drawn)] += int64(len(payload))
 		case kit.NOTE:
 			var n map[string]any
 			_ = json.Unmarshal(payload, &n)
@@ -1064,7 +1134,7 @@ func follow(t *reach.Term, note runinfo.RunNote, o view, banner, cwd string, min
 				var made []runinfo.Launched
 				if reach.DecodeInto(more, &made) == nil {
 					for _, m := range made {
-						again = append(again, note.Carried(m.Note))
+						st.again = append(st.again, note.Carried(m.Note))
 					}
 				}
 			}
@@ -1074,49 +1144,39 @@ func follow(t *reach.Term, note runinfo.RunNote, o view, banner, cwd string, min
 		case kit.EXIT:
 			var e map[string]any
 			_ = json.Unmarshal(payload, &e)
-			code, ended = int(kit.Num(e["code"], 1)), true
+			st.code, ended = int(kit.Num(e["code"], 1)), true
 		}
 	}
-	if !ended { // the way to it broke, not the run: its agent holds it
-		t.Sayf("errand: %s. The run goes on if it was running: `errand attach %s` follows it again", lost, note.ID[:8])
-		return 1
+	return st.code, ended, lost
+}
+
+// followed: what was had of a run through the connections that followed it, for the next one to go on from there
+type followed struct {
+	from        map[string]int64 // what was received of its streams, by their names ( `both`, or `out` and `err` )
+	resumed     bool             // a connection after one that broke
+	link        *reach.Link      // the last one's
+	interrupted bool
+	code        int
+	again       []runinfo.RunNote // what was made after it, when it asked for what it did not have ( agent/rerun.go )
+}
+
+// How long a run whose connection broke is tried again, before the command leaves it to `errand attach`: a machine that boots
+// again, a network that comes back
+const (
+	keptFollowing      = 10 * time.Minute
+	keptFollowingFirst = 2 * time.Second
+	keptFollowingMost  = 30 * time.Second
+)
+
+// streamOf: the name of the stream a part of the output is of, as the agent counts them
+func streamOf(kind byte, both bool) string {
+	switch {
+	case both:
+		return "both"
+	case kind == kit.ERR:
+		return "err"
 	}
-	if note.Host != nil { // what it wrote, brought back before anything is said of it
-		if err := runinfo.Collect(t, l, note, o.quiet); err != nil {
-			t.Sayf("errand: the run ended ( exit %d ), and its files could not be brought back: %v\n  `errand attach %s` tries again", code, err, note.ID[:8])
-			return 1
-		}
-		if project.IsAside(note.Leaf) { // read, and gone, as its agent does of one made here
-			defer os.RemoveAll(note.Leaf)
-		}
-	} else {
-		_, _ = l.Ask(map[string]any{"op": "forget", "id": note.ID})                          // looked at: its agent keeps nothing of it
-		if rec, ok := runinfo.ReadRecord(filepath.Join(note.Leaf, runinfo.ResultName)); ok { // ( its files are home already: what is not, said )
-			runinfo.SayHome(t, note.Leaf, rec, false, true)
-		}
-	}
-	note.Forget()
-	said := ending(t, note, o, cwd, code)
-	if interrupted {
-		return 130
-	}
-	if len(again) == 0 {
-		if res, ok := runinfo.ReadRecord(filepath.Join(note.Leaf, runinfo.ResultName)); ok && res.Status == "FAIL" && (code == 0 || (code == 75 && len(res.Asked) > 0)) {
-			return 1 // it asked, and was not run again: that is a failure, whatever its tool's own code said
-		}
-		return said
-	}
-	// It asked for what it did not have, and was run again: the command goes on with those, and ends as the last does
-	worst := 0
-	for _, next := range again {
-		next.Write()
-		if got := follow(t, next, o, banner, cwd, mine); got == 130 {
-			return 130
-		} else if got != 0 && got != 77 {
-			worst = got
-		}
-	}
-	return worst
+	return "out"
 }
 
 func whereOf(note runinfo.RunNote) string {

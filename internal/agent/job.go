@@ -739,7 +739,7 @@ func (j *job) follow(req map[string]any, f *reach.FarChan) {
 		names = []string{"both"}
 	}
 	kinds := map[string]byte{"out": kit.OUT, "err": kit.ERR, "both": kit.OUT}
-	at := map[string]int64{}
+	at := followedFrom(req)
 	readers := map[string]*os.File{}
 	defer func() {
 		for _, r := range readers {
@@ -748,6 +748,11 @@ func (j *job) follow(req map[string]any, f *reach.FarChan) {
 	}()
 	buf := make([]byte, kit.Chunk)
 	said, noted, toldN := "", 0, 0
+	if resumed, _ := req["resumed"].(bool); resumed { // followed again, after a connection that broke: what was said then is not said again
+		j.mu.Lock()
+		noted, toldN = len(j.notes), len(j.told)
+		j.mu.Unlock()
+	}
 	wanted := map[string]bool{}
 	var steps *draw.StepTail // where it says it is, for whoever draws that
 	if show, _ := req["status"].(bool); show {
@@ -1021,4 +1026,15 @@ func placePrefixes(a, b string) (string, string) {
 		pa, pb = pa[:len(pa)-1], pb[:len(pb)-1]
 	}
 	return strings.Join(pa, string(filepath.Separator)), strings.Join(pb, string(filepath.Separator))
+}
+
+// followedFrom: where whoever follows a run again had it, by stream ( `both`, or `out` and `err` ): from its beginning for a first one
+func followedFrom(req map[string]any) map[string]int64 {
+	at := map[string]int64{}
+	if from, ok := req["from"].(map[string]any); ok {
+		for name, n := range from {
+			at[name] = int64(kit.Num(n, 0))
+		}
+	}
+	return at
 }
