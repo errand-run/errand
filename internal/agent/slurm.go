@@ -86,6 +86,7 @@ type batchJob struct {
 	next    []runinfo.Launched // the runs made after it
 	where   stepReader         // where it says it is
 	noAgain bool               // it ended without saying how: nothing is made again from what it may have asked
+	unkept  string             // why it failed, when its record could not be written ( a full disk ): said to whoever follows it
 }
 
 const specName = "spec.json"
@@ -730,6 +731,7 @@ func (b *batchJob) fail() {
 	if tail := runinfo.LastLines(b.meta.Alloc+".out", 6); tail != "" {
 		why += "\n" + tail
 	}
+	kept := false
 	if rec, ok := runinfo.ReadRecord(filepath.Join(b.meta.Leaf, runinfo.LaunchName)); ok {
 		code := 1
 		rec.Ended(code, filepath.Join(b.meta.Leaf, runinfo.StreamNames["err"]))
@@ -737,8 +739,13 @@ func (b *batchJob) fail() {
 		out := runinfo.StreamNames["both"]
 		rec.Output = &out
 		rec.Results = runinfo.MergeResults(filepath.Join(b.meta.Leaf, "results.jsonl"))
-		_ = kit.WriteRecord(filepath.Join(b.meta.Leaf, runinfo.ResultName), rec)
+		kept = kit.WriteRecord(filepath.Join(b.meta.Leaf, runinfo.ResultName), rec) == nil
 		runinfo.Settled(b.meta.Leaf, nil, "")
+	}
+	if !kept {
+		b.mu.Lock()
+		b.unkept = why
+		b.mu.Unlock()
 	}
 	b.end(1)
 }
@@ -815,7 +822,7 @@ func (b *batchJob) follow(req map[string]any, f *reach.FarChan) {
 	}
 	for {
 		b.mu.Lock()
-		state, more, code, wait, next := b.state, b.more, b.code, b.changed, b.next
+		state, more, code, wait, next, unkept := b.state, b.more, b.code, b.changed, b.next, b.unkept
 		b.mu.Unlock()
 		if waiting := map[bool]string{true: more}[state == "waiting" && code == nil]; waiting != said {
 			said = waiting
@@ -857,6 +864,10 @@ func (b *batchJob) follow(req map[string]any, f *reach.FarChan) {
 				if len(next) > 0 { // whoever follows it is carried to what was made after it
 					again, _ := json.Marshal(map[string]any{"again": next})
 					f.Out(kit.NOTE, again)
+				}
+				if unkept != "" { // ( nowhere else to read it )
+					say, _ := json.Marshal(map[string]any{"say": "errand: " + unkept})
+					f.Out(kit.NOTE, say)
 				}
 				end, _ := json.Marshal(map[string]any{"code": *code})
 				f.Out(kit.EXIT, end)
@@ -918,7 +929,7 @@ func (a *Place) serveAllocation(dir string, looked chan struct{}) {
 					rec.Status, rec.Error, rec.Exit = status, &why, &code
 					_ = kit.WriteRecord(filepath.Join(spec.Leaf, runinfo.ResultName), rec)
 				}
-				_ = kit.AppendLine(runFile(dir, id), map[string]any{"done": 1})
+				a.sayEnded(dir, id, 1)
 				continue
 			}
 			a.mu.Lock()
@@ -937,7 +948,7 @@ func (a *Place) serveAllocation(dir string, looked chan struct{}) {
 				}
 				j.mu.Unlock()
 				if !j.back { // ( one given back says so in its own directory: this one goes with the allocation )
-					_ = kit.AppendLine(runFile(dir, id), map[string]any{"done": code})
+					a.sayEnded(dir, id, code)
 				}
 				a.mu.Lock()
 				delete(a.jobs, id)
@@ -954,6 +965,21 @@ func (a *Place) serveAllocation(dir string, looked chan struct{}) {
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+// sayEnded: a run's end, said where the login node reads it. A disk that refuses it ( full: seen on Jean Zay ) would leave
+// the login node waiting for a word that never comes, and the command that follows the run with it: the agent says why
+// where its allocation's output goes, and is unheard -- it goes once nothing runs in it, and the allocation's end is what
+// tells the login node ( batchJob.watch, fail ).
+func (a *Place) sayEnded(dir, id string, code int) {
+	err := kit.AppendLine(runFile(dir, id), map[string]any{"done": code})
+	if err == nil {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "errand: the run %s ended ( exit %d ), and the login node cannot be told: %v\n", id, code, err)
+	a.mu.Lock()
+	a.unheard = true
+	a.mu.Unlock()
 }
 
 // arrived: what this node has, said in the directory of a run as it arrives ( ADR 0057 ), its modules with them when the run asks
@@ -1016,12 +1042,14 @@ func lockAlloc(dir string) (func(), error) {
 }
 
 // retireAlloc: an allocation's directory taken away, under its lock, when nothing is handed to it that has not ended
-// ( `idle` ), or whatever there is -> whether it went. Moved aside first: whoever decides next sees no allocation there,
-// and asks for another, whose files are not this one's ( its output, beside it, goes with it ).
+// ( `idle` ), or whatever there is -> whether it went, or may go. Moved aside first: whoever decides next sees no
+// allocation there, and asks for another, whose files are not this one's ( its output, beside it, goes with it ). A
+// directory where its lock cannot even be made ( a full disk ) may go as it is: nothing can be handed to it any more,
+// nor said of what would run in it.
 func retireAlloc(dir string, idle bool) bool {
 	release, err := lockAlloc(dir)
 	if err != nil {
-		return false
+		return idle
 	}
 	if idle && len(activeIn(dir)) > 0 {
 		release()

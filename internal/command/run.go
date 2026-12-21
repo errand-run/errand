@@ -656,6 +656,8 @@ func epilogue(t *reach.Term, o runOptions, runs []aRun) {
 		why := ""
 		if res.Error != nil {
 			why = kit.FirstLine(*res.Error)
+		} else if !ok {
+			why = "no record of how it ended came back"
 		}
 		switch {
 		case !ok && r.id != nil && runinfo.Held(*r.id): // not back: the way to it broke, it may well go on over there

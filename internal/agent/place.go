@@ -72,6 +72,7 @@ type Place struct {
 	retired    bool
 	leaving    bool                // told to go: it answers nobody new
 	going      bool                // stopping what it holds because it goes ( an allocation's end ), not because a run was stopped
+	unheard    bool                // an allocation's, which could not say a run's end where the login node reads it ( slurm.go )
 	told       chan struct{}       // that it is time to
 	changed    chan struct{}       // closed, and made again, whenever something here may have changed
 	services   map[string]*service // by key ( serve.go )
@@ -373,7 +374,7 @@ func PlaceMain(args []string) int {
 		case <-time.After(500 * time.Millisecond):
 		}
 		a.mu.Lock()
-		idle, links, retired, deps := time.Since(a.idleSince), a.links+a.busy, a.retired, a.deps+a.claims+a.busy
+		idle, links, retired, deps, unheard := time.Since(a.idleSince), a.links+a.busy, a.retired, a.deps+a.claims+a.busy, a.unheard
 		a.mu.Unlock()
 		// It stays while what it holds is used ( inside.go ), and while it carries a command out. Retired, a link
 		// somebody merely keeps to it does not hold it back.
@@ -381,8 +382,10 @@ func PlaceMain(args []string) int {
 			a.touched()
 			continue
 		}
-		if retired || idle > a.keep { // retired: it goes with its last job, whoever is still connected to it
-			if alloc != "" && !retireAlloc(alloc, true) { // a run was handed to it meanwhile
+		// retired: it goes with its last job, whoever is still connected to it; unheard, at once: its allocation's end is
+		// all that can tell the login node how its runs went
+		if retired || unheard || idle > a.keep {
+			if alloc != "" && !unheard && !retireAlloc(alloc, true) { // a run was handed to it meanwhile
 				a.touched()
 				continue
 			}
