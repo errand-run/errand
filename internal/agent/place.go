@@ -63,6 +63,7 @@ type Place struct {
 	batch      map[string]*batchJob // the runs it handed to a batch system ( slurm.go )
 	kind       string               // "" the machine's; "container": inside one, under the machine's
 	parent     string               // the directory of the agent this one depends on
+	alloc      string               // an allocation's agent: the allocation's directory, on the disk the login node shares ( slurm.go )
 	innerMu    sync.Mutex
 	links      int
 	deps       int // agents that depend on this one, and have runs going
@@ -300,6 +301,7 @@ func PlaceMain(args []string) int {
 	// what it runs keeps its tools' caches in errand's directory, not the home's ( ADR 0046 )
 	system.ToolCaches(func(k, v string) { _ = os.Setenv(k, v) }, func(k string) bool { return os.Getenv(k) != "" })
 	a := makePlace(dir, keep, kind, parent)
+	a.alloc = alloc
 	_ = os.MkdirAll(filepath.Join(dir, "jobs"), 0o755)
 	// one agent per directory: its lock, held for its whole life
 	lock, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_RDWR|os.O_CREATE, 0o644)

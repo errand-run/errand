@@ -9,6 +9,7 @@
 //	    alloc.json                  the batch system's number for it, what it was sized for, how long it is kept
 //	    handed.jsonl                what it is handed, a line each: a run, or a run to stop
 //	    runs/<run>.jsonl            what its agent says of that run, a line each: taken, what it waits for, how it ended
+//	    wants.jsonl                 what its runs ask for and have no way to ( allocwants.go )
 //
 // **An allocation is named after what declares it** ( the layers up to `Slurm` ), not after the environment: two
 // environments that differ after it share it. A command runs in it only if it fits -- its cores and cards within
@@ -370,6 +371,7 @@ func (a *Place) hand(s runinfo.LaunchSpec, at int, id, leaf, root string) (alloc
 			there = false // the batch system knows it no more: what is left of it is of before
 			_ = os.Remove(handedFile(dir))
 			_ = os.RemoveAll(filepath.Join(dir, "runs"))
+			_ = os.Remove(wantsFile(dir))
 		}
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "runs"), 0o755); err != nil {
@@ -419,7 +421,7 @@ func (a *Place) hand(s runinfo.LaunchSpec, at int, id, leaf, root string) (alloc
 	}
 	// made before the node's agent is told: what it will write is never looked for before it exists
 	step.Waits = runFile(dir, id)
-	for _, made := range []string{runFile(dir, id), filepath.Join(leaf, runinfo.StreamNames["out"]), filepath.Join(leaf, runinfo.StreamNames["err"]), filepath.Join(leaf, runinfo.StreamNames["both"])} {
+	for _, made := range []string{runFile(dir, id), wantsFile(dir), filepath.Join(leaf, runinfo.StreamNames["out"]), filepath.Join(leaf, runinfo.StreamNames["err"]), filepath.Join(leaf, runinfo.StreamNames["both"])} {
 		if f, err := os.OpenFile(made, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644); err == nil {
 			f.Close()
 		}

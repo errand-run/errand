@@ -118,7 +118,7 @@ func tarPath() string {
 
 // fetched: a file of the internet, checked against its hash, by whatever way this machine has to it ( ADR 0045 )
 func (s setting) fetched(url, sha string) (string, error) {
-	got, err := data.Ensure(data.Request{Address: url, SHA256: sha, Environ: s.environ, Wait: s.want != nil},
+	got, err := data.Ensure(data.Request{Address: url, SHA256: sha, Root: s.root, Environ: s.environ, Wait: s.want != nil},
 		data.Hooks{Say: s.say, Want: s.want, Stop: s.stop})
 	return got.Path, err
 }

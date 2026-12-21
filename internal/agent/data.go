@@ -52,12 +52,14 @@ func (a *Place) leaveWant(w download.Want) func() {
 	a.wants.Pending[w.ID] = w
 	a.wants.Asked[w.ID] = true
 	a.wants.Mu.Unlock()
+	a.sayWant(w, true) // ( an allocation's: to the login node's agent as well, which may have a way, or a follower )
 	a.wakeJobs()
 	return func() {
 		a.wants.Mu.Lock()
 		delete(a.wants.Pending, w.ID)
 		delete(a.wants.Asked, w.ID)
 		a.wants.Mu.Unlock()
+		a.sayWant(w, false)
 		a.touched()
 	}
 }

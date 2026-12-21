@@ -34,19 +34,27 @@ func (a *Place) watchWants() {
 	for {
 		time.Sleep(700 * time.Millisecond)
 		seen := map[string]bool{}
+		consider := func(w download.Want) {
+			seen[w.ID] = true
+			a.wants.Mu.Lock()
+			last, tried := a.wants.Tried[w.ID]
+			again := !tried || time.Since(last) > time.Minute
+			if again {
+				a.wants.Tried[w.ID] = time.Now()
+			}
+			a.wants.Mu.Unlock()
+			if again {
+				go a.answer(w)
+			}
+		}
 		for root := range a.busyRoots() {
 			for _, w := range download.WantsIn(root) {
-				seen[w.ID] = true
-				a.wants.Mu.Lock()
-				last, tried := a.wants.Tried[w.ID]
-				again := !tried || time.Since(last) > time.Minute
-				if again {
-					a.wants.Tried[w.ID] = time.Now()
-				}
-				a.wants.Mu.Unlock()
-				if again {
-					go a.answer(w)
-				}
+				consider(w)
+			}
+		}
+		for alloc := range a.busyAllocations() { // what the runs of a node ask for ( allocwants.go )
+			for _, w := range allocationWants(alloc) {
+				consider(w)
 			}
 		}
 		a.wants.Mu.Lock()

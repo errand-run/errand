@@ -68,6 +68,12 @@ run offers a way: first the way it knows to the source's machine, tried from the
 the run's agent asks of the source and what comes back, nothing more ( `data_via` ). The transfer, its parts and its
 retries stay the run's agent's.
 
+**From the node of a cluster.** No link is kept between a node and its login node ( ADR 0035 ): the agent of an allocation
+writes the requests of its runs in the allocation's directory ( `wants.jsonl` ), and the login node's agent takes them as
+those of its own runs: answered if it has a way, else told to whoever follows the run, whose file comes back into the copies
+of the store they share ( 2026-12-22: before, nobody heard the node, and a venv's wheel on Jean Zay was waited for until the
+allocation's time was up ). A URL only, for now: data at an `errand://` address that the node has no way to stays out of reach.
+
 **Source out of reach, or gone.** The last copy known is given, and said so ( "lmo cannot be reached from node14 -- the copy
 of 2026-11-25 is given, sha256 …" ). The run's `result.json` keeps, under `data`, what each address gave: its path, its kind
 ( copy, source, last ), and the hash served, so that two runs can be compared.

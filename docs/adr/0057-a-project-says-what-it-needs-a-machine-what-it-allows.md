@@ -308,7 +308,8 @@ in what order a command is wrapped. They are no more what one writes.
    holds: the module, the added packages, what one works on. Its wheels are resolved where the command is typed, which has the
    internet, for the module's system ( manylinux 2.28 ) and its Python, by uv twice: with the module's packages at their versions, so
    that what depends on them goes with them, then without them, so that what only they need ( torch's libraries of CUDA ) is not
-   fetched. They are fetched as data are ( ADR 0045 ), relayed to Jean Zay, which has no internet at all, and installed without the
+   fetched. They are fetched as data are ( ADR 0045 ), relayed to Jean Zay, which has no internet at all -- the node's agent
+   writes what it waits for where the login node's agent reads it, which tells whoever follows the run --, and installed without the
    network ( `pip install --no-index --find-links` ). A package with no wheel is refused, saying what to do. A package the module
    has already is not installed again when the project gives no version; a version the module lacks goes in the venv and shadows the
    module's. `develop` goes in the venv on top, found from a `.pth` as in an image, what it needs following the rest.
