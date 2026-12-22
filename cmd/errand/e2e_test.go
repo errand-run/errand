@@ -427,7 +427,7 @@ func TestAnAgentKilledLosesItsJobs(t *testing.T) {
 	// agent ends what the first left running, and the run's record says why ( ADR 0008 )
 	mark := filepath.Join(filepath.Dir(p.root), "pid")
 	o := p.errand("", "run", "sh", "-c", "echo before >&2; echo $$ > "+mark+"; sleep 0.4; kill -9 $PPID; sleep 30")
-	if o.code == 0 || !strings.Contains(o.err, "this machine's agent went away") {
+	if o.code == 0 || !strings.Contains(o.err, "lost this machine's agent") {
 		t.Fatalf("exit %d, %q", o.code, o.err)
 	}
 	pid := strings.TrimSpace(read(t, mark))
@@ -929,7 +929,7 @@ func TestARetiredAgentEndsTheCommandItFollows(t *testing.T) {
 	}
 	_ = os.WriteFile(gate, nil, 0o644)
 	o := <-followed
-	if o.code != 5 || o.out != "started\nfinished\n" || strings.Contains(o.err, "went away") {
+	if o.code != 5 || o.out != "started\nfinished\n" || strings.Contains(o.err, "lost this machine's agent") {
 		t.Errorf("the command that followed: exit %d, %q %q", o.code, o.out, o.err)
 	}
 	if _, err := os.Stat(filepath.Join(p.root, "out", "w")); err != nil {

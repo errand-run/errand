@@ -156,7 +156,7 @@ func cliMain(verb string, args []string) int {
 		kind, payload, err := c.Recv()
 		if err != nil {
 			r.Frame(kit.EXIT, []byte("{}"))
-			fmt.Fprintln(os.Stderr, "errand: this machine's agent went away, and what it ran with it: `errand status`")
+			fmt.Fprintln(os.Stderr, "errand: this command lost this machine's agent; what it launched may go on all the same: `errand status` says")
 			return 1
 		}
 		if kind == kit.NOTE {
