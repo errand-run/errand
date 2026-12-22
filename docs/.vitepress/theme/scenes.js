@@ -240,4 +240,63 @@ function tui() {
   return { cols, rows, title: 'errand tui', frames }
 }
 
-export const scenes = { stack, tui }
+// ── the same command, on one machine after another ──────────────────────────
+//
+// What errand and `train.py` printed, run for run ( the server's name aside ).
+
+const MACHINES = [
+  {
+    where: '# on your laptop',
+    cmd: 'errand run python train.py',
+    said: [
+      [ '  train is made without Cuda( optional = True ): no `cuda` here', 'dim' ],
+    ],
+    out: [ 'iteration   0   loss 7.59e+00   on cpu', 'iteration 100   loss 6.01e-08   on cpu', 'iteration 200   loss 8.69e-13   on cpu' ],
+    end: 'python train.py  5.3 s',
+  },
+  {
+    where: '# the same, on a server with a card',
+    cmd: 'errand run --on gpu-box python train.py',
+    said: [
+      [ '  ↑ push → gpu-box:place 1: 1 file, 148 B, 66 ms', 'dim' ],
+      [ '  building micromamba:train', 'dim' ],
+    ],
+    out: [ 'iteration   0   loss 7.90e+00   on cuda', 'iteration 100   loss 8.36e-08   on cuda', 'iteration 200   loss 1.22e-12   on cuda' ],
+    end: 'python train.py  4.9 s',
+  },
+]
+
+function machines() {
+  const cols = 74, rows = 1 + MACHINES.reduce( ( n, m ) => n + m.said.length + m.out.length + 4, 0 )
+  const frames = []
+  // shown: for each machine reached, how much of it is there
+  const draw = ( shown ) => {
+    const g = new Grid( cols, rows )
+    let y = 0
+    shown.forEach( ( { typed, said = 0, out = 0, done = false }, i ) => {
+      const m = MACHINES[ i ]
+      g.put( y++, 1, m.where, 'dim' )
+      g.put( y, 1, '$ ', 'dim' ).put( y++, 3, m.cmd.slice( 0, typed ), 'b' )
+      for ( const [ line, cls ] of m.said.slice( 0, said ) ) g.put( y++, 1, line, cls )
+      for ( const line of m.out.slice( 0, out ) ) g.put( y, 1, '│ ', 'dim' ).put( y++, 3, line )
+      if ( done ) g.put( y, 1, 'PASS', 'ok' ).put( y++, 6, m.end )
+      y++
+    } )
+    return g.html()
+  }
+  const before = []
+  const add = ( now, ms ) => frames.push( { ms, html: draw( [ ...before, now ] ) } )
+  for ( const m of MACHINES ) {
+    for ( let t = 0; t < m.cmd.length; t += 3 ) add( { typed: t }, 40 )
+    add( { typed: m.cmd.length }, 500 )
+    for ( let said = 1; said <= m.said.length; said++ ) add( { typed: m.cmd.length, said }, 600 )
+    for ( let out = 1; out <= m.out.length; out++ ) add( { typed: m.cmd.length, said: m.said.length, out }, 350 )
+    const whole = { typed: m.cmd.length, said: m.said.length, out: m.out.length, done: true }
+    add( whole, 1200 )
+    before.push( whole )
+  }
+  frames[ frames.length - 1 ].ms = 5000
+  return { cols, rows, title: 'errand', frames }
+}
+
+export const scenes = { machines, stack, tui }

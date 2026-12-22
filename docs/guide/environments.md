@@ -72,7 +72,7 @@ env = "gpu"        # a declared environment, or "local"
 
 Each machine keeps what it resolved to in its store ( a `uv.lock` is used as it is ); `errand.project( lock = True )` writes it beside the
 file, in `errand-envs.lock`, for the same versions everywhere.
-[ADR 0054](/adr/0054-the-project-s-own-files-say-its-environment).
+[ADR 0054](https://github.com/errand-run/errand/blob/main/docs/adr/0054-the-project-s-own-files-say-its-environment.md).
 
 ## The layers
 
@@ -193,7 +193,7 @@ errand takes what you ask, and no more: an environment is resolved on each machi
 declaration changes; `errand setup --update` takes the latest again. Two machines may so have different versions. For the same ones
 everywhere, `errand.project( lock = True )`: what an environment comes to is written in `errand-envs.lock`, to commit, and a place resolved
 after another keeps those versions wherever it can, the same Python, the same packages; to take newer ones, `--update`, or remove the file.
-A list of layers, as above, says the same by hand. [ADR 0057](/adr/0057-a-project-says-what-it-needs-a-machine-what-it-allows).
+A list of layers, as above, says the same by hand. [ADR 0057](https://github.com/errand-run/errand/blob/main/docs/adr/0057-a-project-says-what-it-needs-a-machine-what-it-allows.md).
 
 ### What the project builds
 
@@ -441,7 +441,7 @@ larger once nobody uses it.
 
 The pair is named `<machine>-<env>`; an environment the project declared under that name is used as written. In any
 `errand-conf.py` read after it, `errand.machines[ "lmo" ]` is there to build on:
-`[ *errand.machines[ "lmo" ], errand.Micromamba( … ) ]`. [ADR 0052](/adr/0052-a-machine-is-declared-once-an-environment-runs-on-it).
+`[ *errand.machines[ "lmo" ], errand.Micromamba( … ) ]`. [ADR 0052](https://github.com/errand-run/errand/blob/main/docs/adr/0052-a-machine-is-declared-once-an-environment-runs-on-it.md).
 
 ## The packages you work on
 
@@ -481,7 +481,7 @@ errand.uses( "meshes", "solver" )
 
 They go with the project, and their paths are in `$ERRAND_CHECKOUT_MESHES` and `$ERRAND_CHECKOUT_SOLVER`, here and over there. For
 cargo, a `[patch]` or a `path` dependency that names `../solver` finds it at the same place.
-[ADR 0056](/adr/0056-checkouts-are-said-once-and-go-with-the-project).
+[ADR 0056](https://github.com/errand-run/errand/blob/main/docs/adr/0056-checkouts-are-said-once-and-go-with-the-project.md).
 
 Not done: an environment of yours ( a `Venv`, a `Micromamba` that is only named ) is used as it is, and nothing is installed in an image.
 

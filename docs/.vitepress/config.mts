@@ -2,7 +2,7 @@ import { defineConfig } from 'vitepress'
 
 export default defineConfig( {
   title: "errand",
-  description: "Run it there as if it were here: errand runs your work through layers of places, ssh, containers, Slurm, virtual machines, with files synced both ways, runs you watch and talk with, and caches on every machine.",
+  description: "Stop babysitting your jobs: declare your machines once, and what each code needs. errand takes care of the rest.",
   lang: 'en-US',
 
   // GitHub Pages under github.com/errand-run/errand

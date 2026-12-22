@@ -1,28 +1,36 @@
 # errand
 
-**Run it there as if it were here.** errand runs your work through layers of places, ssh, containers, Slurm, virtual
-machines, and takes care of the rest: files synced both ways, runs you watch and talk with, caches on every machine.
+**Stop babysitting your jobs.** Declare your machines once, and what each code needs. errand takes care of the rest.
 
 ```python
-# errand-conf.py: a place, declared once
+# errand-conf.py, in the project: what it needs
 import errand
 
-errand.envs[ "cluster-jax" ] = errand.Env( [
-    errand.Ssh( host = "gpu-box", root = "~/proj" ),
-    errand.Slurm( partition = "gpu", gpus = 1, time = "2:00:00" ),
-    errand.Apptainer( recipe = "containers/jax-cuda.def" )
-] )
+errand.project( )
+errand.add_env( "train",
+    errand.Python( "3.12", pip = [ "torch", "numpy" ] ), errand.Cuda( optional = True ) )
+```
+
+```python
+# ~/.errand/errand-conf.py, in your home: your machines
+from errand import add_machine, add_partition, Ssh, Slurm
+
+add_machine( "gpu-box", access = Ssh() )
+add_machine( "jz", access = Ssh(), store = "$WORK/errand", computes = False )
+add_partition( "jz-h100", access = Slurm( "jz", partition = "gpu_p6" ) )
 ```
 
 ```bash
-errand run --env cluster-jax -O train.py --lr 1e-3          # synced, allocated, in the container; its page opened
-errand status                                               # what runs, on every machine
-errand web                                                  # every run, its curves, views and results
+errand run python train.py                             # your laptop
+errand run --on gpu-box python train.py                # a server
+errand run --on jz-h100 --gpus 1 python train.py       # a cluster
 ```
 
-The output is in your terminal as it comes, and each run gets a directory of its own, brought back. What it does, one use
-at a time, is on the [documentation's home page](https://errand-run.github.io/errand/): run it there, watch it live, a
-cache on every machine, talk with the run.
+- **No babysitting.** Runs wait their turn, go on when the laptop closes, and are followed again.
+- **No bookkeeping.** Each run has its directory: command, machine, commit, output, results. `errand web` shows them all.
+- **No cleaning up.** Environments and caches are shared between projects, out of your sources.
+
+More on the [documentation's home page](https://errand-run.github.io/errand/).
 
 ## Installing
 

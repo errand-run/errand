@@ -94,7 +94,7 @@ What it says is true of this directory alone: a project below does not get it.
 
 ## A directory says what it is: `.errand`
 
-A file `.errand` in a directory qualifies it, and all below it, without a word at the root ( [ADR 0047](/adr/0047-a-directory-says-what-it-is-in-a-dot-errand-file) ):
+A file `.errand` in a directory qualifies it, and all below it, without a word at the root ( [ADR 0047](https://github.com/errand-run/errand/blob/main/docs/adr/0047-a-directory-says-what-it-is-in-a-dot-errand-file.md) ):
 
 ```text
 # studio-rendu/.errand
