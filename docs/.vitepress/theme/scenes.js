@@ -271,7 +271,7 @@ function machines() {
   const frames = []
   // shown: for each machine reached, how much of it is there
   const draw = ( shown ) => {
-    const g = new Grid( cols, rows )
+    const g = new Grid( rows, cols )
     let y = 0
     shown.forEach( ( { typed, said = 0, out = 0, done = false }, i ) => {
       const m = MACHINES[ i ]
