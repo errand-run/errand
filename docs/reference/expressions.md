@@ -69,7 +69,7 @@ import torch
 ## What an expression does not do
 
 It **selects**; it does not configure. An environment that satisfies `fp=32` is chosen by it; what
-the child process then *sees* is a [`Vars`](/guide/layers/vars) layer's business.
+the child process then *sees* is its [modules and `vars`](/guide/environments)' business.
 
 **Saying nothing means every value**: an environment that never mentions `fp` is selected by
 `--fp 32` and by `--fp 64` alike, so `--grid=, --fp 32,64` is two runs in it. One that pins

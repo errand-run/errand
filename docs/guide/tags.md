@@ -5,20 +5,22 @@ With a handful of environments, `--env NAME` is all you need. Tags are for proje
 them, or one environment that covers a whole dimension: a precision, a backend, a problem class.
 :::
 
-A tag says what an environment *is*. There is nothing to declare: a tag is a keyword argument of
-`errand.Env`, and every tag name becomes a flag.
+A tag says what an environment *is*. There is nothing to declare: any other keyword of
+`errand.add_env` is a tag, and every tag name becomes a flag.
 
 ```python
 # errand-conf.py
-errand.envs[ "gpu" ]     = errand.Env( CUDA, driver = "jax", cuda = True )
-errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( … ), errand.Slurm( … ) ] + CUDA, driver = "jax", cuda = True, fp = "64" )
+PIP = [ "numpy", "optax" ]
+
+errand.add_env( "cpu", errand.Python( "3.13", pip = [ *PIP, "jax" ] ), driver = "jax" )
+errand.add_env( "gpu", errand.Python( "3.13", pip = [ *PIP, "jax[cuda13]" ] ), errand.Cuda( ">=13" ), driver = "jax", cuda = True )
 ```
 
 ```bash
 errand run --driver jax python bench.py          # every environment that can be driver=jax
 errand run --fp 64 --cuda yes python bench.py   # a tag flag always takes a value
-errand run -t 'driver=jax & fp=64 & !remote' python bench.py   # -t, --env-tags: an expression
-errand envs                                      # the tags of each, after its stack
+errand run -t 'driver=jax & fp=64 & !cuda' python bench.py     # -t, --env-tags: an expression
+errand envs                                      # the tags of each, at the end of its line
 ```
 
 `-t` reads the [expression language](/reference/expressions). A tag flag or an expression selects
@@ -41,25 +43,17 @@ comma without `--grid` is an error that says how to ask for several values.
 
 ## Tags only select
 
-A tag does nothing to the process by itself. What an environment does to it is a
-[`Vars`](./layers/vars) layer, like everything else, and that layer can read the selection back:
+A tag does nothing to the process by itself. What an environment does to it is said by its modules
+and its `vars`, and the work reads the selection back:
 
 ```python
-# errand-conf.py
-errand.envs[ "gpu" ] = errand.Env( CUDA + [ errand.Vars( lambda t: { "MYPROJ_FTYPE": f"FP{ t.get( 'fp', '64' ) }" } ) ],
-                                   driver = "jax", cuda = True )
+# src/solver.py
+from errand import tag
+
+FTYPE = f"FP{ tag( 'fp', '64' ) }"
 ```
 
-Without that, each value would need its own environment, written twice: once to be matched by
-`--fp`, once to be handed to the child. There would be a `local32` beside every `local` and a
-`gpu32` beside every `gpu`.
-
-The work itself reads an ordinary variable, and names no machine:
-
-```python
-# src/solver.py -- knows nothing about errand
-FTYPE = os.environ.get( "MYPROJ_FTYPE", "FP64" )
-```
+So one environment covers both precisions, where there would otherwise be a `gpu32` beside every `gpu`.
 
 ## Reading the tags from the work
 
@@ -98,7 +92,7 @@ whole session down. Exiting before the import prevents it.
 [entries](./declaring-work). They take the same expressions and never mix:
 
 ```bash
-errand run -e 'slow & !gpu' -t 'cuda & !remote' 'tests/**::*'
+errand run -e 'slow & !gpu' -t 'cuda' 'tests/**::*'
 ```
 
 ## Next

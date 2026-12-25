@@ -2,7 +2,7 @@
 
 ```bash
 errand run python train.py --epochs 3       # here, in the default environment
-errand run --env cluster python train.py    # the same, through the layers of `cluster`
+errand run --env cluster python train.py    # the same, in the environment `cluster`
 errand run train.py --epochs 3              # a .py: run by the place's python
 errand run --env box make -j16              # a command of the place
 errand run --env box ./bench --n 1e7        # a file of the project, executed as it is
@@ -17,11 +17,11 @@ first, pushed the project there, and keeps a [record](./output) of the run.
 
 The first word after errand's options is the **target**. What follows it belongs to the target.
 
-- A **`.py` file** is run by the Python of the place: the container's, the micromamba environment's.
+- A **`.py` file** is run by the Python of the place: the environment's, else the machine's.
 - **Any other file** of the project is executed as it is: `./bench`, a script with a shebang.
 - **A command** is looked for on the place's `PATH`: `make`, `cmake`, `nvidia-smi`, `pytest`.
   `python` and `python3` as first word are replaced by the interpreter of the place
-  ( [The interpreter](./layers/#the-interpreter) ).
+  ( [the environment's](./environments#tools-an-environment-names) ).
 - **Several files of one kind** in a row are several targets: `errand run scripts/*.py`, the glob
   expanded by the shell, runs each of them. The files that follow the first and have its suffix are
   targets too, up to the first word that is not one; a file meant as an argument goes after `--`.
@@ -83,7 +83,7 @@ several environments, errand returns non-zero when one of them failed. Ctrl-C re
 | `-l`, `--log FILE` | its output goes there too |
 | `-q` | no banners |
 | `-O`, `--open` | each run's [page](./web) opened in the browser as it starts |
-| `-v`, `--verbose` | print the command the run starts, as its layers wrapped it ( [When something breaks](./upkeep#when-something-breaks) ) |
+| `-v`, `--verbose` | print the command the run starts, as it is wrapped where it runs ( [When something breaks](./upkeep#when-something-breaks) ) |
 | `--root DIR` | the project root, when it cannot be found from the current directory |
 
 `-j`, `-e` and `-r` are about tests and entries: see [Running a suite](/guide/runners/).
@@ -96,17 +96,17 @@ errand -v run --env cluster python train.py
 ```
 
 `-v` prints, before the output, the command line the run starts where it runs: the target, with
-what its layers put around it. A push to another machine also lists what it removed there.
+what is put around it. A push to another machine also lists what it removed there.
 → [When something breaks](./upkeep#when-something-breaks)
 
 ## A shell in an environment: `errand shell`
 
 ```bash
-errand shell --env cluster            # in the allocation, the container, the environment
+errand shell --env train --on hpc-gpu   # in the allocation, in the environment
 errand shell --env gpu --pull plots   # bring plots/ back when the shell exits
 ```
 
-The same place a run would go to, through the same layers, with the project pushed and the
+The same place a run would go to, in the same environment, with the project pushed and the
 environment brought up to date first ( `--no-setup` skips that ). It is your own `$SHELL` when the
 place has it, else `sh`. It is a real terminal: colours, line editing, full-screen programs, Ctrl-C
 as a key, resizing.

@@ -13,8 +13,9 @@ A project file needs `import errand`, then:
 
 | | |
 |---|---|
-| declaring | `project`, `machines`, `checkout`, `uses`, `envs`, `Env`, `default_env`, `default_run`, `local_store`, `runners`, `providers`, `value` |
-| layers | `Vars` `Venv` `Micromamba` `Conda` `Uv` `Nix` `Guix` `Module` `Apptainer` `Docker` `Podman` `Ssh` `Slurm` `Mpi` `Preload` `Windows` `WindowsBox` `Missing` |
+| declaring | `project`, `add_env`, `add_machine`, `add_partition`, `add_image`, `machines`, `images`, `checkout`, `uses`, `envs`, `Env`, `default_env`, `default_run`, `local_store`, `runners`, `providers`, `value` |
+| needs | `Python` `C` `Cpp` `Fortran` `Cuda` `Julia` `Rust` `Packages` `Gpu` `Cpu` `Tool` `Build` `Git` `Archive` `when` |
+| machines | `Ssh` `Slurm` `Partition` `Gpu` `Cpu` `Apptainer` `Singularity` `Module` `Qemu` `Compiler` `Sudo` `Apt` `Dnf` `Brew` |
 | runners | `Runner` `Errand` `Pytest` `Catch2` `Cargo` `Python` `Executable` |
 | servers | `serve`, `http`, `Server`, `ServeError` |
 | the command line | `main` |
@@ -338,7 +339,7 @@ A server, by all that makes it: two requests that say the same are one server. N
 first `url`. errand's program ( `errand-run` ) has to be there; in a run, it is.
 
 - `command`: a list, or a string split as a shell would. `{port}` ( `{port:NAME}` of several ), in it and in `vars`, is the server's side.
-- `on`: the machine it runs on, by its ssh name, or layers: `[ errand.Ssh( "lmo" ), errand.Micromamba( "jax" ) ]`, an `errand.Env`.
+- `on`: the machine it runs on, by its ssh name, or an `errand.Env`.
 - `ports`: `{ name: spec }`, a spec being `"ANNOUNCED:SERVER"` ( either side empty ), an int ( the announced side ) or `None`; a bare spec
   is one port. `others`: other accounts of the machine may connect.
 - `busy`, `ready`: a line of shell ( exit 0 ), or `errand.http( path, field = None, port = None )`.
@@ -397,7 +398,7 @@ This directory is a project, with what is true of it alone: read from a project 
 | | |
 |---|---|
 | `lock` | `True`: what the environments come to is written in `errand-envs.lock`, to commit, and every machine takes the same versions. Unsaid, each machine keeps what it took, until the declaration changes or `errand setup --update`; a project that has the file already keeps using it |
-| `builds_directory` | what errand builds for the project that is not the project's own, elsewhere than `errand-outputs/builds/`; today only a `Windows` layer's disk image. Relative to the root, or absolute |
+| `builds_directory` | what errand builds for the project that is not the project's own, elsewhere than `errand-outputs/builds/`; today only a Windows virtual machine's data disk. Relative to the root, or absolute |
 | `build` | where what the project builds goes, one directory per environment: `<build>/<env>/`, from the root, the project's to tidy. `None`: errand's caches for the project, `errand-outputs/caches/build/<env>/main`, which errand tidies ( [`build_dir`](#build-dir) ) |
 | `src` | paths prepended to every child's `PYTHONPATH` |
 | `exclude` | directories discovery must not walk into |
@@ -419,21 +420,29 @@ errand's store here ( ADR 0050 ): where it keeps the project's runs, its snapsho
 ### add_env, envs, Env, default_env
 
 ```python
-errand.add_env( name, *modules, vars = { }, via = None, system = None, **tags )   # errand.envs[ name ] = errand.Env( *modules, … )
-errand.envs[ name ] = errand.Env( stack = ( ), prepare = None, tools = None, needs = None, **tags )
+errand.add_env( name, *modules, vars = { }, via = None, system = None, tools = None, **tags )
 errand.project( default_env = "name" )          # optional: else the first one the project's file declares
 ```
 
-Declares an [environment](/guide/environments), by what it needs ( [modules](/guide/environments#said-by-what-it-needs) ) or by its layers; the key is its name. `stack` is a list of
-[layers](/guide/layers/), outermost first: `Ssh` must be first, `Windows` and `WindowsBox` first or
-right after an `Ssh`. `prepare`, when given, is the list the [preparation](/guide/environments#preparing-then-running)
-goes through instead, on the same machine or on another one, whose build is then carried to the
-run's copy. `tools` names what the runners start there,
-where the usual name is wrong ( [Tools](/guide/environments#tools-an-environment-names) ). `needs` is what
-every run in an environment of layers takes of the machine, under the command line: `{ "gpus": 1, "gpu_ram": "75%", "ram": "16G" }`,
-with `cpus` and `exclusive` too ( [Three ways to ask](/guide/machine#three-ways-to-ask-one-claim) ). Keyword arguments are its [tags](/guide/tags). A name or a
-tag value cannot hold a comma. Only an `Env` can be stored. `system = "windows"`: its runs are on the Windows errand boots, on a machine
-with `errand.Qemu()` ( [On Windows](/guide/environments#on-windows) ).
+Declares an [environment](/guide/environments) by [what it needs](/guide/environments#the-modules); the
+key is its name. `vars`: variables of its runs. `via`: `"direct"`, `"image"` or an image of yours
+( [How errand gets there](/guide/means#choosing-the-means) ). `system = "windows"`: its runs are on the
+Windows errand boots ( [On Windows](/guide/means#on-windows) ). `tools` names what the runners start
+there, where the usual name is wrong ( [Tools](/guide/environments#tools-an-environment-names) ). Other
+keyword arguments are its [tags](/guide/tags). A name or a tag value cannot hold a comma.
+
+### The modules
+
+| Module | Signature |
+|---|---|
+| `Python` | `Python( version = None, pip = [ ], develop = [ ], optional = False )`; a path in place of the version: an interpreter of yours. In a module's `provides`: `packages = { "torch": "2.13.0" }` |
+| `C`, `Cpp` | `Cpp( norm = None, compiler = "", optional = False )`: `C` 89, 99, 11, 17, 23; `Cpp` 98, 3, 11, 14, 17, 20, 23, 26 |
+| `Fortran` | `Fortran( optional = False )` |
+| `Cuda` | `Cuda( version = None, optional = False )`: a version clause, `">=13.3, <13.4"` |
+| `Julia`, `Rust` | `Julia( version = None, project = ".", optional = False )`, `Rust` likewise |
+| `Packages` | `Packages( *names )`: conda-forge's names, `conda:` in front to force it |
+| `Gpu`, `Cpu` | `Gpu( arch = None, ram = None, cuda = None, optional = False )`, `Cpu( "avx2", … )` |
+| `when` | `when( condition, value, …, otherwise = None )` |
 
 ### Tool
 
@@ -489,26 +498,28 @@ name; `errand.images` holds them.
 
 ```python
 errand.add_machine( "lmo", access = errand.Ssh(), store = None, hardware = [ ], tools = [ ], computes = True, via = None, builds = None, vars = { } )
-errand.add_partition( "lab-h100", access = errand.Slurm( "lab", partition = "h100" ), store = None, hardware = [ ], tools = [ ], via = None,
-                      builds = None, vars = { } )
-errand.Ssh( hostname = None, user = None, jump = None, options = [ ] )   # access: the machine's name unsaid; jump may name a machine
+errand.add_partition( "lab-h100", access = errand.Slurm( "lab", partition = "h100" ), modules = [ ], store = None, hardware = [ ], tools = [ ],
+                      via = None, builds = None, vars = { } )
+errand.Ssh( hostname = None, user = None, jump = None, options = [ ], also = [ ], errand_outputs_directory = None, shared = None,
+            python = "python3" )                                     # access: the machine's name unsaid; jump may name a machine
+errand.Slurm( front, partition = None, nodes = None, cpus = None, gpus = None, time = None, account = None, nodelist = None, qos = None,
+              ntasks_per_node = None, mpi = None, extra = [ ], keep_alive = None, allocation = None )   # access of a partition
 errand.Partition( "lab-nodes" )                                       # access of a node behind a scheduler
 errand.Singularity( module = None, install = None, run_from = None, path = None, version = None, build = None )  # in tools; errand.Apptainer( … ) the same
 errand.Qemu( path = None, version = None )                             # in tools: it boots the Windows errand installs
 errand.Sudo(), errand.Apt(), errand.Dnf(), errand.Brew()               # in tools: sudo without a password, what installs packages
 errand.Compiler( "g++", path = None, version = None, cpp = None, c = None )  # in tools, or a module's provides: the newest norms it accepts
-errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]
 errand.checkout( path, name = None )     # from the directory of the file that says it
 errand.uses( "name", … )
 ```
 
-`machines`: where work can run, for `--on` ( [Machines](/guide/environments#machines) ). A name of `add_machine` may hold a `*`: it stands
-for each node it matches. `store`: a directory, or an `errand.Store( … )`; unsaid, that of the machine it is reached through, else
+`machines`: where work can run, for `--on` ( [Your machines](/guide/machines) ). A name of `add_machine` may hold a `*`: it stands
+for each node it matches. `store`: a directory; unsaid, that of the machine it is reached through, else
 `~/.cache/errand` there. `hardware`: `errand.Gpu( … )`, `errand.Cpu( … )`, the first of each kind winning, a `"?"` for errand to fill; errand
 writes what it sees between its marks. `tools`: what is installed there; errand writes what it sees of it, a program with its `path` and `version`, apptainer with how it
 builds an image there ( `build = "fakeroot"`, `"sudo"` or `"none"` ), and only says what to install where something is missing. `computes = False`: a front. `via`: `"image"` or `"direct"`, how
 environments go there, unsaid as errand finds; `builds = False`: it makes no image for the others
-( [In an image](/guide/environments#in-an-image) ). `checkout`: where your working copy of
+( [In an image](/guide/means#in-an-image) ). `checkout`: where your working copy of
 something is; an environment that needs it takes it. `uses`: the checkouts a project needs that no file of its own asks for; their
 paths are in `$ERRAND_CHECKOUT_<NAME>` ( [The packages you work on](/guide/environments#the-packages-you-work-on) ).
 
@@ -524,7 +535,7 @@ What a bare `errand run` runs: targets from the project root. With none, a bare 
 ### providers
 
 ```python
-errand.providers.append( declare )       # declare( root: Path ) fills errand.envs
+errand.providers.append( declare )       # declare( root: Path ) calls errand.add_env
 ```
 
 Functions that declare environments before the project's own file, after yours and those above. An
@@ -543,32 +554,6 @@ A dict, name → runner, filled with the runners errand comes with. `replace` pu
 in place of the default one of its kind; another name adds one, which `-r NAME` picks. See
 [Running a suite](/guide/runners/).
 
-## Layers
-
-Every argument is a keyword with a default unless shown otherwise.
-
-| layer | signature | page |
-|---|---|---|
-| `Vars` | `Vars( values )`: a dict, or a function of the selected tags returning one | [Vars](/guide/layers/vars) |
-| `Venv` | `Venv( python = "python" )`: an interpreter that is there; errand never builds it | [Venv and Uv](/guide/layers/venv) |
-| `Uv` | `Uv( name = "", python = None, requirements = None, pip = [ ], develop = [ ], project = None )`: a venv errand builds; `project`: a directory whose `uv.lock` or `pyproject.toml` says it | [Venv and Uv](/guide/layers/venv) |
-| `Micromamba` | `Micromamba( name = "", python = None, channels = [ "conda-forge" ], packages = [ ], requirements = None, pip = [ ], develop = [ ], cuda = None, root_prefix = None, executable = None )` | [Micromamba](/guide/layers/micromamba) |
-| `Conda` | the same arguments as `Micromamba`, through `conda` | [Micromamba](/guide/layers/micromamba) |
-| `Nix` | `Nix( flake = ".", shell = None )` | [Nix and Guix](/guide/layers/nix-guix) |
-| `Guix` | `Guix( manifest = None, packages = [ ] )` | [Nix and Guix](/guide/layers/nix-guix) |
-| `Module` | `Module( "gcc/13", "openmpi" )`, `Module( "nvhpc", provides = [ Cuda( "12.8" ) ] )` | [Module](/guide/layers/module) |
-| `Apptainer` | `Apptainer( image = "", recipe = None, flags = [ ], mounts = { }, pip = [ ], fakeroot = False, scratch = None, build_flags = [ ], build_on = None, install = None, run_from = None, exe = "apptainer" )` | [Containers](/guide/layers/containers) |
-| `Docker` | `Docker( image = "", recipe = None, flags = [ ], mounts = { }, pip = [ ], engine = "docker", user = "caller" )` | [Containers](/guide/layers/containers) |
-| `Podman` | `Docker` with `engine = "podman"`, `user = None` | [Containers](/guide/layers/containers) |
-| `Ssh` | `Ssh( host, python = "python3", options = [ ], also = [ ], errand_outputs_directory = None, user = None, jump = None, shared = None )`; `shared`: a machine shared with others, where what errand keeps goes sooner ( `None`: as the machine says, shared under Slurm ) | [Ssh](/guide/layers/ssh) |
-| `Store` | `Store( first, *more, fast = False, purged = False, max = None )`, after an `Ssh`: errand's store on the machine the layers before it reach, in place of `~/.cache/errand`; `~` and `$NAME` read there; each argument a `StoreDir( path, fast, purged, max )` or a path; one directory for now ( ADR 0050 ) | [Ssh](/guide/layers/ssh#the-store-layer) |
-| `Slurm` | `Slurm( partition = None, nodes = None, cpus = None, gpus = None, time = None, account = None, nodelist = None, qos = None, watch = None, ntasks_per_node = None, mpi = None, extra = [ ], keep_alive = None, allocation = None )` | [Slurm](/guide/layers/slurm) |
-| `Mpi` | `Mpi( launcher = "mpiexec", np = "-n", flags = [ ] )` | [MPI](/guide/layers/mpi) |
-| `Preload` | `Preload( *modules, learn = True )` | [Preload](/guide/layers/preload) |
-| `Windows` | `Windows( iso = None, key = None, index = 1, cpus = 4, ram = "8G", disk = "64G", msvc = True, python = "3.13.16", provision = [ ], fetch = [ ], also = [ ], keep = "5m", data = "32G", root = None )` | [Windows](/guide/layers/windows) |
-| `WindowsBox` | `WindowsBox( python = None, msvc = False, provision = [ ], fetch = [ ], also = [ ], root = None )` | [WindowsBox](/guide/layers/windows-box) |
-| `Missing` | `Missing( what, hint = None )` | [Missing](/guide/layers/missing) |
-
 ## Runners
 
 | | |
@@ -580,7 +565,7 @@ Every argument is a keyword with a default unless shown otherwise.
 | `Python()`, `Executable()` | a file or a command run whole: [Scripts and executables](/guide/runners/scripts) |
 | `Runner` | for a runner of your own: [Writing a runner](/guide/runners/writing) |
 
-`zones` is the runner's own [zones](/guide/sync#zones), as `configure( zones = … )` takes them; a path
+`zones` is the runner's own [zones](/guide/sync#zones), as `errand.project( zones = … )` takes them; a path
 may name `{env}` or `{build_dir}`. The project's own have the last word.
 
 ## main

@@ -5,8 +5,8 @@ between, you copy nothing by hand, and nothing you care about is lost on either 
 
 - **Only what changed crosses.** Each side keeps a manifest of its files; a push sends the
   difference, compressed, through the connection errand already holds. Nothing changed: under a second.
-- **Through every layer.** The same sync reaches a server over ssh, a Slurm node, a container, a
-  Windows VM, a Windows machine. No rsync, no scp, nothing to install over there.
+- **Wherever the run goes.** The same sync reaches a server over ssh, a Slurm node, a virtual
+  machine. No rsync, no scp, nothing to install over there.
 - **What errand did not write is never lost.** The copy follows the project, but a file over there that
   errand did not put there is neither removed nor replaced: the push stops first, and names it.
 - **Results come back as they are written.** A run's record when it ends, the directories you name
@@ -49,7 +49,7 @@ ends leaves its place free for the next push, which keeps its path: a build in i
 ( `$ERRAND_BUILD_DIR` is one per place ). `errand-outputs` and the cache zones are shared by the places
 of a project, live. A place is errand's, all of it: what a run left in it is undone by the next push
 into it, which never stops on it. `errand caches MACHINE` shows the places, and `--unused DAYS` removes
-the free ones not pushed to for that long ( ADR 0046 ). A Windows keeps its copy, where its layer says.
+the free ones not pushed to for that long ( ADR 0046 ). A virtual machine keeps its copy on its data disk.
 
 **Here too, a run has a place of its own.** It reads the files as they were when you typed the command:
 you can go on editing while it waits or runs, and two runs at once do not step on each other. The place
@@ -77,7 +77,7 @@ to ) is sent again in full. Keep such files in a zone ( `back`, `cache` ) or out
 The project, without the obvious. `.git`, `__pycache__`, `*.pyc`, `.mypy_cache` and
 `.pytest_cache` are no part of a copy. `errand-outputs` ( at any depth ), `build`, `dist`, `*.so`,
 `*.o`, `node_modules`, `.venv` and `*.egg-info` are written over there and left alone. So is what
-the project's layers build there, by its exact path ( an image with its `.new`, `.prev` and
+the project's environments build there, by its exact path ( an image with its `.new`, `.prev` and
 `.part` ).
 
 `errand-outputs` is excluded both ways on purpose: each side's records, plans and builds are its
@@ -171,8 +171,8 @@ is added to on both sides, and nothing in it is ever replaced or deleted:
 - a deletion is never carried: a file removed on one side comes back from the other. Remove it on
   both. errand never prunes a cache zone.
 
-Every project has one already, `errand-cache`, where [`errand.download`](./caching#a-file-at-a-url)
-and [`@errand.memo`](./caching#a-result-computed-once) keep what they hold.
+Every project has one already, `errand-cache`, where
+[`@errand.memo`](./caching#a-result-computed-once) keeps what it holds.
 
 ## What comes back
 
@@ -196,4 +196,4 @@ left alone by the push for every run it holds that is not here, and the push say
 
 ## Next
 
-[Data and results, computed once](./caching) · [Results and records](./output) · [Ssh](./layers/ssh)
+[Data and results, computed once](./caching) · [Results and records](./output) · [Over ssh](./ssh)

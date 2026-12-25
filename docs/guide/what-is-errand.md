@@ -25,12 +25,12 @@ hides nothing:
   `make check`, `python train.py`, `./bench`. errand does not need to know your language.
 - **You can see every step.** `-v` prints every command errand starts, including the ssh, the
   `sbatch`, the `apptainer exec` and what it hands to an agent.
-- **You can get in.** `errand shell --env cluster` is a real terminal in the allocation, in the
-  container, in the env.
-- **Nothing is changed behind your back.** What you only name, a conda environment by its name, a
-  venv by its interpreter, is used as it is and never touched. What errand builds from a declaration
+- **You can get in.** `errand shell --env train --on hpc-gpu` is a real terminal in the allocation,
+  in the environment.
+- **Nothing is changed behind your back.** An interpreter of yours, named by its
+  path, is used as it is and never touched. What errand builds from a declaration
   is its own, kept apart and named by that declaration; `errand setup --dry-run` shows what it would run.
-- **It is all plain files.** The places are Python, in `errand-conf.py`. The records are JSON and
+- **It is all plain files.** Needs and machines are Python, in `errand-conf.py`. The records are JSON and
   logs, in errand's store, out of your sources. No database, no daemon to install, no account.
 - **Nothing to install over there.** errand brings itself to the other machines: one program,
   which needs nothing there.
@@ -39,7 +39,7 @@ hides nothing:
 
 ## What it is not
 
-**Not a scheduler.** `Slurm` is a layer that asks Slurm for an allocation on your behalf; Slurm
+**Not a scheduler.** errand asks Slurm for an allocation on your behalf; Slurm
 decides who gets the nodes. errand only shares out what it was given between your own commands.
 
 **Not a build system.** errand compiles nothing itself. When a run needs a build, it runs the
@@ -53,11 +53,11 @@ errand will not stop you. It records where each one came from.
 
 ## The shape of a project
 
-Nothing is required: `errand run make` works in an empty directory. Once you want to say *where*
-things run, a file says it, `errand-conf.py`:
+Nothing is required: `errand run make` works in an empty directory. Once you want to say what
+work needs and where it can go, files say it, `errand-conf.py`:
 
 ```
-<project>/errand-conf.py      its environments, its settings, what a bare `errand run` runs   ← errand init
+<project>/errand-conf.py      what it needs, its settings, what a bare `errand run` runs
 ~/.errand/errand-conf.py      your machines, and what only you know (hosts, paths)
 ```
 
@@ -65,4 +65,4 @@ things run, a file says it, `errand-conf.py`:
 
 ## Next
 
-[Installing](./installing) · [Quickstart](./start) · [Four environments](/tutorials/environments)
+[Installing](./installing) · [Quickstart](./start) · [Needs and machines](/tutorials/environments)

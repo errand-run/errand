@@ -54,13 +54,13 @@ errand run --grid=, --batch --env gpu,cluster bench.py
   launched on login.hpc: errand attach 9d41c0e2a8b61f37 to follow it, errand status to see how it goes
 ```
 
-`--batch` is a **mode, not a layer**: the run is the same, with the same paths, the same queue and the
+`--batch` is a **mode**: the run is the same, with the same paths, the same queue and the
 same records. It goes **the same way** as a run you wait for -- a job of the environment's
 [agent](./agents) -- with one difference: the shell comes back as soon as the run is started. So it
 is where every run is: in `errand status`, `errand tui`, `errand web`; `errand attach 3f2a` follows it
 again, with its output from the start; `errand stop 3f2a` stops it.
 
-Under [`Slurm`](./layers/slurm), a run you wait for and a `--batch` run go the same way too: into an
+Under [`Slurm`](./slurm), a run you wait for and a `--batch` run go the same way too: into an
 allocation asked with `sbatch`. With `--batch`, the shell comes back once the run is handed to it,
 before the job has started. A run in a container is a job of the container's agent, either way.
 

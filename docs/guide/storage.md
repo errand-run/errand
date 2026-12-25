@@ -5,14 +5,11 @@ errand writes in three kinds of directories, on every machine it works on:
 | where | what | size |
 |---|---|---|
 | **per project**: in errand's store here, `projects/<project>/` ( over there, shared by the project's places ); never in the sources | every run's record, what was built, errand's bookkeeping | grows with use |
-| **per user**: errand's store, `~/.cache/errand/`, or `errand.local_store` here, or a [`Store`](./layers/ssh#the-store-layer) layer after an `Ssh` | errand's program and its Python library, one per version; the agents and the runs they hold; warm allocations and virtual machines; the machines work was sent to; the environments and images no declaration puts elsewhere; the places the runs run in; the tools' caches | about 10 MB per version of errand, plus those environments, places and caches |
+| **per user**: errand's store, `~/.cache/errand/`, or `errand.local_store` here, or a machine's [`store`](./ssh#where-errand-keeps-everything) | errand's program and its Python library, one per version; the agents and the runs they hold; warm allocations and virtual machines; the machines work was sent to; the environments and images; the places the runs run in; the tools' caches | about 10 MB per version of errand, plus those environments, places and caches |
 | **per machine**: `errand-queue-<uid>-<host>/` in `$XDG_RUNTIME_DIR`, else the temporary directory | the claims of [machine sharing](./machine) | a few files |
 
-Then come the environments your layers build: a micromamba environment, a venv, a container
-image. They go where the declaration says, and each layer has a parameter to choose that.
-
 What grows is yours to put where there is room, in an `errand-conf.py`: errand's store here with
-`errand.local_store`, over there with a `Store` layer. Besides the environments, the places and
+`errand.local_store`, over there with the machine's `store`. Besides the environments, the places and
 the tools' caches, the store holds little but what is live, and that cleans itself up: each agent
 removes, at its start and every hour, what nothing used for a week.
 
@@ -55,31 +52,22 @@ The virtual machines' images can go somewhere else on their own, with
 that they share one image. It is the same path on every machine, so an absolute path must exist on
 each of them.
 
-## Over Ssh: a place per run
+## Over ssh: a place per run
 
-Over there, a run runs in a [place](./layers/ssh#where-the-runs-run) of its own: a copy of the sources
-of its launch, in errand's store on that machine. `errand-outputs/` ( unless `errand_outputs_directory`
-says otherwise ) and the `cache` zones are shared by the places of the project; the build directory is
-one per place. The store is in the home by default. On a cluster, you will want it on a work or scratch
+Over there, a run runs in a [place](./ssh#where-the-runs-run) of its own: a copy of the sources of its
+launch, in errand's store on that machine. `errand-outputs/` ( unless `errand_outputs_directory` says
+otherwise ) and the `cache` zones are shared by the places of the project; the build directory is one
+per place. The store is in the home by default. On a cluster, you will want it on a work or scratch
 disk, and on a workstation, on its data disk:
 
 ```python
-[ errand.Ssh( host = "cluster" ), errand.Store( "$WORK/errand" ) ]
-[ errand.Ssh( host = "gpu-box" ), errand.Store( "/data/errand" ) ]
+add_machine( "cluster", access = Ssh(), store = "$WORK/errand" )
+add_machine( "gpu-box", access = Ssh(), store = "/data/errand" )
 ```
 
-## Environments
-
-Each layer that builds something says where it goes:
-
-| layer | parameter | default |
-|---|---|---|
-| [`Micromamba`](./layers/micromamba), only named | `root_prefix`: where your environment is | `$MAMBA_ROOT_PREFIX`, else `~/.mamba` or `~/micromamba` |
-| [`Uv`](./layers/venv), [`Micromamba`](./layers/micromamba) | the `Store` after the `Ssh` | `~/.cache/errand/main/envs/`, shared by the projects |
-| [`Venv`](./layers/venv) | `python`: yours, errand builds nothing | — |
-| [`Apptainer`](./layers/containers) | `image`: relative to the project, or absolute | without one, errand's cache: `~/.cache/errand/main/images/` |
-| [`Apptainer`](./layers/containers) | `scratch`: where the build unpacks and downloads | `/tmp`, and the tools' caches of errand's store ( `caches/tools/apptainer` ) |
-| [`Windows`](./layers/windows) | the installed image: the `Store` after the `Ssh`; its data disk: `builds_directory` | `~/.cache/errand/main/windows/`; the project's `builds/windows/` in the store |
+The environments, the images and the installed Windows are in it too, shared by the projects that come
+to the same ones. The disk of a virtual machine's data can go elsewhere with
+`errand.project( builds_directory = … )`.
 
 ## The per-user directory: `~/.cache/errand/`
 
@@ -120,8 +108,7 @@ weeks is forgotten.
 
 By default it is in the home directory, on purpose: on a cluster, the home is what the login node
 and the compute nodes share, so what errand finds or makes on the login node is what a job uses on
-a node. A machine reached by `Ssh` can have it elsewhere: [`errand.Store( "$WORK/errand" )`](./layers/ssh#the-store-layer)
-after the `Ssh`, which says nothing to the other machines that share the home; here, `errand.local_store`. Outside any
+a node. A machine reached by `Ssh` can have it elsewhere: [`store = "$WORK/errand"`](./ssh#where-errand-keeps-everything), which says nothing to the other machines that share the home; here, `errand.local_store`. Outside any
 project, `ERRAND_CACHE_DIR` puts it elsewhere. Set it in your shell profile on that
 machine ( `~/.bashrc`, `~/.zshrc` ):
 
@@ -180,8 +167,6 @@ export UV_CACHE_DIR=/scratch/me/cache/uv
 export APPTAINER_CACHEDIR=/scratch/me/cache/apptainer
 ```
 
-For apptainer builds, [`Apptainer( scratch = … )`](./layers/containers) sets them for the build.
-
 ## A library's caches: `$ERRAND_CACHES`
 
 Every run gets `ERRAND_CACHES`, the absolute path of the project's `caches/` in the store of the machine it
@@ -209,9 +194,6 @@ not errand's to remove: a push says it once, with what it holds, and then leaves
 ## A small home, in short
 
 ```python
-errand.Ssh( host = "cluster",
-            errand_outputs_directory = "/scratch/me/proj-out" ) # runs, builds, state
-errand.Store( "/scratch/me/errand" )                            # errand's store: places, environments, tools' caches
-errand.Micromamba( "proj", root_prefix = "/scratch/me/mamba" )  # environments
-errand.Apptainer( "proj.sif", recipe = "proj.def", scratch = "/scratch/me/tmp" )
+add_machine( "cluster", access = Ssh( errand_outputs_directory = "/scratch/me/proj-out" ),  # runs, builds, state
+             store = "/scratch/me/errand" )                                                  # environments, places, caches
 ```

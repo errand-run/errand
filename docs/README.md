@@ -35,7 +35,7 @@ a behaviour changes, the page that describes it is part of the change — the bu
 internal link, which catches a page that was removed but not the one that went quietly out of date.
 
 Pages that make a claim about a flag or an argument should be checked against `cmd/errand/help.go`
-(every verb and flag), `internal/layer/` and `lib/errand/`, which are where the answers actually live. A page that moves leaves a stub at its old path (see `guide/remote.md`).
+(every verb and flag), `internal/layer/` and `lib/errand/`, which are where the answers actually live. A page that moves leaves a stub at its old path (see `guide/runners.md`).
 
 ## Publishing
 

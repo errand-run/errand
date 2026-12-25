@@ -31,7 +31,7 @@ One command answers the question you otherwise answer with an ssh per machine, a
 - **What waits** for something that is not there yet, in place of `running`:
   `waiting: slurm job 81234: pending, 2 h 10`, `waiting: room on lmo: gpus (0 free of 2, needs 1), 3 min`.
 - **What is kept between commands**: the agents, an allocation held warm, a virtual machine, a
-  service, processes with torch already imported ( `Preload` ). With `--mine`, the agents of a machine
+  service. With `--mine`, the agents of a machine
   are counted on one line.
 - **Unowned** processes ( Linux ): something errand started that no agent holds any more, a run's
   child left in a session of its own for instance. It is shown with the `kill` that stops it.
@@ -119,7 +119,7 @@ each once confirmed. Forgetting a machine stops nothing over there: `k`, or `err
 
 | what | how |
 |---|---|
-| the command in front of you | **Ctrl-C**. It reaches the work through every layer |
+| the command in front of you | **Ctrl-C**. It reaches the work wherever it runs |
 | a run, wherever it is | `errand stop ID` |
 | what is kept between commands ( what runs goes on ) | `errand agents stop` |
 | the agents of the machines whose name matches | `errand agents stop lmo` |
@@ -149,4 +149,4 @@ machine keeping track of it.** The design is in
 ## Next
 
 [Agents and keeping warm](./agents) · [Sharing a machine](./machine) ·
-[Slurm allocations](./layers/slurm) · [Virtual machines](./layers/windows)
+[Slurm allocations](./slurm) · [Virtual machines](./means#on-windows)

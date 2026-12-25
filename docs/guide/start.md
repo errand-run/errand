@@ -23,49 +23,45 @@ The run's page shows its console, progress and curves as they come, and the imag
 writes ( [`errand.view`](./steps#view-a-file-that-evolves) ), here or on a cluster. `errand web`
 lists every run. → [Every run, live in the browser](./web)
 
-## 2. Declare a place
-
-```bash
-errand init      # writes a commented errand-conf.py
-```
-
-Uncomment and adapt it. Each environment is a stack of [layers](./environments), read from the
-outside in: *that machine, an allocation on it, a container, your command*.
+## 2. Say what the project needs
 
 ```python
-# errand-conf.py
+# errand-conf.py, at the root of the project
 import errand
 
-errand.envs[ "local" ]   = errand.Env( [ errand.Micromamba( "myproject", python = "3.13",
-                                                           requirements = "requirements.txt" ) ] )
-errand.envs[ "cluster" ] = errand.Env( [ errand.Ssh( host = "gpu-box" ),
-                                         errand.Slurm( partition = "gpu", gpus = 1, time = "1:00:00" ),
-                                         errand.Apptainer( image = "containers/main.sif", recipe = "containers/main.def" ) ] )
+errand.add_env( "main", errand.Python( "3.13", pip = [ "numpy" ] ) )
+```
+
+Nothing about how to install it, nor where: see [What a project needs](./environments). With a
+`pyproject.toml` or a `requirements.txt` and no file at all, errand reads those
+( [With nothing declared](./environments#with-nothing-declared) ).
+
+## 3. Say what your machines are, then run there
+
+```python
+# ~/.errand/errand-conf.py
+from errand import add_machine, Ssh
+
+add_machine( "gpu-box", access = Ssh() )       # `ssh gpu-box` works: nothing else to say
 ```
 
 ```bash
-errand envs              # what is declared, and in what state
-errand setup --dry-run   # what getting them ready would run
+errand envs                                        # what is declared, the machines, and their state
+errand setup --dry-run                             # what getting an environment ready would run
+errand run --env main python train.py              # here
+errand run --env main --on gpu-box python train.py # there: pushed, installed, run
+errand shell --env main --on gpu-box               # get in and look around
 ```
 
-## 3. Run it there
-
-```bash
-errand run --env local make check            # the micromamba env is created first
-errand run --env cluster python train.py     # pushed, allocated, contained, run
-errand shell --env cluster                   # get in and look around
-```
-
-Environments are built the first time they are needed, checked before every run, and updated when
-the declaration changes. An environment that already exists is adopted, not rebuilt.
-
-<Term scene="stack" caption="What --env cluster crosses: Ssh, Slurm and Apptainer, declared once." />
+Environments are built the first time they are needed, checked before every run, and built anew when
+the declaration changes. [Your machines](./machines) says what else a machine can say: a cluster's
+partitions, a disk for errand's files.
 
 ## 4. Get the results back
 
 ```bash
-errand run --env cluster --pull out python train.py   # out/ comes back here afterwards
-errand run --env cluster -o ./simulate                 # a directory per run, brought back
+errand run --on gpu-box -o ./simulate                        # a directory per run, brought back
+errand run --on gpu-box --pull figures python train.py       # figures/ comes back too
 ```
 
 The command gets `$ERRAND_OUT_DIR`, a fresh directory for this run, made over there and fetched into
@@ -74,18 +70,18 @@ the run's record here; `-o` shows what it writes there as its results. → [Resu
 ## 5. Let it run, and find it again
 
 ```bash
-errand run --batch --env cluster python train.py   # the shell comes back at once
+errand run --batch --on gpu-box python train.py    # the shell comes back at once
 errand status                                      # what runs, on every machine
 errand attach                                      # follow a run again, results included
 ```
 
 Close the laptop whenever you like: the work goes on over there. `errand status` lists what runs
-on every machine you sent work to, and Ctrl-C on a followed run stops it through every layer.
+on every machine you sent work to, and Ctrl-C on a followed run stops it wherever it is.
 → [What is running](./status), [Let it run](./detached)
 
 ## Next
 
-- [Environments](./environments) and the [layers](./layers/), one by one
+- [What a project needs](./environments), [your machines](./machines), [how errand gets there](./means)
 - [Running](./running): targets, options, `errand shell`
 - [Four environments](/tutorials/environments), a guided tour
 - A pytest, Catch2 or cargo suite: [Running a suite](./runners/)

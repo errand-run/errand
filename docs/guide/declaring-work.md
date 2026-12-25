@@ -138,7 +138,7 @@ if p := test( "distributed", ranks = 4 ):            # 4 MPI processes, each run
 
 A body written for MPI cannot run on one process: `ranks` is the one thing an entry says of how it
 runs. Each rank takes a core, the run is started under the place's MPI launcher, and a
-[`Slurm`](/guide/layers/slurm) layer asks for as many tasks ( see [Several processes (MPI)](/guide/mpi) ).
+[Slurm](/guide/slurm) allocation asks for as many tasks ( see [Several processes (MPI)](/guide/mpi) ).
 It is a minimum: run on fewer, the entry asks errand for its ranks and is run again with them;
 `--ranks` on the command line can give it more. What the run asks of the machine otherwise is said on
 the command line: `--cpus 4 --ram 8G`, `--gpus 1`, `-x` ( [Sharing a machine](/guide/machine) ).

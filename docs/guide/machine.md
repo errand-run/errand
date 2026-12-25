@@ -39,15 +39,8 @@ everything back while it runs.
 
 From the most general to the most precise, each one over the one before:
 
-- **The environment** says what every run in it takes, known before anything starts:
-
-  ```python
-  errand.envs[ "gpu" ] = errand.Env( [ errand.Micromamba( "jax" ) ],
-                                     needs = { "gpus": 1, "gpu_ram": "75%", "ram": "16G" } )
-  ```
-
-  Jax on a GPU takes 75 % of its card at its first array, whatever the run. `needs` takes `cpus`,
-  `ram`, `gpus`, `gpu_ram` and `exclusive`. It also sizes the allocation of a [Slurm](./layers/slurm) layer.
+- **The environment** says only that its runs can use a card ( `errand.Cuda`, `errand.Gpu` ): such a run
+  takes one where there is one. How much is the run's to say.
 - **The command line**, as above: `--gpus 1 --gpu-ram 40G`, `-x`.
 - **The code**, while it runs: `errand.require( gpus = 1, gpu_ram = "75%" )`, called early, before
   what it protects is allocated ( for Jax, before `import jax` ). It never shrinks the claim. →
@@ -182,8 +175,8 @@ down.
 
 ## Kept warm, and giving way
 
-What is only kept warm — a [Windows virtual machine](./layers/windows) nobody uses at the moment, a
-process that has imported torch ahead ( [`Preload`](./layers/preload) ) — holds a claim that **gives
+What is only kept warm — a [Windows virtual machine](./means#on-windows) nobody uses at the moment, a
+process kept warm — holds a claim that **gives
 way**. A run that would fit without it asks for the room and gets it at once, and the warm thing
 goes. `errand queue` marks those claims as kept warm. → [Agents and keeping warm](./agents)
 
@@ -211,7 +204,7 @@ while it waits for the child, so a child that queued would wait for itself.
 
 ## Inside a batch allocation
 
-In a [Slurm](./layers/slurm) allocation that errand keeps warm, the allocation is the machine:
+In a [Slurm](./slurm) allocation that errand keeps warm, the allocation is the machine:
 errand's queue shares it out between the commands that run in it, with a queue per allocation.
 
 In any other batch job — a Slurm job you submitted yourself, or another scheduler's, recognized by

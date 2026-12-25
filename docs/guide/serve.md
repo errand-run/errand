@@ -357,7 +357,7 @@ of errand's, on which that errand may say `hello` and reach, by their hash, the 
 restrict,command="~/.cache/errand/main/bin/errand there --only key:boucles" ssh-ed25519 AAAA… boucles
 ```
 
-That path is [errand's stable name](./layers/ssh#under-a-name-that-does-not-change) on a machine it was sent to: nothing is
+That path is [errand's stable name](./ssh#a-name-that-does-not-change) on a machine it was sent to: nothing is
 installed there, and it follows the version the clients send.
 
 - **The input ends** ( `printf … | ssh lmo`, `nc -N` ): the end is passed on to the server, as the half-close of a TCP
@@ -410,11 +410,11 @@ meanwhile.
 The server belongs to the agent of its machine, which counts everybody's connections: two machines that ask for the same
 one share it, under one account. `errand serve stop` from any of them stops it; `errand serve list --host lmo` says how it is there.
 
-`--env` takes an environment of the project in full ( it is part of the definition ): `Ssh` first, then `Vars`, `Module`, `Venv`,
-`Uv`, `Micromamba`, `Conda`. Containers, Slurm and Windows: not yet. A machine's own environments have to be there: a server
+`--env` takes an environment of the project in full ( it is part of the definition ): a venv, a conda environment, an
+interpreter, modules. Images, Slurm and Windows: not yet. A machine's own environments have to be there: a server
 builds none ( `errand setup` does ).
 
-**Its surroundings** are those of a login shell of its machine, then the layers, then the variables written ( `--var` ): never those
+**Its surroundings** are those of a login shell of its machine, then the environment, then the variables written ( `--var` ): never those
 of the terminal it was typed in, nor of what started errand's agent.
 
 ## Seen

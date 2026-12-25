@@ -75,8 +75,6 @@ The binaries write their report to the run's directory, and nothing on the termi
   of what it wrote is shown.
 - `{build_dir}` is the environment's own [build directory](/guide/caching#build-directories): two environments never share a binary.
 - Deciding what to recompile is CMake's job: the second command's build is quick.
-- To compile in one allocation and run in another, give the preparation its own layers:
-  [Preparing, then running](/guide/environments#preparing-then-running).
 
 The record of `tests/test_stats.cpp` holds what the binary reported, Catch2's benchmarks included:
 

@@ -125,7 +125,7 @@ sdot-ffi/
 Right of the list, the row chosen: its run's page ( above ), its facts, its views and outputs. A run
 that waits says why under its name ( `waits: room on lmo: cpus …` ), until it starts. The output
 chosen is shown below them, text, image or HTML, and opens whole in a tab of its own. A row can also
-be killed, through every layer, once confirmed.
+be killed, wherever it runs, once confirmed.
 
 ## Machines
 

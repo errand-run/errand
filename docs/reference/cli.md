@@ -33,7 +33,7 @@ target's: `errand --env gpu run t.py` and `errand run --env gpu t.py` are the sa
 | `machines watch NAME on\|off\|auto` | `on`: always asked; `off`: never; `auto` ( the default ): asked while work was sent there within a day |
 | `machines gauges NAME on\|off` | whether the page and `errand tui` measure its cores, memory and cards while they show it |
 | `agents [stop [NAME]] [restart] [--force]` | the agents, one per machine ( and per allocation, per container ), here and on every machine work was sent to; `stop`: they go, this machine's last, or only NAME's; `restart`: the same, then this machine's starts again. One with something running is kept, and says so; `--force` stops what it runs — [Agents](/guide/agents#listing-and-stopping-agents) |
-| `vm stop` | stop the [Windows VMs](/guide/layers/windows) kept warm, here and over every `Ssh` |
+| `vm stop` | stop the [Windows virtual machines](/guide/means#on-windows) kept warm, here and over every `Ssh` |
 | `queue` | what this machine has, and what holds it — [Sharing a machine](/guide/machine) |
 | `wait` | return once nothing holds the machine and nothing is queued for it |
 | `serve [NAME \| -- CMD]` | a server kept while used, under the queue: its port, which starts it when it is used; `serve` alone or `serve list` lists them ( `--versions` ), `serve log NAME` prints where its log is, `serve stop NAME`, `serve release NAME [--now]` ( its port given back ), `serve connect HASH [PORT]` ( stdin and stdout relayed to the server of that hash; `--hold-end 30s`: the end of stdin is passed on only once the server has answered, then been silent that long ), `serve authorize --to key:NAME [options] -- CMD` ( what an ssh key may ask for here, by its hash ), `serve authorize --to pages --spec -` ( a page's description on stdin: shown, then authorized; `--yes`, `--source URL`, `--path TOOL=PATH` ), `serve authorized`, `serve withdraw HASH [--to WHO]`, `serve fetch`, `serve probe`, `serve dev REPOSITORY PATH [--env E]` ( a checkout of yours stands for that repository, for the services of pages; `--off` ), `serve source URL [--off]` ( a source code may be fetched from ), `serve pin\|unpin NAME#V`, `serve prune [--dry-run] [--unused DAYS]`; `--host H`: `list`, `stop`, `release`, `connect`, `authorize`, `authorized`, `withdraw` on another machine; `--gpus` `--gpu-ram` `--ram` `--cpus` `-x` `-n` `--name` `--idle` `--on HOST` `--env E` ( where it runs ) `--busy-http PATH[:FIELD]` `--busy-if` `--ready-http` `--ready-if` `--port [NAME=]ANNOUNCED[:SERVER]` ( repeated for several ports, either side empty for errand to choose ) `--others` ( other accounts may connect ) `--listen ADDR` ( other machines may: the port is listened on at that address too ) `--always` ( the system listens on it in errand's stead, and starts errand at a connection ) `--hold-end T` ( of the port: each connection's end held until the server was silent that long ) `--grace` `--keep` ( how long its port stays ) `--var NAME=VALUE` `--cwd` `--version-of FILE` `--server-version` `--wait` ( until it answers ) `--ensure` `--json` `--spec -` ( the request as JSON, on stdin ) `--url [PORT]` ( only its URL, for a script ) `-f` — [errand serve](/guide/serve) |
@@ -80,7 +80,7 @@ target's: `errand --env gpu run t.py` and `errand run --env gpu t.py` are the sa
 | flag | |
 |---|---|
 | `--env NAME` | the environment by name; several under `--grid` ( `--grid=, --env a,b` ), which is why a name cannot hold a comma |
-| `--on MACHINE` | the environment on a machine declared in an `errand-conf.py` ( [Machines](/guide/environments#machines) ): `--env torch --on lmo` is `lmo-torch`; `--on lmo` alone, the default environment there; a front, the first machine reached through it that suits; a partition, one of its nodes; `node17`, the machine a `node*` stands for. Several under `--grid`. `run`, `list`, `setup`, `envs` |
+| `--on MACHINE` | the environment on a machine declared in an `errand-conf.py` ( [Your machines](/guide/machines) ): `--env torch --on lmo` is `lmo-torch`; `--on lmo` alone, the default environment there; a front, the first machine reached through it that suits; a partition, one of its nodes; `node17`, the machine a `node*` stands for. Several under `--grid`. `run`, `list`, `setup`, `envs` |
 | `-t`, `--env-tags` | an [expression](./expressions) over environment tags |
 | `--<tag> VALUE` | one flag per tag name used by the environments declared. Several values under `--grid` |
 | `--root PATH` | the project root. Default: the nearest directory, from the cwd up, whose `errand-conf.py` says `errand.project( … )`, or with a `pyproject.toml` or the like |
@@ -124,8 +124,8 @@ and exits 2.
 | `-O`, `--open` | each run's page opened in the browser as it starts. `ERRAND_OPEN=1` does it for every run, `ERRAND_OPEN=0` not even under `errand.project( open = True )` |
 | `--plain` | the output as the programs wrote it: no gutter before their lines, no colors. `ERRAND_OUTPUT=plain` says the same for every command; `NO_COLOR` keeps the gutter without colors |
 | `--out PATTERN` | the same under another tree, or a pattern: `"results/{env}/{when}"`, with `{path}` `{name}` `{when}` `{place}` `{env}` `{params}`; `{params:a,b}` keeps only those parameters, in that order ( a hash of all of them on the end when some are left out ) |
-| `--via image\|direct` | how the environments are put where they run: [in an image](/guide/environments#in-an-image) errand makes, or built there. `run` |
-| `--system windows` | the runs are [on Windows](/guide/environments#on-windows), the one errand boots on a machine that has QEMU. `run` |
+| `--via image\|direct` | how the environments are put where they run: [in an image](/guide/means#in-an-image) errand makes, or built there. `run` |
+| `--system windows` | the runs are [on Windows](/guide/means#on-windows), the one errand boots on a machine that has QEMU. `run` |
 | `--no-checkout` | the published packages, not the [checkouts](/guide/environments#the-packages-you-work-on). `run`, `list`, `shell`, `setup`, `envs` |
 | `--no-setup` | skip the freshness check for this run |
 | `--update` | the latest versions that suit, resolved again, in place of those each machine kept ( or the lock has ). `setup` |
@@ -141,7 +141,7 @@ and exits 2.
 | `--gpus N` | cards it needs |
 | `--gpu-ram 40G`, `--gpu-ram 75%` | what it takes on each of its cards: a size or a share; without it, cards are taken whole — [The memory of a card](/guide/machine#the-memory-of-a-card) |
 | `--ranks N` | N MPI processes, each running the target; `--cpus` / `--gpus` / `--ram` are then per rank — [Several processes](/guide/mpi) |
-| `--nodes N` | N nodes of a partition ( `--on jz-h100 --nodes 2` ), the ranks spread over them — [Machines](/guide/environments#machines) |
+| `--nodes N` | N nodes of a partition ( `--on jz-h100 --nodes 2` ), the ranks spread over them — [Your machines](/guide/machines#clusters) |
 | `--time T` | how long it may take, for a batch system ( slurm's way: `30`, `2:00:00`, `1-12` ) |
 | `-m`, `--mem 24G` | memory *ceiling* of the command ( `systemd-run`, where there is one ) |
 | `-n`, `--label NAME` | its name in `errand queue` |
@@ -164,7 +164,7 @@ See [Any command, under the queue](/guide/machine#any-command-under-the-queue).
 ## `shell`
 
 An interactive shell — yours when the place has it, `sh` otherwise — in the environment named, or
-the default one: through its layers, over ssh, inside its container, in an allocation. It takes no
+the default one: over ssh, inside its image, in an allocation. It takes no
 command: `errand run --env X cmd args` runs one.
 
 | flag | |
@@ -174,7 +174,7 @@ command: `errand run --env X cmd args` runs one.
 | `--no-setup` | do not bring the environment up to date first |
 
 ```bash
-errand shell --env gpu
+errand shell --env train --on lmo
 ```
 
 ## `setup` and `init`
@@ -185,7 +185,7 @@ errand shell --env gpu
 | `--force` | `setup`: rebuild from scratch. `init`: replace an existing `errand-conf.py` |
 | `--dry-run` | `setup`: say what it would run, and run nothing |
 
-`init` writes an `errand-conf.py` with, in comments, stacks of layers to adapt, the runner
+`init` writes an `errand-conf.py` with, in comments, environments to adapt, the runner
 lines that fit what the directory holds and a `default_run` suggestion. Nothing in comments is
 active until you uncomment it; `run` itself never guesses. It never overwrites without `--force`. See
 [Keeping environments current](/guide/upkeep).
@@ -193,14 +193,14 @@ active until you uncomment it; `run` itself never guesses. It never overwrites w
 ## Recipes
 
 ```bash
-errand run --env cluster nvidia-smi
-errand run -o --env gpu train.py --epochs 3
-errand run --batch -o --env cluster python train.py
+errand run --env train --on hpc-gpu nvidia-smi
+errand run -o --env train train.py --epochs 3
+errand run --batch -o --env train --on hpc-gpu python train.py
 errand status --mine
 errand stop 6575aafc
-errand agents stop cluster
+errand agents stop hpc
 errand machines forget old-box
-errand run --grid=, --env gpu,cluster ./bench
+errand run --grid=, --on lmo,gpu-box ./bench
 errand setup --dry-run
 errand queue
 errand run -e '!slow' -t 'cuda' 'tests/**::*'
@@ -210,7 +210,7 @@ errand run -e '!slow' -t 'cuda' 'tests/**::*'
 
 Non-zero when anything failed — including a candidate file that could not be imported, which
 costs its own row and takes the return code with it ([Running a suite](/guide/runners/)), and a run
-that was never started ( its environment `Missing`, refused where it was to run ): it is listed
+that was never started ( refused where it was to run ): it is listed
 `NOT RUN`, with why, and counts as failed.
 A [skip](/guide/configuration#what-only-this-machine-can-supply) is its own status and is not a
 failure, but it is never silent either. A file that leaves with `sys.exit( 0 )` while its entries are
@@ -228,10 +228,9 @@ Read by errand, from the shell a command is typed in or from the machine's surro
 |---|---|
 | `ERRAND_KEEP_ALIVE` | seconds an agent stays with nothing to do. Default 900 |
 | `ERRAND_DECLARE_PYTHON` | the Python that reads the project's files — [Installing](/guide/installing) |
-| `ERRAND_CACHE_DIR` | where errand's store is on this machine, instead of `~/.cache/errand` ( its instances are in it ). In a project, `errand.local_store` says it here and a `Store` layer after an `Ssh` over there; or your shell profile there — [where errand writes](/guide/storage#the-per-user-directory-cache-errand) |
+| `ERRAND_CACHE_DIR` | where errand's store is on this machine, instead of `~/.cache/errand` ( its instances are in it ). In a project, `errand.local_store` says it here and a machine's `store` over there; or your shell profile there — [where errand writes](/guide/storage#the-per-user-directory-cache-errand) |
 | `ERRAND_INSTANCE` | another errand beside the one in use ( `main` ): everything of errand's has its name, here and on the machines it reaches; `errand instances` lists them — [another errand](/guide/storage#another-errand-beside-the-one-in-use-errand-instance) |
-| `ERRAND_OUTPUTS_DIR` | the project's `errand-outputs/` elsewhere, on this machine — [where errand writes](/guide/storage#the-project-errand-outputs) |
-| `ERRAND_WARM` | `0`: every session a Python started anew, even with a [`Preload`](/guide/layers/preload) |
+| `ERRAND_OUTPUTS_DIR` | the project's `errand-outputs/` elsewhere, on this machine — [where errand writes](/guide/storage#the-project-in-the-store) |
 | `ERRAND_OPEN` | `1`: each run's page opened in the browser as it starts, as `-O`; `0`: not even under `errand.project( open = True )` |
 | `ERRAND_OUTPUT` | `plain`: every run's output as `--plain` gives it. No other value is read |
 | `ERRAND_NO_QUEUE` | set: every run started from there does not wait, and does not hold, as `--no-queue` |
@@ -240,7 +239,7 @@ Read by errand, from the shell a command is typed in or from the machine's surro
 | `ERRAND_NO_INTERNET` | set: this machine is said to have no way out. Nothing is downloaded there: what a run fetches is asked of the machine the work came from ( a `file:` URL still works ) |
 | `ERRAND_SHARED` | `1`: this machine is shared with others: what errand keeps there goes sooner, and no port is kept by the system. `0`: it is not. Unset: a machine with Slurm is. `Ssh( shared = … )` sets it there |
 | `ERRAND_SSH`, `ERRAND_SCP` | the programs errand reaches other machines with, instead of `ssh` and `scp` |
-| `ERRAND_QEMU` | the QEMU that boots a [`Windows`](/guide/layers/windows), instead of `qemu-system-x86_64`; with it, no acceleration is looked for ( a stand-in, for tests ) |
+| `ERRAND_QEMU` | the QEMU that boots a [virtual machine](/guide/means#on-windows), instead of `qemu-system-x86_64`; with it, no acceleration is looked for ( a stand-in, for tests ) |
 
 Set by errand for a run, besides those of [What a run is handed](/guide/protocol#what-a-run-is-handed):
 
@@ -249,4 +248,4 @@ Set by errand for a run, besides those of [What a run is handed](/guide/protocol
 | `ERRAND_ROOT` | the project's root where the run runs: its place, on another machine |
 | `ERRAND_RANKS` | how many MPI processes the run is ( `--ranks`, `ranks =` ); 1 otherwise |
 | `ERRAND_ENTRY` | `file::name`, the entry of errand's own that is running, in its process |
-| `ERRAND_ALLOCATION` | the job id, inside an allocation errand holds ( [Slurm](/guide/layers/slurm) ): the allocation is the machine, and errand's queue shares it out |
+| `ERRAND_ALLOCATION` | the job id, inside an allocation errand holds ( [Slurm](/guide/slurm) ): the allocation is the machine, and errand's queue shares it out |

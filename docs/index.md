@@ -127,4 +127,4 @@ What runs is the command you would have typed. `-v` shows every command errand s
 everything is plain files, and there is nothing to install on the other machines.
 
 **Also:** [test suites](/guide/runners/) · [grids of runs](/guide/matrices) · [MPI](/guide/mpi) ·
-[virtual machines](/guide/layers/windows) · [GPU sharing](/guide/machine) · [servers kept while used](/guide/serve)
+[virtual machines](/guide/means#on-windows) · [GPU sharing](/guide/machine) · [servers kept while used](/guide/serve)

@@ -39,7 +39,7 @@ nothing to query but the tree. `errand web` browses it; `errand runs path` says 
     │ ↳ /home/me/.cache/errand/main/projects/proj/runs/broken.py/2026-11-18_14h06m02-local@laptop/output.txt
 ```
 
-A run starts with where it runs: the machine and its layers, with what was pushed there on the
+A run starts with where it runs: the machine and what it goes through, with what was pushed there on the
 right. Then the run has a header, then where to see it -- its page in [`errand web`](./web) and its
 directory --, its output behind a gutter, and the line that says how it ended, behind the same
 gutter: its status, how long it took, its results when they are short numbers or words, and, when it
@@ -311,7 +311,7 @@ The queue of the machine is elsewhere, outside any project: see [Sharing a machi
 
 It follows errand's store here: `errand.local_store = errand.Store( "/Volumes/Data/errand" )` puts it on that disk.
 `builds_directory` moves the virtual machines' images alone. A file you want in the tree comes there on purpose:
-`--pull DIR`, or a `back` zone. Over ssh, [`Ssh( errand_outputs_directory = … )`](./layers/ssh) puts the
+`--pull DIR`, or a `back` zone. Over ssh, [`Ssh( errand_outputs_directory = … )`](./ssh) puts the
 other machine's tree on its scratch. See [Configuration](./configuration) and
 [Where errand writes](./storage).
 

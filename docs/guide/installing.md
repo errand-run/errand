@@ -20,7 +20,7 @@ errand --version
 ```
 
 Linux, macOS or Windows. What pip puts in place is the program itself: one file, with no dependency. It carries the program of the
-other systems, and nothing needs installing on a machine reached over [`Ssh`](./layers/ssh#nothing-to-install-over-there), in a
+other systems, and nothing needs installing on a machine reached over [ssh](./ssh#nothing-to-install-over-there), in a
 container, in a Windows guest: errand sends itself.
 
 A Python, 3.8 or later, reads a project's `errand-conf.py`: the one of the environment errand is installed in, else the `python3` on the
@@ -59,12 +59,11 @@ A release is `make release`: a tag, `v2026.11.25.1`, on which GitHub tests, pack
 [`examples/`](https://github.com/errand-run/errand/tree/main/examples), in the checkout:
 
 ```bash
-cd examples/01-environments   && errand envs        # four environments over three machines
+cd examples/01-environments   && errand envs        # environments and machines
 cd examples/02-existing-suite && errand run '**::*' # pytest + Catch2 + cargo, unmodified
 cd examples/03-entries        && errand run '**::*' # errand's own entries, no configuration
 ```
 
-The first two name micromamba environments, Apptainer images, ssh hosts and a Slurm partition that
-do not exist on your machine: read them, adapt them, and `errand envs` tells you none is built yet.
-They go with [Four environments](/tutorials/environments),
+The first two name ssh hosts and a Slurm partition that do not exist on your machine: read them and
+adapt them. They go with [Needs and machines](/tutorials/environments),
 [Adopting a suite](/guide/runners/adopting) and [Writing entries](/guide/declaring-work).

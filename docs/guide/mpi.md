@@ -2,7 +2,7 @@
 
 ```bash
 errand run --ranks 4 parallel.py                  # mpiexec -n 4, here
-errand run --env cluster --ranks 64 parallel.py   # srun, over the nodes of an allocation
+errand run --ranks 64 --on hpc-gpu parallel.py    # srun, over the nodes of an allocation
 errand run --ranks 8 --cpus 2 parallel.py         # 8 processes of 2 cores each
 ```
 
@@ -12,35 +12,32 @@ brings back one result. The script is the program of one rank: `from mpi4py impo
 
 ## The launcher is the place's
 
-The same command runs here, on another machine and on a cluster. Nothing about the launcher goes in
-the environment:
+The same command runs here, on another machine and on a cluster. The MPI is a need of the environment,
+like the rest:
 
-- **here or over ssh**, the `mpiexec` the place finds where it finds the command, through its layers:
-  the MPI of a conda or micromamba environment, the one mpi4py was built against, else the system's;
-- **under [Slurm](/guide/layers/slurm)**, the allocation is asked for one task per rank, errand runs
-  in it once, and starts the ranks with `srun`, spread over the nodes as the environment says
-  ( `Slurm( nodes = 2, ntasks_per_node = 4 )` );
-- **anything else** is named with the [`Mpi`](/guide/layers/mpi) layer:
-  `errand.Mpi( "mpirun", flags = [ "--oversubscribe" ] )`.
+```python
+errand.add_env( "mpi", errand.Python( "3.12", pip = [ "numpy" ] ), errand.Packages( "mpi4py", "mpich" ) )
+```
 
-## In a container
+- **here or over ssh**, the `mpiexec` the environment brings, else the system's;
+- **under [Slurm](./slurm)**, the allocation is asked for one task per rank, errand runs in it once, and
+  starts the ranks with `srun`, spread over the nodes as the partition says ( `nodes`,
+  `ntasks_per_node` ).
 
-errand runs inside the container, but `srun` is not in an image, and an `mpiexec` of the image would
-start every rank on one node. So when a Slurm allocation, or an `Mpi` layer, comes **before** the
-container in the stack, the ranks start outside it: the agent out there runs the launcher, and each
-rank enters the container on its own node.
+## In an image
+
+errand runs inside the image, but `srun` is not in it, and an `mpiexec` of the image would start every
+rank on one node. So under a Slurm allocation the ranks start outside: the agent out there runs the
+launcher, and each rank enters the image on its own node.
 
 ```text
 srun --overlap --mpi=pmix --nodes 2 --ntasks 8 apptainer exec image.sif python parallel.py
 ```
 
-The MPI of the image gets its rank from Slurm ( PMIx for Open MPI, PMI-2 for MPICH ). An `Mpi` layer
-placed **after** the container is the image's own, and starts the ranks inside it, on one node.
-Only errand's variables and `PYTHONPATH` are passed to the launcher out there; each rank gets the
-container's environment by entering it again. → [Tutorial 4 · A parallel computation](/tutorials/parallel)
+The MPI of the image gets its rank from Slurm ( PMIx for Open MPI, PMI-2 for MPICH ).
+→ [Tutorial 4 · A parallel computation](/tutorials/parallel)
 
-With no launcher to be found, the run is skipped and says what to install:
-`micromamba install -c conda-forge mpich mpi4py`, or an `Mpi` layer.
+With no launcher to be found, the run is skipped and says what to install.
 
 ## What one rank needs
 

@@ -7,7 +7,6 @@ command leaves small processes behind, **agents**, and the next commands go thro
 | | each time, by hand | through agents |
 |---|---|---|
 | a run on a machine over ssh | 4–8 s | 0.9–1.8 s |
-| a session that imports torch (CUDA), with `Preload` | 2.9 s | 1.5 s |
 
 Nothing to declare: agents are how errand runs anything. They stop on their own when nobody uses
 them.
@@ -15,7 +14,7 @@ them.
 ## Where they run
 
 ```text
-  here                                the machine Ssh leads to               past the layers
+  here                                a machine over ssh                     inside it
   ────                                ────────────────────────               ───────────────
   errand ── this machine's agent ──── one ssh ──── that machine's agent ──── a container's agent, a Slurm node's
              ( carries the command out )            ( owns its jobs, builds )   ( where what one sees changes )
@@ -27,7 +26,7 @@ them.
 - **A further agent** only where what one sees changes: inside a container, on the node of an allocation. A venv or a micromamba environment
   is variables and a path, set when a job starts: no agent is needed for it.
 
-Nothing is installed over there: errand sends its program, once per version. → [Nothing to install over there](./layers/ssh#nothing-to-install-over-there)
+Nothing is installed over there: errand sends its program, once per version. → [Nothing to install over there](./ssh#nothing-to-install-over-there)
 
 A job does not depend on whoever started it: the laptop may sleep, an update may come. An agent of a newer errand takes the place over, and
 the older one stays until its jobs have ended ( a relay ). Newer is a later release, then a later version, then a later build ( each
@@ -43,11 +42,11 @@ LocalHostName` ), not `hostname`, which changes with the network.
 |---|---|---|
 | an agent | 15 minutes | `ERRAND_KEEP_ALIVE` ( seconds ) |
 | ... that keeps a port for a server | as long as its [lease](./serve#a-port-and-until-when) | `errand serve --keep` |
-| a Slurm allocation | 1 minute by default; `0`: one job per command | [`Slurm( keep_alive = "30m" )`](./layers/slurm) |
-| a virtual machine | 5 minutes | [`Windows( keep = "5m" )`](./layers/windows) |
+| a Slurm allocation | 1 minute by default; `0`: one job per command | [`Slurm( …, keep_alive = "30m" )`](./slurm#held-warm-keep-alive) |
+| a virtual machine | 5 minutes | [On Windows](./means#on-windows) |
 
 An allocation kept warm means the next command that fits in it starts at once, without a new
-`sbatch` and without entering the layers again. "Unused" means no request, nothing running, and
+`sbatch`. "Unused" means no request, nothing running, and
 nobody connected to it; a retired agent goes with its last job, whoever is still connected.
 
 ## On a shared machine
@@ -57,7 +56,7 @@ is what an administrator complains about. errand sees it by itself ( Slurm is th
 `squeue` on the PATH, or a Slurm job ), or because the environment says so:
 
 ```python
-errand.envs[ "far" ] = errand.Env( [ errand.Ssh( "login.cluster.org", shared = True ), ... ] )
+add_machine( "far", access = Ssh( hostname = "login.cluster.org", shared = True ) )
 ```
 
 ( `shared = False` says a machine is not, whatever it has. ) There:
@@ -70,23 +69,10 @@ errand.envs[ "far" ] = errand.Env( [ errand.Ssh( "login.cluster.org", shared = T
 It is the machine's own agent that decides, from what it sees: a flag forgotten on the driving side
 still leaves nothing behind on a cluster.
 
-## Warm imports: `Preload`
-
-```python
-errand.envs[ "gpu" ] = errand.Env( [ errand.Ssh( host = "gpu-box" ),
-                                     errand.Micromamba( "torch" ),
-                                     errand.Preload( "torch" ) ] )
-```
-
-With [`Preload`](./layers/preload) at the end of a stack, a session is a fork of a process that has
-already imported torch. Your project's own modules are always read again. Without the layer, every
-session is a fresh Python: your choice.
-
 ## Giving way
 
-Something kept warm costs others while it waits: an idle VM holds cores and memory, a process with
-torch imported holds memory. Their claim in the [machine's queue](./machine) **gives way**: a command
-that needs the room gets it at once, and the VM or the process goes. `errand queue` marks those
+Something kept warm costs others while it waits: an idle VM holds cores and memory. Their claim in the [machine's queue](./machine) **gives way**: a command
+that needs the room gets it at once, and the VM goes. `errand queue` marks those
 claims as kept warm.
 
 A warm Slurm allocation is never stretched. A command runs in it only if it fits: ranks, cores and
@@ -106,7 +92,7 @@ already gone. errand exits with code 130.
 Windows. Colours, line editing, full-screen programs, Ctrl-C as a key, window resizing.
 
 ```bash
-errand shell --env cluster      # a shell in the allocation, the container, the environment
+errand shell --env train --on hpc-gpu      # a shell in the allocation, in the environment
 ```
 
 ## Listing and stopping agents
@@ -163,7 +149,7 @@ up belongs to the project, in its directory of errand's store ( `projects/<proje
 
 → [Where errand writes](./storage)
 
-`ERRAND_WARM=0` starts every session anew, even with a `Preload`. `-v` says the command each run is
+`-v` says the command each run is
 started with, as its agent starts it. → [When something breaks](./upkeep#when-something-breaks)
 
 The design: [ADR 0005](https://github.com/errand-run/errand/blob/main/docs/adr/0005-the-local-side-orchestrates-agents-execute.md),
