@@ -341,5 +341,15 @@ func Answered(w Want) (string, error, bool) {
 // LockURL: one fetch of a URL at a time into a directory
 func LockURL(d, raw string) (func(), error) { return lockDownload(d, raw) }
 
+// AnswerOf: the answer written at a path, when it is there -> its hash, or why there is none
+func AnswerOf(path string) (sha, why string, ok bool) {
+	var a wantAnswer
+	data, err := os.ReadFile(path)
+	if path == "" || err != nil || kit.JsonUnmarshal(data, &a) != nil {
+		return "", "", false
+	}
+	return a.SHA256, a.Error, true
+}
+
 // AnswerBody: what a request is answered with -- its hash, or why not
 func AnswerBody(sha, why string) any { return wantAnswer{SHA256: sha, Error: why} }

@@ -16,9 +16,10 @@ import (
 
 type WantsBook struct {
 	Mu      sync.Mutex
-	Tried   map[string]time.Time // when this agent last tried each
-	Pending map[string]Want      // those nobody here has a way to: for whoever follows
-	Asked   map[string]bool      // those its runs asked it for itself, not left in a directory
+	Tried   map[string]time.Time     // when this agent last tried each
+	Pending map[string]Want          // those nobody here has a way to: for whoever follows
+	Asked   map[string]bool          // those its runs asked it for itself, not left in a directory
+	Taken   map[string]chan struct{} // data a node's run waits for, copied by this agent ( data.TakeOn ): closed when given up
 }
 
 func WantFrom(payload any) (Want, bool) {

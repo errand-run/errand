@@ -252,7 +252,7 @@ func makePlace(dir string, keep float64, kind, parent string) *Place {
 	return &Place{Dir: dir, Root: filepath.Dir(dir), kind: kind, parent: parent, keep: time.Duration(keep * float64(time.Second)),
 		jobs: map[string]*job{}, batch: map[string]*batchJob{},
 		held: &filesync.SyncedCopies{Of: map[string]*filesync.Selection{}}, idleSince: time.Now(), changed: make(chan struct{}), told: make(chan struct{}, 8),
-		wants: download.WantsBook{Tried: map[string]time.Time{}, Pending: map[string]download.Want{}, Asked: map[string]bool{}}}
+		wants: download.WantsBook{Tried: map[string]time.Time{}, Pending: map[string]download.Want{}, Asked: map[string]bool{}, Taken: map[string]chan struct{}{}}}
 }
 
 func PlaceMain(args []string) int {

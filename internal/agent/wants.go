@@ -3,6 +3,7 @@ package agent
 import (
 	"time"
 
+	"github.com/errand-run/errand/internal/data"
 	"github.com/errand-run/errand/internal/download"
 	"github.com/errand-run/errand/internal/reach"
 )
@@ -59,6 +60,13 @@ func (a *Place) watchWants() {
 		}
 		a.wants.Mu.Lock()
 		changed := false
+		for id, stop := range a.wants.Taken { // answered, or given up by its run: what is copied goes on, the agent's
+			if !seen[id] {
+				close(stop)
+				delete(a.wants.Taken, id)
+				delete(a.wants.Tried, id)
+			}
+		}
 		for id := range a.wants.Pending { // answered by somebody, or given up by its run
 			if !seen[id] && !a.wants.Asked[id] {
 				delete(a.wants.Pending, id)
@@ -74,8 +82,12 @@ func (a *Place) watchWants() {
 }
 
 // answer: a request answered by this agent if it has a way, else by the agent it depends on; left for whoever
-// follows otherwise
+// follows otherwise. Data at an errand:// address is copied by this agent, once ( takeOn ).
 func (a *Place) answer(w download.Want) {
+	if data.Errand(w) {
+		a.takeOn(w)
+		return
+	}
 	if _, ok := download.AnswerWant(w); ok {
 		return
 	}
@@ -91,6 +103,18 @@ func (a *Place) answer(w download.Want) {
 	if !known {
 		a.wakeJobs()
 	}
+}
+
+// takeOn: data another agent's run waits for, copied by this one ( data.TakeOn ) -- once, until its run gives it up
+func (a *Place) takeOn(w download.Want) {
+	a.wants.Mu.Lock()
+	defer a.wants.Mu.Unlock()
+	if _, taken := a.wants.Taken[w.ID]; taken {
+		return
+	}
+	stop := make(chan struct{})
+	a.wants.Taken[w.ID] = stop
+	go data.TakeOn(w, data.Hooks{Want: a.leaveWant, Stop: stop})
 }
 
 // wakeJobs: whoever follows a run here looks again at what this agent has to say

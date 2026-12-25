@@ -72,7 +72,11 @@ retries stay the run's agent's.
 writes the requests of its runs in the allocation's directory ( `wants.jsonl` ), and the login node's agent takes them as
 those of its own runs: answered if it has a way, else told to whoever follows the run, whose file comes back into the copies
 of the store they share ( 2026-12-22: before, nobody heard the node, and a venv's wheel on Jean Zay was waited for until the
-allocation's time was up ). A URL only, for now: data at an `errand://` address that the node has no way to stays out of reach.
+allocation's time was up ). Data at an `errand://` address that the node has no way to is copied by the login node's agent
+itself, as one of its own runs' would be ( `data.TakeOn` ): straight if it has a way, else whoever follows offers it one, since
+the agent they follow is that one; it answers the node where it waits, and the node takes the copy from the store they share
+( 2026-12-22: before, the way offered went to the login node's agent, which nothing waited in, and the run waited a day ). A run
+inside a container on the node is a job of the node's agent all the same: the job enters the image itself.
 
 **Source out of reach, or gone.** The last copy known is given, and said so ( "lmo cannot be reached from node14 -- the copy
 of 2026-11-25 is given, sha256 …" ). The run's `result.json` keeps, under `data`, what each address gave: its path, its kind

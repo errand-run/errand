@@ -4,7 +4,10 @@ package agent
 // The node of a cluster often has no way out where its login node, or whoever follows the run, has one; and no link
 // is kept between the node and the login node ( slurm.go ). So the node's agent writes each request where the login
 // node's agent reads it, which takes it as a request of its own runs: answered if it has a way, else passed on to
-// whoever follows the run. The answer comes back by the disk they share, where the run waits for it.
+// whoever follows the run. A file of the URL is sent by them into the store; data at an errand:// address is copied
+// by the login node's agent itself ( data.TakeOn ) -- whoever follows offers a way to the agent that waits, and the
+// one they follow is the login node's. The answer comes back by the disk they share, where the run waits for it. ( A
+// run inside a container on the node is a job of the node's agent all the same: the job enters the image itself. )
 //
 //	<alloc>/wants.jsonl    a line each: a request ( {"want": …} ), or one nobody waits for any more ( {"over": id} )
 

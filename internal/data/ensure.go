@@ -153,9 +153,12 @@ func ensureErrand(a Address, req Request, sha string, h Hooks) (Served, error) {
 			}
 			t.State, t.Via = "waiting", ""
 			rec.note(t, true)
-			v, err := waitVia(a, req, sha, h)
+			v, made, err := waitVia(a, req, sha, h)
 			if err != nil {
 				return Served{}, err
+			}
+			if made != nil { // copied by an agent that took the request on, onto the disk this one shares
+				return *made, nil
 			}
 			if src = direct(v.spec); src != nil { // the way whoever follows knows works from here too
 				route = v.spec
@@ -249,8 +252,10 @@ var waiting = struct {
 }{by: map[string]chan *via{}}
 
 // waitVia: a request left for whoever follows the run ( a new one each time: one that was answered, then cut, is
-// asked again ), and its answer waited for -- a way they know to the source, and themselves to pass the data on
-func waitVia(a Address, req Request, sha string, h Hooks) (*via, error) {
+// asked again ), and its answer waited for -- a way they know to the source, and themselves to pass the data on; or the
+// copy an agent that took the request on made on the disk this one shares ( TakeOn: a node's login node, a container's
+// machine )
+func waitVia(a Address, req Request, sha string, h Hooks) (*via, *Served, error) {
 	id := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
 	got := make(chan *via, 1)
 	waiting.Lock()
@@ -261,19 +266,45 @@ func waitVia(a Address, req Request, sha string, h Hooks) (*via, error) {
 		delete(waiting.by, id)
 		waiting.Unlock()
 	}()
-	w := download.Want{V: 1, ID: id, URL: a.Raw, SHA256: sha, Name: a.Name(), Dir: Dir(), Project: req.Root, Host: queue.Host(),
-		Since: kit.Seconds(time.Now())}
+	d := Dir()
+	w := download.Want{V: 1, ID: id, URL: a.Raw, SHA256: sha, Name: a.Name(), Dir: d, Answer: filepath.Join(d, workName, "answers", id, "answer.json"),
+		Project: req.Root, Host: queue.Host(), Since: kit.Seconds(time.Now())}
+	defer os.RemoveAll(filepath.Dir(w.Answer))
 	taken := h.Want(w)
 	defer taken()
 	h.say(fmt.Sprintf("  %s: no way from %s to %s -- waiting for whoever follows the run", a.Name(), queue.Host(), a.Machine))
-	select {
-	case v := <-got:
-		return v, nil
-	case <-h.Stop:
-		return nil, errStopped
-	case <-time.After(askedFor):
-		return nil, fmt.Errorf("%s: nobody with a way to %s came in %s", a.Raw, a.Machine, askedFor)
+	late := time.After(askedFor)
+	for {
+		select {
+		case v := <-got:
+			return v, nil, nil
+		case <-h.Stop:
+			return nil, nil, errStopped
+		case <-late:
+			return nil, nil, fmt.Errorf("%s: nobody with a way to %s came in %s", a.Raw, a.Machine, askedFor)
+		case <-time.After(300 * time.Millisecond):
+		}
+		if made, err, ok := copyAnswered(a, w); ok {
+			return nil, made, err
+		}
 	}
+}
+
+// copyAnswered: the copy an agent that took a request on says it made, when it has answered
+func copyAnswered(a Address, w download.Want) (*Served, error, bool) {
+	sha, why, ok := download.AnswerOf(w.Answer)
+	switch {
+	case !ok:
+		return nil, nil, false
+	case why != "":
+		return nil, errors.New(why), true
+	}
+	k := known(a)
+	if k == nil || k.SHA256 != sha {
+		return nil, fmt.Errorf("%s: answered, but its copy %s is not here", a.Raw, sha), true
+	}
+	noteUsed(sha)
+	return &Served{Address: a.Raw, Path: haveCopy(k.SHA256, k.Name), SHA256: sha, Kind: "copy"}, nil, true
 }
 
 // ServeVia: `data_via { id, spec, who }` -- whoever follows a run offers a way to what it waits for: the way they know

@@ -45,3 +45,47 @@ errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Slurm( k
 		}
 	}
 }
+
+// Data at an errand:// address that a node with no way to its machine asks for, the login node having none either:
+// the login node's agent copies it, offering whoever follows the run a way to it, onto the disk the node shares --
+// bare on the node, and inside a container there. Before, the way offered went to the login node's agent, which
+// nothing waited in: the run waited a day.
+func TestDataANodeHasNoWayToIsPassedOnThroughItsLoginNode(t *testing.T) {
+	p := newPlace(t)
+	p.env = append(p.env, python(t)...)
+	p.slurm()
+	p.apptainer()
+	ssh := filepath.Join(filepath.Dir(p.root), "ssh-data")
+	far := p.far
+	_ = os.WriteFile(ssh, []byte(`#!/bin/sh
+while [ $# -gt 0 ]; do case "$1" in -o|-p|-i|-J) shift 2;; -*) shift;; *) break;; esac; done
+host="$1"; shift
+[ -n "$ERRAND_FAR_SIDE" ] && [ "$host" = other ] && { echo "ssh: connect to host other port 22: Connection refused" >&2; exit 255; }
+export ERRAND_TEST_FS=$host
+mkdir -p `+far+`/$host/home `+far+`/$host/cache `+far+`/$host/queue
+export HOME=`+far+`/$host/home ERRAND_CACHE_DIR=`+far+`/$host/cache XDG_RUNTIME_DIR=`+far+`/$host/queue SHELL=/bin/sh ERRAND_FAR_SIDE=1
+cd "$HOME" && exec /bin/sh -c "$*"
+`), 0o755)
+	p.env = append(p.env, "ERRAND_SSH="+ssh)
+	p.write("errand-conf.py", `import errand
+errand.envs[ "other" ] = errand.Env( [ errand.Ssh( host = "other" ) ] )
+errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Slurm( keep_alive = "30m" ) ] )
+errand.envs[ "farc" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Slurm( keep_alive = "30m" ), errand.Apptainer( image = "images/a.sif" ) ] )
+`)
+	p.write("images/a.sif", "an image\n")
+	if o := p.errand("", "run", "-q", "--env", "other", "true"); o.code != 0 { // ( a machine this one knows: work was sent there )
+		t.Fatalf("other: exit %d %q", o.code, o.err)
+	}
+	for _, env := range []string{"far", "farc"} {
+		src := filepath.Join(far, "other", "home", env+".txt")
+		_ = os.MkdirAll(filepath.Dir(src), 0o755)
+		_ = os.WriteFile(src, []byte("from other, for "+env+"\n"), 0o644)
+		o := p.errand("", "run", "--env", env, "sh", "-c", `cat "$("$ERRAND" local-path errand://other`+src+`)"`)
+		if o.code != 0 || o.out != "from other, for "+env+"\n" || strings.Count(o.err, "passed on through") != 1 {
+			t.Fatalf("%s: exit %d, %q %q", env, o.code, o.out, o.err)
+		}
+		if kept, _ := filepath.Glob(filepath.Join(far, "box", "cache", "main", "held", "data", "*", env+".txt")); len(kept) != 1 {
+			t.Errorf("%s, in the copies over there: %v", env, kept)
+		}
+	}
+}
