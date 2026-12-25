@@ -3,8 +3,8 @@ layout: home
 
 hero:
   name: "errand"
-  text: "Stop babysitting your jobs"
-  tagline: "Declare your machines once, and what each code needs. errand takes care of the rest."
+  text: "Launch it on any machine."
+  tagline: "errand does the setup, the sync and the clean up, and you find every run again."
   actions:
     - theme: brand
       text: "Quickstart"
@@ -17,7 +17,7 @@ hero:
       link: https://github.com/errand-run/errand
 ---
 
-<Term scene="machines" caption="The same command on a laptop, on a server, on a cluster." />
+<Term scene="steps" caption="What errand does between a command and its result: a first run on a server, then the same one again." />
 
 ## Say what it needs
 
@@ -90,15 +90,15 @@ environment it builds, a container image, or the modules of the cluster.
 
 → [Environments](/guide/environments) · [Smart sync](/guide/sync)
 
-## No babysitting
+## Only what changed crosses
 
-Your run waits its turn, on the machine as in the queue, and says what it waits for. Its output comes to your terminal as it
-is written, and its page in the browser shows its progress and curves. Close the laptop: the work goes on, and errand
-follows it again. Ctrl-C stops it, through every layer.
+Your sources go there before a run, and what it produced comes back, in both directions and without overwriting what either
+side changed. A file already there is not sent again. Data, memoized results and build caches live on each machine, shared by
+your projects, never in your sources: what was computed or downloaded once is not done twice.
 
-→ [Let it run](/guide/detached) · [What is running](/guide/status)
+→ [Smart sync](/guide/sync) · [Caches](/guide/caching)
 
-## No bookkeeping
+## Find every run again
 
 Each run has a directory of its own, brought back to you: the command, the machine, the commit, the output, the results.
 `errand web` shows every run on every machine, to compare them. You know what ran, where, and with what.
@@ -107,12 +107,20 @@ Each run has a directory of its own, brought back to you: the command, the machi
 
 → [Every run, live in the browser](/guide/web) · [Results and records](/guide/output)
 
-## No cleaning up
+## While it runs
 
-Environments, images and caches live in one place per machine, shared by your projects, never in your sources. Temporary
-files go by themselves. What no longer serves is listed, and removed when you say so.
+Your run waits its turn, on the machine as in the queue, and says what it waits for. Its output comes to your terminal as it
+is written, and its page in the browser shows its progress and curves. Close the laptop: the work goes on, and errand
+follows it again. Ctrl-C stops it, through every layer.
 
-→ [Caches](/guide/caching) · [Where errand writes](/guide/storage)
+→ [Let it run](/guide/detached) · [What is running](/guide/status)
+
+## Nothing to clean up
+
+Temporary files go by themselves. Environments and images are shared between projects, and what no longer serves is listed,
+and removed when you say so.
+
+→ [Where errand writes](/guide/storage)
 
 ## Your coding agent gets it too
 

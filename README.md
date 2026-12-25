@@ -1,6 +1,7 @@
 # errand
 
-**Stop babysitting your jobs.** Declare your machines once, and what each code needs. errand takes care of the rest.
+**Launch it on any machine.** errand does the setup, the sync and the clean up, and you find every run again.
+Declare your machines once, and what each code needs.
 
 ```python
 # errand-conf.py, in the project: what it needs
@@ -26,9 +27,10 @@ errand run --on gpu-box python train.py                # a server
 errand run --on jz-h100 --gpus 1 python train.py       # a cluster
 ```
 
-- **No babysitting.** Runs wait their turn, go on when the laptop closes, and are followed again.
-- **No bookkeeping.** Each run has its directory: command, machine, commit, output, results. `errand web` shows them all.
-- **No cleaning up.** Environments and caches are shared between projects, out of your sources.
+- **Setup.** Needs are checked on each machine, and what is missing is installed.
+- **Sync.** Only what changed crosses; downloads, memoized results and build caches are kept on every machine.
+- **Every run, found again.** A directory per run: command, machine, commit, output, results. `errand web` shows them all.
+- **Clean up.** Temporary files go by themselves; what no longer serves is listed, and removed when you say so.
 
 More on the [documentation's home page](https://errand-run.github.io/errand/).
 

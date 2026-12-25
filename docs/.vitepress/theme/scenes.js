@@ -52,68 +52,6 @@ class Grid {
   }
 }
 
-// ── one command, four contexts ───────────────────────────────────────────────
-//
-// The lines under the boxes are the ones errand prints ( internal/draw/render.go, command/elsewhere.go,
-// runinfo/farrun.go ): the place, the push, a wait while it lasts, the run with its page and its directory,
-// what it writes behind the bar, its step line while it lasts, what comes back, how it ended.
-
-function stack() {
-  const cols = 74, rows = 23
-  const cmd = '$ errand run --env cluster-jax train.py --lr 1e-3'
-  const nest = [
-    { r: 2, c: 1, h: 9, w: 70, title: 'your laptop' },
-    { r: 3, c: 3, h: 7, w: 66, title: 'ssh · gpu-box' },
-    { r: 4, c: 5, h: 5, w: 62, title: 'slurm · partition gpu · node042' },
-    { r: 5, c: 7, h: 3, w: 58, title: 'apptainer · jax-cuda.sif' },
-  ]
-  const L = 12   // first line of what errand prints
-  const frames = []
-  const draw = ( { typed = 99, depth = 0, push = 0, waiting = false, begun = false, out = 0, pct = 0, back = false, done = false } ) => {
-    const g = new Grid( rows, cols )
-    g.put( 0, 1, '$ ', 'dim' ).put( 0, 3, cmd.slice( 2, 2 + typed ), 'b' )
-    for ( let i = 0; i < depth; i++ ) {
-      const n = nest[ i ], active = begun && !done ? true : i === depth - 1 && !done
-      g.box( n.r, n.c, n.h, n.w, n.title, active ? 'run' : 'dim', active ? 'run' : 'dim' )
-    }
-    if ( begun ) {
-      const full = Math.round( pct / 10 )
-      g.put( 6, 9, 'train.py', done ? '' : 'b' )
-      g.put( 6, 19, '▕' + '█'.repeat( full ) + ' '.repeat( 10 - full ) + '▏', done ? 'ok' : 'run' ).put( 6, 32, `${ pct } %`, 'dim' )
-    }
-    let y = L
-    if ( depth >= 2 ) g.put( y++, 1, '▸ gpu-box → ssh gpu-box · slurm:gpu -> apptainer:jax-cuda.sif', 'place' )
-    if ( push === 1 ) g.put( y - 1, 62, '↑ push → gpu-box', 'dim' )
-    if ( push === 2 ) g.put( y++, 3, '↑ push → gpu-box:~/proj: 3 files, 41 kB, 0.4 s', 'dim' )
-    if ( waiting ) g.put( y++, 3, '◌ waiting for an allocation  ( job 48213, pending )', 'wait' )
-    if ( begun ) {
-      g.put( y++, 3, '▸ train.py --lr 1e-3', 'run' )
-      g.put( y++, 5, '↗ http://127.0.0.1:8790/r/3f9a1c07', 'dim' )
-      g.put( y++, 5, '↗ file://~/proj/errand-outputs/runs/train.py/…-cluster-jax@gpu-box/', 'dim' )
-      const lines = [ 'loading 48 000 images', 'jax devices: [CudaDevice(id=0)]', 'epoch 1  loss 0.912' ]
-      for ( let i = 0; i < out; i++ ) g.put( y++, 1, '│ ', 'dim' ).put( y - 1, 3, lines[ i ] )
-      if ( !done && pct ) g.put( y++, 1, '│ ', 'dim' ).put( y - 1, 3, `epoch ${ 1 + Math.floor( pct / 10 ) } · ▕${ '█'.repeat( Math.round( pct / 10 ) ) }${ ' '.repeat( 10 - Math.round( pct / 10 ) ) }▏ ${ pct } % · ${ Math.max( 1, Math.round( ( 100 - pct ) / 14 ) ) } min left · loss ${ ( 0.9 * Math.exp( -pct / 30 ) ).toFixed( 3 ) }`, 'dim' )
-    }
-    if ( back ) g.put( y++, 3, '↓ pull ← gpu-box: 4 files, 18.2 MB, 1.1 s', 'dim' )
-    if ( done ) g.put( y++, 1, 'PASS', 'ok' ).put( y - 1, 6, 'train.py  6 min 12 s · loss 0.031 · accuracy 0.987', '' )
-    return g.html()
-  }
-  const add = ( o, ms ) => frames.push( { ms, html: draw( o ) } )
-  for ( let t = 0; t <= cmd.length - 2; t += 3 ) add( { typed: t }, 40 )
-  add( {}, 500 )
-  add( { depth: 1 }, 400 )
-  add( { depth: 2, push: 1 }, 900 )
-  add( { depth: 2, push: 2 }, 400 )
-  add( { depth: 3, push: 2, waiting: true }, 1400 )
-  add( { depth: 4, push: 2 }, 500 )
-  add( { depth: 4, push: 2, begun: true }, 700 )
-  for ( let o = 1; o <= 3; o++ ) add( { depth: 4, push: 2, begun: true, out: o }, 350 )
-  for ( let p = 10; p <= 100; p += 10 ) add( { depth: 4, push: 2, begun: true, out: 3, pct: p }, p === 100 ? 400 : 260 )
-  add( { depth: 4, push: 2, begun: true, out: 3, pct: 100, back: true }, 700 )
-  add( { depth: 4, push: 2, begun: true, out: 3, pct: 100, back: true, done: true }, 4000 )
-  return { cols, rows, title: 'errand', frames }
-}
-
 // ── errand tui, over three machines ──────────────────────────────────────────
 
 function tui() {
@@ -240,63 +178,54 @@ function tui() {
   return { cols, rows, title: 'errand tui', frames }
 }
 
-// ── the same command, on one machine after another ──────────────────────────
+// ── what errand does between a command and its result ───────────────────────
 //
-// What errand and `train.py` printed, run for run ( the server's name aside ).
+// The steps on the left, what stays on the machine on the right; the same command a second time finds nearly all of it
+// there. Figures and lines are those of two real runs ( the server's name aside ).
 
-const MACHINES = [
-  {
-    where: '# on your laptop',
-    cmd: 'errand run python train.py',
-    said: [
-      [ '  train is made without Cuda( optional = True ): no `cuda` here', 'dim' ],
-    ],
-    out: [ 'iteration   0   loss 7.59e+00   on cpu', 'iteration 100   loss 6.01e-08   on cpu', 'iteration 200   loss 8.69e-13   on cpu' ],
-    end: 'python train.py  5.3 s',
-  },
-  {
-    where: '# the same, on a server with a card',
-    cmd: 'errand run --on gpu-box python train.py',
-    said: [
-      [ '  ↑ push → gpu-box:place 1: 1 file, 148 B, 66 ms', 'dim' ],
-      [ '  building micromamba:train', 'dim' ],
-    ],
-    out: [ 'iteration   0   loss 7.90e+00   on cuda', 'iteration 100   loss 8.36e-08   on cuda', 'iteration 200   loss 1.22e-12   on cuda' ],
-    end: 'python train.py  4.9 s',
-  },
+const STEPS = [                          // [ step, when it is done, what it leaves: first run, second run ]
+  [ 'send errand itself',    'if absent',    'errand, 5.6 MB',            'there' ],
+  [ 'look at the machine',   'once',         'sm75 card 11G, cuda 13.0',  'known' ],
+  [ 'sync the sources',      'what changed', '2 files, 239 B, 30 ms',     'nothing changed' ],
+  [ 'check the needs',       '',             'torch, numpy, tqdm',        'met' ],
+  [ 'install what lacks',    'if any',       'an environment, kept',      'nothing to do' ],
+  [ 'wait for its turn',     'if taken',     'the card was busy',         'the card was busy' ],
+  [ 'run, and follow it',    '',             'trained on cuda',           'trained on cuda' ],
+  [ 'bring the run back',    '',             'its run directory',         'its run directory' ],
 ]
+const QUICK = [ 0, 1, 4 ]                // what the second run passes over
 
-function machines() {
-  const cols = 74, rows = 1 + MACHINES.reduce( ( n, m ) => n + m.said.length + m.out.length + 4, 0 )
+function errandSteps() {
+  const cols = 76, rows = STEPS.length + 8
+  const cmd = 'errand run --on gpu-box python train.py'
   const frames = []
-  // shown: for each machine reached, how much of it is there
-  const draw = ( shown ) => {
+  // done: steps done; run: 0 the first, 1 the second
+  const draw = ( { typed = cmd.length, run = 0, done = 0, over = false } ) => {
     const g = new Grid( rows, cols )
-    let y = 0
-    shown.forEach( ( { typed, said = 0, out = 0, done = false }, i ) => {
-      const m = MACHINES[ i ]
-      g.put( y++, 1, m.where, 'dim' )
-      g.put( y, 1, '$ ', 'dim' ).put( y++, 3, m.cmd.slice( 0, typed ), 'b' )
-      for ( const [ line, cls ] of m.said.slice( 0, said ) ) g.put( y++, 1, line, cls )
-      for ( const line of m.out.slice( 0, out ) ) g.put( y, 1, '│ ', 'dim' ).put( y++, 3, line )
-      if ( done ) g.put( y, 1, 'PASS', 'ok' ).put( y++, 6, m.end )
-      y++
+    g.put( 0, 1, run ? '# the same command again' : '# a first run', 'dim' )
+    g.put( 1, 1, '$ ', 'dim' ).put( 1, 3, cmd.slice( 0, typed ), 'b' )
+    g.put( 3, 1, 'errand does', 'dim' ).put( 3, 44, 'gpu-box has', 'dim' )
+    STEPS.forEach( ( [ step, when, first, second ], i ) => {
+      const y = 4 + i, passed = i < done, current = i === done && typed === cmd.length && !over
+      const skipped = run === 1 && QUICK.includes( i ) && passed
+      g.put( y, 1, passed ? ( skipped ? '·' : '✓' ) : current ? '▸' : ' ', passed && !skipped ? 'ok' : 'run' )
+      g.put( y, 3, step, passed || current ? ( skipped ? 'dim' : '' ) : 'dim' )
+      g.put( y, 25, when, 'dim' )
+      // what the first run left stays there during the second
+      if ( run === 1 ) g.put( y, 44, passed ? second : first, passed && !skipped ? '' : 'dim' )
+      else if ( passed ) g.put( y, 44, first )
     } )
+    if ( over ) g.put( rows - 2, 1, 'PASS', 'ok' ).put( rows - 2, 6, `python train.py  ${ run ? '1.9' : '32.2' } s` )
     return g.html()
   }
-  const before = []
-  const add = ( now, ms ) => frames.push( { ms, html: draw( [ ...before, now ] ) } )
-  for ( const m of MACHINES ) {
-    for ( let t = 0; t < m.cmd.length; t += 3 ) add( { typed: t }, 40 )
-    add( { typed: m.cmd.length }, 500 )
-    for ( let said = 1; said <= m.said.length; said++ ) add( { typed: m.cmd.length, said }, 600 )
-    for ( let out = 1; out <= m.out.length; out++ ) add( { typed: m.cmd.length, said: m.said.length, out }, 350 )
-    const whole = { typed: m.cmd.length, said: m.said.length, out: m.out.length, done: true }
-    add( whole, 1200 )
-    before.push( whole )
+  const add = ( o, ms ) => frames.push( { ms, html: draw( o ) } )
+  for ( const run of [ 0, 1 ] ) {
+    for ( let t = 0; t < cmd.length; t += 3 ) add( { run, typed: t }, run ? 20 : 40 )
+    for ( let done = 0; done < STEPS.length; done++ )
+      add( { run, done }, run ? ( QUICK.includes( done ) ? 120 : 300 ) : ( done === 4 ? 1800 : 800 ) )
+    add( { run, done: STEPS.length, over: true }, run ? 6000 : 2500 )
   }
-  frames[ frames.length - 1 ].ms = 5000
   return { cols, rows, title: 'errand', frames }
 }
 
-export const scenes = { machines, stack, tui }
+export const scenes = { steps: errandSteps, tui }
