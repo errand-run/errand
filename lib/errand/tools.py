@@ -20,6 +20,8 @@ from pathlib import Path
 from .condition import When, check_condition, when
 
 MANAGERS = ( "conda", )                                        # those a package may be asked of by name
+SIZE     = re.compile( r"\s*\d+(\.\d+)?\s*[KMGT]?B?\s*", re.I )    # of memory: 24G, 512M, or a number of MB
+SHARE    = re.compile( r"\s*(\d+(?:\.\d+)?)\s*%\s*" )              # of a card: 75%
 _CLAUSE  = re.compile( r"\s*(>=|<=|==|!=|>|<|=)?\s*(\d+(?:\.\d+)*)\s*" )
 
 
@@ -74,6 +76,7 @@ class Tool:
                 tools errand runs keep their caches, and a list is a path, as `PATH` is one, put before what the variable has there
     needs       what the place must have for it, as a condition of `errand.when`: "cuda >= 13"
     gpu         it can make use of a card: a run in its environment takes one where there is one
+    share       of such a card, what a run takes of it when its command says nothing: "75%", "24G"; "": the whole card
 
     and, for a language with tools of its own:
 
@@ -93,6 +96,7 @@ class Tool:
     vars    : dict = { }
     needs   : str  = ""
     gpu            = False
+    share          = ""
     files   : list = [ ]
     lock    : str  = ""
     versions: list = [ ]
@@ -118,7 +122,8 @@ class Tool:
             check_package( name, p )
         if self.needs:
             check_condition( self.needs )
-        out = { "said": repr( self ), "version": self.version, "optional": bool( self.optional ), "needs": self.needs, "gpu": self.gpu,
+        check_share( name, self.share )
+        out = { "said": repr( self ), "version": self.version, "optional": bool( self.optional ), "needs": self.needs, "gpu": self.gpu, "share": self.share,
                 "project": Path( self.project ).as_posix() if self.files else "", "archive": self.archive and self.archive.data(),
                 **{ k: getattr( self, k ) for k in ( "packages", "pip", "programs", "vars", "files", "lock", "versions", "prepare", "finds",
                                                      "modules" ) } }
@@ -296,15 +301,19 @@ class Rust( _Project ):
 
 class Cuda( Tool ):
     """`errand.Cuda( ">=13.3, <13.4" )`: CUDA's compiler, in `$CUDACXX`, where there is a card whose driver runs what it makes: one that
-    goes to the same major version."""
+    goes to the same major version. `share = "75%"`: what a run takes of the card when its command says nothing."""
 
     packages, programs, gpu = [ "cuda-nvcc{version}" ], { "CUDACXX": "nvcc" }, True
     modules = [ "cuda" ]
 
-    def __init__( self, version = None, *, optional = False ):
+    def __init__( self, version = None, *, share = "", optional = False ):
         super().__init__( version, optional = optional )
+        self.share = share
         least = [ v.split( "." )[ 0 ] for op, v in clauses( version or "", "Cuda" ) if op in ( "", "=", "==", ">=", ">" ) ]
         self.needs = f"cuda >= {max( least, key = int )}" if least else "cuda"
+
+    def args( self ):
+        return [ *super().args(), *_said_share( self.share ) ]
 
 
 # ── what has no language ─────────────────────────────────────────────────────
@@ -332,12 +341,15 @@ class Gpu( Tool ):
         errand.add_machine( "node22", hardware = [ errand.Gpu( 2, arch = "sm86", ram = "48G", cuda = "13.2" ) ] )
 
     `arch`: CUDA's compute capability; `ram`: of one card; `cuda`: how far its driver goes. How many a run takes is the run's to say:
-    `--gpus 2`, `errand.require( gpus = 2 )`. In what a machine has, `"?"` asks errand to write what it sees in its place."""
+    `--gpus 2`, `errand.require( gpus = 2 )`. How much of each it takes is its to say too ( `--gpu-ram 75%` ); `share = "75%"` says what
+    it takes when it says nothing. In what a machine has, `"?"` asks errand to write what it sees in its place."""
 
     gpu = True
 
-    def __init__( self, count: int | None = None, *, arch: str | None = None, ram: str | None = None, cuda: str | None = None, optional = False ):
+    def __init__( self, count: int | None = None, *, arch: str | None = None, ram: str | None = None, cuda: str | None = None,
+                  share = "", optional = False ):
         super().__init__( optional = optional )
+        self.share = share
         if count is not None and count != ASKED and ( not isinstance( count, int ) or count < 0 ):
             raise TypeError( f"Gpu( {count!r} ): how many cards a machine has" )
         self.count, self.arch, self.ram, self.cuda = count, arch, ram, cuda
@@ -358,7 +370,7 @@ class Gpu( Tool ):
         return super().data()
 
     def had( self ) -> dict:
-        if self._arch and self._arch[ 0 ] or self.optional:
+        if self._arch and self._arch[ 0 ] or self.optional or self.share:
             raise ValueError( f"{self!r}: what a machine has, not what is asked of it: `errand.Gpu( 2, arch = \"sm86\", ram = \"48G\" )`" )
         out = { "count": self.count, "arch": self._arch and "sm" + self._arch[ 1 ], "ram": self._ram and self.ram,
                 "cuda": self._cuda and self.cuda }
@@ -368,7 +380,8 @@ class Gpu( Tool ):
         return ASKED in ( self.count, self.arch, self.ram, self.cuda )
 
     def args( self ):
-        return [ *( [ str( self.count ) ] if self.count is not None else [ ] ), *( f"{k} = {v!r}" for k in ( "arch", "ram", "cuda" ) if ( v := getattr( self, k ) ) ) ]
+        return [ *( [ str( self.count ) ] if self.count is not None else [ ] ), *( f"{k} = {v!r}" for k in ( "arch", "ram", "cuda" ) if ( v := getattr( self, k ) ) ),
+                 *_said_share( self.share ) ]
 
 
 class Cpu( Tool ):
@@ -476,6 +489,20 @@ def clauses( version: str, name: str ) -> list:
 
 
 ASKED = "?"                                                # in what a machine has: errand writes what it sees in its place
+
+
+def check_share( name: str, share ) -> None:
+    """of a card, what `--gpu-ram` takes: a share of it or a size"""
+    for v in leaves( [ share ] ):
+        if v in ( None, "" ):
+            continue
+        part = SHARE.fullmatch( v ) if isinstance( v, str ) else None
+        if not ( 0 < float( part[ 1 ] ) <= 100 if part else isinstance( v, str ) and SIZE.fullmatch( v ) ):
+            raise ValueError( f"{name}( share = {v!r} ): a share of a card or a size, as \"75%\" or \"24G\"" )
+
+
+def _said_share( share ) -> list:
+    return [ f"share = {share!r}" ] if share else [ ]
 
 
 def _matched( pattern: str, said, field: str, example: str ):

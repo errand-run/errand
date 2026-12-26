@@ -41,24 +41,25 @@ func (l Layer) Strings(name string) []string {
 // Env is where work runs: what it needs ( `Asks` ) until it is known where, then a stack of layers, read outside in; and the
 // tags saying what it is.
 type Env struct {
-	Asks     *Asks          `json:"asks"` // by its modules ( ADR 0057 ), which `means.Lower` turns into layers
-	On       string         `json:"-"`    // the machine it was asked on, `--on`
-	At       string         `json:"-"`    // the machine or the node it was put on
-	Place    string         `json:"-"`    // the same, until its layers say it
-	Bare     string         `json:"-"`    // what it is called wherever it is put: `torch`, of `lmo-torch`
-	Without  []string       `json:"-"`    // the modules it was made without there, and why
-	Found    []string       `json:"-"`    // the programs of that place it takes as they are
-	UsesCard bool           `json:"-"`    // it can use a card, and there is one
-	InImage  bool           `json:"-"`
-	Image    string         `json:"-"`    // the image it goes in, one named ( `errand.add_image` ); "": errand's own    // its environment goes there in an image errand makes ( `means.Carried` )
-	Cards    int            `json:"-"`    // how many there are, for a run that takes as many as it can
-	Stack    []Layer        `json:"stack"`
-	Prepare  []Layer        `json:"prepare"`
-	Tags     map[string]any `json:"tags"`
-	Tools    map[string]any `json:"tools"`
-	Needs    map[string]any `json:"needs"`
-	Provided bool           `json:"provided"`
-	From     string         `json:"from,omitempty"` // the file of the project it was deduced from ( ADR 0054 )
+	Asks      *Asks          `json:"asks"` // by its modules ( ADR 0057 ), which `means.Lower` turns into layers
+	On        string         `json:"-"`    // the machine it was asked on, `--on`
+	At        string         `json:"-"`    // the machine or the node it was put on
+	Place     string         `json:"-"`    // the same, until its layers say it
+	Bare      string         `json:"-"`    // what it is called wherever it is put: `torch`, of `lmo-torch`
+	Without   []string       `json:"-"`    // the modules it was made without there, and why
+	Found     []string       `json:"-"`    // the programs of that place it takes as they are
+	UsesCard  bool           `json:"-"`    // it can use a card, and there is one
+	CardShare string         `json:"-"`    // of each, what a run takes when it says nothing; "": the whole card
+	InImage   bool           `json:"-"`
+	Image     string         `json:"-"` // the image it goes in, one named ( `errand.add_image` ); "": errand's own    // its environment goes there in an image errand makes ( `means.Carried` )
+	Cards     int            `json:"-"` // how many there are, for a run that takes as many as it can
+	Stack     []Layer        `json:"stack"`
+	Prepare   []Layer        `json:"prepare"`
+	Tags      map[string]any `json:"tags"`
+	Tools     map[string]any `json:"tools"`
+	Needs     map[string]any `json:"needs"`
+	Provided  bool           `json:"provided"`
+	From      string         `json:"from,omitempty"` // the file of the project it was deduced from ( ADR 0054 )
 	// declared above the project ( ADR 0055 ): in which directory; and what of that directory it names, which a run of
 	// this project does not bring: it runs only from there
 	Above string `json:"above,omitempty"`

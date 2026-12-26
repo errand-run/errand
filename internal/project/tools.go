@@ -13,6 +13,7 @@ type Tool struct {
 	Optional bool              `json:"optional"`
 	Needs    string            `json:"needs"` // what the place must have, in the words of a condition
 	GPU      bool              `json:"gpu"`   // it makes use of a card
+	Share    any               `json:"share"` // of such a card, what a run takes when it says nothing: 75%, 24G
 	Python   any               `json:"python"`
 	Pip      any               `json:"pip"`
 	Develop  any               `json:"develop"`

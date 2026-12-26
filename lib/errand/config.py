@@ -21,7 +21,7 @@ from .images import Images
 from .machine import Group, Machine, check_name, check_system, check_via
 from .runner import check_zones
 from .builds import as_build
-from .tools import Archive, Asks, Tool
+from .tools import SHARE, SIZE, Archive, Asks, Tool
 
 CONF_FILE  = "errand-conf.py"
 CONFIG_DIR = "ERRAND_CONFIG_DIR"       # the user's directory, `~/.errand` unless said
@@ -44,17 +44,15 @@ def conf_files( root: Path ) -> list:
 # ── an environment ───────────────────────────────────────────────────────────
 
 NEEDS = ( "cpus", "ram", "gpus", "gpu_ram", "exclusive" )
-_SIZE = re.compile( r"\s*\d+(\.\d+)?\s*[KMGT]?B?\s*", re.I )
-_SHARE = re.compile( r"\s*\d+(\.\d+)?\s*%\s*" )
 
 
 def _check_need( name, v ):
     if name not in NEEDS:
         raise ValueError( f"needs[ {name!r} ]: one of {', '.join( NEEDS )}" )
     text = str( v )
-    fits = isinstance( v, bool ) if name == "exclusive" else v is None or ( _SIZE.fullmatch( text ) if name.endswith( "ram" ) else
+    fits = isinstance( v, bool ) if name == "exclusive" else v is None or ( SIZE.fullmatch( text ) if name.endswith( "ram" ) else
                                                                           re.fullmatch( r"\d+(\.\d+)?", text ) ) \
-        or name == "gpu_ram" and _SHARE.fullmatch( text )
+        or name == "gpu_ram" and SHARE.fullmatch( text )
     if not fits:
         raise ValueError( f"needs[ {name!r} ] = {v!r}: not a { 'size ( 16G )' if name == 'ram' else 'size or a share ( 40G, 75% )' if name == 'gpu_ram' else 'number' if name != 'exclusive' else 'truth' }" )
 

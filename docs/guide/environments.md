@@ -77,6 +77,11 @@ suits. How many cards a run takes is the run's to say, not the environment's: `-
 `errand.require( gpus = 2 )`. Unsaid, it takes one where its environment can use one and there is
 one; a run that takes none sees none.
 
+A card is taken whole, unless the command says how much of it ( `--gpu-ram 75%` ) or a module says what
+a run takes when it says nothing: `errand.Cuda( ">=13", share = "75%" )`, or `errand.Gpu( share = "24G" )`.
+Programs that reserve a part of the card by themselves, as jax does, can then run side by side with no
+word on the command line.
+
 ### Compilers
 
 C and C++ take the machine's compiler when it accepts the norm asked, else one errand installs.

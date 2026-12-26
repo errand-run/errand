@@ -69,6 +69,11 @@ a value the Python sees, and over marks the user would move lines out of.
 **How many cards is the run's to say** ( `--gpus 1`, `0-1`, `errand.require( gpus = … )` ), not the environment's: `needs = { "gpus": 1 }` for torch was
 untrue. A run that says nothing takes one card when its environment can use one and the place has one. A run with no card reserved sees none.
 
+*Amended 2026-12-27.* A module may say the share of a card a run takes by default, `errand.Cuda( …, share = "75%" )` ( `Gpu` too; a share or a
+size, as `--gpu-ram` ): how much is still the run's to say, and `--gpu-ram` wins; said by nobody, the card is taken whole. It is a habit of the
+program, not of a run: jax reserves 75 % of a card by itself, so loom's runs can share one without each command saying it. It applies to each
+card a run of the environment takes; `require()` grows from it, and never under it. A server ( `errand serve` ) claims what it says, as before.
+
 **A language's own files are the authority.** `Project.toml` and `Manifest.toml`, `Cargo.toml` and `Cargo.lock` say the packages, and the language's
 tool installs them before a run; they also say the version of the language. `errand-envs.lock` keeps the rest. A lock the tool has to write is
 handed back to the project. A directory that has such files and declares nothing has an environment ( ADR 0054 ).

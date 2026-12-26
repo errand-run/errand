@@ -148,6 +148,25 @@ func TestAModuleIsNeededOrOnlyUseful(t *testing.T) {
 	}
 }
 
+// the share of a card a module says, where there is one: a condition is answered there, and two cannot differ
+func TestTheShareOfACard(t *testing.T) {
+	gpu := func(share string) string {
+		return `{ "tool": "Gpu", "optional": true, "needs": "gpu", "gpu": true, "share": ` + share + ` }`
+	}
+	for p, want := range map[*Place]string{&lmo: "75%", &none: ""} {
+		if got, err := Lower("t", envOf(t, tools(gpu(`"75%"`), cudaToo)), *p); err != nil || got.CardShare != want {
+			t.Errorf("%q %v", got.CardShare, err)
+		}
+	}
+	when := `{ "when": [ [ "machine = lmo", "24G" ] ], "otherwise": "50%" }`
+	if got, err := Lower("t", envOf(t, tools(gpu(when))), lmo); err != nil || got.CardShare != "24G" {
+		t.Errorf("%q %v", got.CardShare, err)
+	}
+	if _, err := Lower("t", envOf(t, tools(gpu(`"75%"`), gpu(`"50%"`))), lmo); err == nil || !strings.Contains(err.Error(), "two shares") {
+		t.Errorf("%v", err)
+	}
+}
+
 // a node of a scheduler: what the scheduler says of it is known; the rest is taken for the best, and checked by the run there
 func TestANodeNobodyHasSeen(t *testing.T) {
 	login := Facts{System: "linux", Arch: "x86_64", Flags: []string{"avx2"}, CPUs: 8}

@@ -438,10 +438,10 @@ keyword arguments are its [tags](/guide/tags). A name or a tag value cannot hold
 | `Python` | `Python( version = None, pip = [ ], develop = [ ], optional = False )`; a path in place of the version: an interpreter of yours. In a module's `provides`: `packages = { "torch": "2.13.0" }` |
 | `C`, `Cpp` | `Cpp( norm = None, compiler = "", optional = False )`: `C` 89, 99, 11, 17, 23; `Cpp` 98, 3, 11, 14, 17, 20, 23, 26 |
 | `Fortran` | `Fortran( optional = False )` |
-| `Cuda` | `Cuda( version = None, optional = False )`: a version clause, `">=13.3, <13.4"` |
+| `Cuda` | `Cuda( version = None, share = "", optional = False )`: a version clause, `">=13.3, <13.4"`; `share`: what a run takes of a card when its command says nothing, `"75%"` or `"24G"` |
 | `Julia`, `Rust` | `Julia( version = None, project = ".", optional = False )`, `Rust` likewise |
 | `Packages` | `Packages( *names )`: conda-forge's names, `conda:` in front to force it |
-| `Gpu`, `Cpu` | `Gpu( arch = None, ram = None, cuda = None, optional = False )`, `Cpu( "avx2", … )` |
+| `Gpu`, `Cpu` | `Gpu( arch = None, ram = None, cuda = None, share = "", optional = False )` ( `share` as `Cuda`'s ), `Cpu( "avx2", … )` |
 | `when` | `when( condition, value, …, otherwise = None )` |
 
 ### Tool

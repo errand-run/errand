@@ -79,7 +79,7 @@ func asLayers(e project.Env, at Place) (project.Env, []project.Layer, error) {
 		e.Stack = withVars(e.Stack, a.vars)
 	}
 	e.Stack = withBuilds(e.Stack, a.built)
-	e.Asks, e.Without, e.Found, e.UsesCard = nil, a.without, a.found, a.card
+	e.Asks, e.Without, e.Found, e.UsesCard, e.CardShare = nil, a.without, a.found, a.card, a.share
 	return e, a.prepare, nil
 }
 
@@ -121,6 +121,7 @@ type asks struct {
 	pip, packages, develop []string
 	programs, vars         map[string]any
 	card                   bool     // one of its modules makes use of a card, and there is one
+	share                  string   // of that card, what its modules say a run takes
 	without                []string // the modules it is made without, and why
 	found                  []string // the programs of the place it takes as they are
 	placeCompiles          bool     // a compiler of the place is taken: it is told where the packages errand installs are
@@ -246,6 +247,11 @@ func (a *asks) take(t project.Tool, at Place) error {
 			return err
 		}
 		a.card = a.card || card
+		if card {
+			if err := a.takesShare(t, at); err != nil {
+				return err
+			}
+		}
 	}
 	if err := a.install(t, at); err != nil {
 		return err
@@ -253,6 +259,20 @@ func (a *asks) take(t project.Tool, at Place) error {
 	a.prepares(t, at)
 	vars, _ := varsOf(t.Vars, t).(map[string]any)
 	return a.setVars(vars, at)
+}
+
+// takesShare: the share of a card a module says a run takes by default; the modules of one environment say one
+func (a *asks) takesShare(t project.Tool, at Place) error {
+	v, there, err := valueOf(t.Share, at)
+	if err != nil || !there || v == nil {
+		return err
+	}
+	share := fmt.Sprint(v)
+	if a.share != "" && a.share != share {
+		return fmt.Errorf("two shares of a card in one environment: %s and %s", a.share, share)
+	}
+	a.share = share
+	return nil
 }
 
 func added(to []string, item string) []string {

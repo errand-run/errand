@@ -692,7 +692,8 @@ func epilogue(t *reach.Term, o runOptions, runs []aRun) {
 }
 
 // needs: what a run takes of its machine -- what its environment says every run in it takes, and, over it, what the
-// command line asks ( ADR 0014 ); one card in an environment that can use it, for a run that says nothing ( ADR 0057 )
+// command line asks ( ADR 0014 ); one card in an environment that can use it, for a run that says nothing, and of each the
+// share its modules say ( ADR 0057 )
 func (r aRun) needs() queue.Needs {
 	n := r.o.needs
 	said := func(name string) string {
@@ -730,6 +731,9 @@ func (r aRun) needs() queue.Needs {
 	}
 	if r.env.UsesCard && n.GPUs == 0 && n.GPURam.IsZero() && r.o.cards == nil { // ( it can use one, and there is one )
 		n.GPUs = 1
+	}
+	if n.GPUs > 0 && n.GPURam.IsZero() { // ( of each, what the environment's modules say: the whole when they say nothing )
+		n.GPURam, _ = queue.ParseShare(r.env.CardShare)
 	}
 	return n
 }

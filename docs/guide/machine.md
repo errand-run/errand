@@ -23,7 +23,7 @@ this machine or on the one its `--env` leads to:
 |---|---|
 | `-x`, `--exclusive` | the machine to itself. What a measurement wants |
 | `--cpus N`, `--ram 8G`, `--gpus N` | what it needs, counted against what the machine has |
-| `--gpu-ram 40G`, `--gpu-ram 75%` | what it takes on each of its cards: a size or a share. Without it, cards are taken whole |
+| `--gpu-ram 40G`, `--gpu-ram 75%` | what it takes on each of its cards: a size or a share. Without it, cards are taken whole, or the share a module of the environment says |
 | `--ranks N` | that many MPI processes, each needing the above ( [Several processes](./mpi) ) |
 | `--no-queue` | do not wait, and hold nothing |
 | `-n`, `--label NAME` | its name in `errand queue` |
@@ -50,7 +50,8 @@ From the most general to the most precise, each one over the one before:
 
 `gpu_ram` is what a run takes on **each** of its cards: a size ( `40G` ) or a share of the card
 ( `75%` ). The queue counts it per card, as it counts `ram` per machine: two runs that each take 30 %
-share a card, two that take 75 % do not. A run with `gpus` and no `gpu_ram` takes its cards whole, and
+share a card, two that take 75 % do not. A run with `gpus` and no `gpu_ram` takes its cards whole ( or the
+[share its environment says](/guide/environments#the-modules) ), and
 a card somebody has a share of is not whole. A `gpu_ram` alone asks for one card.
 
 A card's size is read with `nvidia-smi` ( or `rocm-smi` ) when the queue reads the machine. When
