@@ -670,7 +670,8 @@ request, and a page that waits an hour for its answer would then send it nowhere
   ```
 
   While the page is open the server stays. Once it has gone, a red band on the page says so and gives the command that
-  serves it again; the page then carries on by itself.
+  serves it again; the page then carries on by itself. The pages open in one browser share one connection for this:
+  a browser opens six at most to a server, and what they send must still get through.
 
 ## Next
 

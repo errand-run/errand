@@ -1,7 +1,7 @@
 // A view's page open in a tab may keep the server ( 2026-12-05 ): a page the skill opens for an answer may wait an hour
 // for it, without a request -- the server, idle, went after `reach.KeepDflt`, and the answer had nowhere to go.
 //
-//	GET <view>/.errand/alive      a stream held while the page is open: a use of the server ( inUse ) as long as it is
+//	GET <view>/.errand/alive      a stream held while a page is open: a use of the server ( inUse ) as long as it is
 //	GET <view>/.errand/alive.js   the script that holds it, for a page that asks for it:
 //	                              <script src=".errand/alive.js"></script>
 //
@@ -9,7 +9,9 @@
 // script added to every HTML page was intrusive -- a viewer whose bytes a store's index checks against its SHA-256 no
 // longer matched ). What keeps a page's address for good is `errand web keep`. The stream cut and not opened again in a
 // few seconds, the page says it is no longer served -- what it would send would not arrive -- and how to serve it again;
-// served again, it says nothing any more. `errand posted`, which waits for what a page sends, serves it again itself.
+// served again, it says nothing any more. The pages open in one browser hold one stream between them: a browser opens six
+// connections at most to a server, and with a stream each, nothing more got through at the sixth page, an answer sent
+// included ( 2026-12-26 ). `errand posted`, which waits for what a page sends, serves it again itself.
 
 package page
 
@@ -58,7 +60,7 @@ const aliveJS = `(() => {
   // errand ( alive.go ): the server stays while this page is open; gone, the page says so
   if (window.top !== window || !window.EventSource || !document.currentScript) return;
   const at = document.currentScript.src.replace(/\.js(\?.*)?$/, "");
-  let es = null, heardAt = Date.now(), bar = null, check = null;
+  let heardAt = Date.now(), bar = null, check = null;
   const code = t => "<code style='background:rgba(255,255,255,.2);padding:1px 4px;border-radius:3px'>" + t + "</code>";
   const show = gone => {
     if (!gone) { if (bar) { bar.remove(); bar = null; } return; }
@@ -70,19 +72,40 @@ const aliveJS = `(() => {
       " has it served for good ( " + code("errand web url") + ": once ) -- this page then carries on by itself.";
     document.body.appendChild(bar);
   };
-  const heard = () => { heardAt = Date.now(); show(false); };
-  function listen() {
-    if (es) es.close();
-    es = new EventSource(at);
-    es.onopen = heard;
-    es.addEventListener("alive", heard);
-    es.onerror = () => {
-      if (!check) check = setTimeout(() => { check = null; if (es.readyState !== EventSource.OPEN) show(true); }, 4000);
-      if (es.readyState === EventSource.CLOSED) setTimeout(listen, 3000);   // ( the browser gave up: asked again )
+
+  // what the stream says, told to the other pages of this browser: one of them holds it for all
+  const others = window.BroadcastChannel ? new BroadcastChannel("errand-alive") : null;
+  const on = {
+    heard() { heardAt = Date.now(); show(false); },
+    cut() {
+      const cutAt = Date.now();
+      if (!check) check = setTimeout(() => { check = null; if (heardAt < cutAt) show(true); }, 4000);
+    },
+  };
+  const tell = what => { on[what](); if (others) others.postMessage(what); };
+  if (others) others.onmessage = e => { if (Object.hasOwn(on, e.data)) on[e.data](); };
+  const silent = () => Date.now() - heardAt > 4 * 15000;   // ( a stream that broke, a machine that slept )
+
+  // the stream, held until the server refuses it ( cut, the browser asks again by itself )
+  const hold = () => new Promise(refused => {
+    let es = null;
+    const listen = () => {
+      if (es) es.close();
+      es = new EventSource(at);
+      es.onopen = () => tell("heard");
+      es.addEventListener("alive", () => tell("heard"));
+      es.onerror = () => {
+        tell("cut");
+        if (es.readyState === EventSource.CLOSED) { clearInterval(again); refused(); }
+      };
     };
-  }
-  listen();
-  setInterval(() => { if (Date.now() - heardAt > 4 * 15000) { show(true); listen(); } }, 5000);   // ( silent: a stream that broke, a machine that slept )
+    const again = setInterval(() => { if (silent()) listen(); }, 5000);
+    listen();
+  });
+  // the pages wait for their turn to hold it: it comes when the one that does is closed. A browser without locks: a stream each
+  const turn = () => (navigator.locks ? navigator.locks.request("errand-alive", hold) : hold()).then(() => setTimeout(turn, 3000));
+  turn();
+  setInterval(() => { if (silent()) show(true); }, 5000);
 })();
 `
 

@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -67,6 +69,44 @@ func TestAnOpenPageKeepsTheServer(t *testing.T) {
 		if time.Now().After(until) {
 			t.Fatalf("the page closed: still %d in use", serving)
 		}
+	}
+}
+
+// The pages open in one browser hold one stream between them: with one each, the six connections a browser opens to a
+// server were all taken at the sixth page, and an answer sent waited for good ( 2026-12-26 ). The one that holds it refused
+// ( its view went ), another takes its turn.
+func TestThePagesOfABrowserShareOneStream(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("no node to run the script")
+	}
+	if exec.Command(node, "-e", "process.exit( globalThis.navigator?.locks ? 0 : 1 )").Run() != nil {
+		t.Skip("this node has no locks")
+	}
+	const browser = `
+const streams = [], sleep = ms => new Promise(r => setTimeout(r, ms));
+class EventSource {
+  static OPEN = 1; static CLOSED = 2;
+  constructor(url) { this.url = url; this.readyState = 1; streams.push(this); setTimeout(() => this.onopen?.(), 5); }
+  addEventListener() {}
+  close() { this.readyState = 2; }
+}
+const open = () => streams.filter(s => s.readyState === 1).map(s => s.url).join(" ");
+const page = n => {
+  const window = { EventSource, BroadcastChannel }; window.top = window;
+  new Function("window", "document", "EventSource", script)(window, { currentScript: { src: "/v" + n + "/.errand/alive.js" } }, EventSource);
+};
+(async () => {
+  for (let n = 1; n <= 8; n++) page(n);
+  await sleep(200); console.log("eight pages:", open());
+  streams[0].readyState = 2; streams[0].onerror();
+  await sleep(200); console.log("the first refused:", open());
+  process.exit();
+})();`
+	js := "const script = " + strconv.Quote(aliveJS) + ";" + browser
+	out, err := exec.Command(node, "-e", js).CombinedOutput()
+	if want := "eight pages: /v1/.errand/alive\nthe first refused: /v2/.errand/alive\n"; err != nil || string(out) != want {
+		t.Errorf("%v\n%s\nand not\n%s", err, out, want)
 	}
 }
 
