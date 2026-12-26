@@ -145,6 +145,14 @@ func (d Declaration) Hash() string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
+// pythonSpec: conda's match spec of a Python: a version as it is ( "3.12": any of it ), a range as it is ( ">=3.11" )
+func pythonSpec(version string) string {
+	if strings.ContainsAny(version[:1], "<>=!~") {
+		return "python" + strings.ReplaceAll(version, " ", "")
+	}
+	return "python=" + version
+}
+
 var extrasOf = regexp.MustCompile(`^(.*?)\[([^\]]*)\]$`)
 
 // DeclarationOf: the declaration of an environment of errand's, as the files of the project say it at `root`
@@ -158,7 +166,7 @@ func DeclarationOf(l project.Layer, root string) (Declaration, error) {
 			d.Channels = []string{"conda-forge"}
 		}
 		if v := l.String("python"); v != "" {
-			d.Conda = append(d.Conda, "python="+v)
+			d.Conda = append(d.Conda, pythonSpec(v))
 		}
 		d.Conda = append(d.Conda, "pip")
 		d.Conda = append(d.Conda, l.Strings("packages")...)

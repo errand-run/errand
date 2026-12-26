@@ -167,3 +167,11 @@ func TestTheLock(t *testing.T) {
 		t.Error("two machines, one id")
 	}
 }
+
+func TestAPythonOfARangeIsAskedOfCondaAsARange(t *testing.T) {
+	for said, spec := range map[string]string{"3.12": "python=3.12", ">=3.11": "python>=3.11", ">=3.11, <3.14": "python>=3.11,<3.14"} {
+		if got := pythonSpec(said); got != spec {
+			t.Errorf("%q: %q, not %q", said, got, spec)
+		}
+	}
+}
