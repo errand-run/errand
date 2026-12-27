@@ -343,7 +343,8 @@ Until the last step both are read, so that a project runs as before.
 
 A project can no longer write an environment or a machine as a list of layers: `errand.Env( [ … ] )`, `stack=`, `prepare=`,
 `errand.machines[ … ] = [ … ]` and the layer classes that only served that writing are refused, with what to write instead. Layers remain
-what errand makes from what is needed and allowed ( `lib/errand/stacks.py` builds them directly, for the tests of the layers ).
+what errand makes from what is needed and allowed ( `lib/errand/stacks.py` builds them directly, for the tests of the layers ). Those tests are to be
+rewritten with `add_env` and `add_machine` one by one, as what they try can be said again; `stacks.py` goes with the last.
 
 Removed with their code, until somebody needs them: Nix, Guix, the `Missing` layer, `prepare=` ( preparing in another allocation or on
 another machine ), variables that are a function of the tags, adopting a named conda environment.
