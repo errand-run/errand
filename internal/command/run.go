@@ -177,13 +177,9 @@ func parseRun(args []string) (runOptions, error) {
 				more, err = o.several("--on", v)
 				o.on = append(o.on, more...)
 			}
-		case name == "--via":
-			if o.via, err = take(); err == nil && o.via == "" {
-				err = fmt.Errorf("--via: image, direct, or the name of an image of `errand.add_image`")
-			}
-		case name == "--system":
-			if o.system, err = take(); err == nil && o.system != "windows" {
-				err = fmt.Errorf("--system %s: windows, the one errand boots on a machine that has QEMU", o.system)
+		case name == "--via" || name == "--system":
+			if v, err = take(); err == nil {
+				err = o.setWay(name, v)
 			}
 		case name == "-t" || name == "--env-tags":
 			o.expr, err = take()

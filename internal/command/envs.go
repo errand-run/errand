@@ -53,7 +53,14 @@ func placeOf(t *reach.Term, doc *project.Document, name string, env project.Env,
 func envsMain(t *reach.Term, verb string, args []string) int {
 	root, force, dry, asJSON, published, update := "", false, false, false, false, false
 	var names, on []string
+	var way runOptions // ( `--via`, `--system`: which of an environment's forms is set up, as of a run )
 	for i := 0; i < len(args); i++ {
+		if taken, err := way.wayOption(args, &i); err != nil {
+			t.Sayf("errand %s: %v\n", verb, err)
+			return 2
+		} else if taken {
+			continue
+		}
 		switch a := args[i]; {
 		case a == "--force":
 			force = true
@@ -93,7 +100,7 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 		return 1
 	}
 	where := newSurvey(t, doc)
-	where.update = update
+	where.update, where.via, where.system = update, way.via, way.system
 	if len(on) > 0 { // the environments on those machines ( ADR 0052 )
 		o := runOptions{envs: names, on: on, flags: map[string][]string{}}
 		all, err := envsToChoose(where, &o)
