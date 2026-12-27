@@ -33,6 +33,7 @@ type Ask struct {
 	Exclusive bool        `json:"exclusive,omitempty"`
 	Extra     bool        `json:"extra,omitempty"` // on top of what the run was started with
 	Why       string      `json:"why,omitempty"`   // what stopped it, in words
+	Card      float64     `json:"card,omitempty"`  // MB of the smallest card it held: what a share and a size compare on
 }
 
 // Said: what is asked, in words

@@ -48,27 +48,13 @@ func given(s runinfo.LaunchSpec, a runinfo.Ask) bool {
 	if want.GPUs > have.GPUs || want.CPUs > have.CPUs || want.RAM > have.RAM {
 		return false
 	}
-	if !want.GPURam.IsZero() && (have.GPURam.IsZero() && have.GPUs == 0 || want.GPURam.Percent > have.GPURam.Percent || want.GPURam.MB > have.GPURam.MB) {
-		return false
+	if !want.GPURam.IsZero() {
+		more := queue.UpFront(have, queue.Needs{GPURam: want.GPURam}, false, a.Card)
+		if have.GPURam.IsZero() && have.GPUs == 0 || more.GPURam != have.GPURam {
+			return false
+		}
 	}
 	return !a.Exclusive || s.Exclusive
-}
-
-// grown: what a launch claims once it takes a request in -- the larger of each, or, for what is asked on top of what a
-// run was started with, the sum
-func grown(have queue.Needs, a runinfo.Ask) queue.Needs {
-	n := a.Needs
-	if a.Extra {
-		have.CPUs += n.CPUs
-		have.RAM += n.RAM
-		have.GPUs += n.GPUs
-	} else {
-		have.CPUs, have.RAM, have.GPUs = max(have.CPUs, n.CPUs), max(have.RAM, n.RAM), max(have.GPUs, n.GPUs)
-	}
-	if !n.GPURam.IsZero() {
-		have.GPURam = n.GPURam
-	}
-	return have
 }
 
 // planAgain: from what a run asked, the runs that follow it -> their specs, or why there are none. `s` is the spec the
@@ -115,7 +101,7 @@ func planAgain(s runinfo.LaunchSpec, asks []runinfo.Ask) ([]runinfo.LaunchSpec, 
 		n.ID, n.Leaf, n.Waits, n.Refused = "", "", "", ""
 		n.When = kit.Seconds(time.Now()) // a run of its own, made now: the newest of its siblings
 		n.Ranks = max(s.Ranks, g.ask.Ranks)
-		n.Needs = grown(s.Needs, g.ask)
+		n.Needs = queue.UpFront(s.Needs, g.ask.Needs, g.ask.Extra, g.ask.Card)
 		n.Exclusive = s.Exclusive || g.ask.Exclusive
 		n.Params = map[string]any{}
 		for k, v := range s.Params {

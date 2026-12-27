@@ -74,6 +74,30 @@ func added(held, more Needs, size float64) Needs {
 	return out
 }
 
+// UpFront: what a run made again claims from its start -- what it held, with what it asked, under the rules of a
+// claim that grows. A share and a size with no card `size` to compare them on take the cards whole: the run holds
+// nothing yet that could be kept, and a claim never shrinks.
+func UpFront(held, asked Needs, extra bool, size float64) Needs {
+	out := merged(held, asked, size)
+	if extra {
+		out = added(held, asked, size)
+	} else if size == 0 && incomparable(held.GPURam, asked.GPURam) {
+		out.GPURam = Share{}
+	}
+	return out
+}
+
+// incomparable: a share and a size, which only the size of a card tells apart
+func incomparable(a, b Share) bool {
+	return !a.IsZero() && !b.IsZero() && (a.Percent == 0) != (b.Percent == 0)
+}
+
+// SmallestCard: the card the claim at `path` compares a share and a size on, in MB ( 0: unknown )
+func (q *Queue) SmallestCard(path string) float64 {
+	row, _ := read(path)
+	return q.referenceSize(row)
+}
+
 // referenceSize: the card a share and a size are compared on -- the smallest the claim holds, else the smallest of
 // the machine, else 0 ( unknown )
 func (q *Queue) referenceSize(c Claim) float64 {

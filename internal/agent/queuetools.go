@@ -156,6 +156,7 @@ func QueueMain(verb string, args []string) int {
 		asks := os.Getenv(runinfo.EnvAsks)
 		stop := func(a runinfo.Ask, why string) int {
 			a.Entry, a.Needs, a.Exclusive, a.Extra, a.Why = runinfo.AskerOf(entry), needs, exclusive, extra, why
+			a.Card = q.SmallestCard(os.Getenv(queue.EnvClaimFile))
 			if err := kit.AppendLine(asks, a); err != nil {
 				return complain(verb, fmt.Errorf("what is asked cannot be written down: %v", err))
 			}
