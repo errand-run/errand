@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"syscall"
@@ -605,13 +606,19 @@ func (w *writer) remove(key string) bool {
 		}
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		if errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.EEXIST) {
+		if notEmpty(err) {
 			return false
 		}
 		panic(err)
 	}
 	delete(w.dst.real, key)
 	return true
+}
+
+// notEmpty: whether a directory was not removed for what is still in it
+func notEmpty(err error) bool {
+	const windowsDirNotEmpty = syscall.Errno(145) // ( what Windows answers, which is no ENOTEMPTY there )
+	return errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.EEXIST) || runtime.GOOS == "windows" && errors.Is(err, windowsDirNotEmpty)
 }
 
 func (w *writer) mkdir(key string) { must(os.MkdirAll(w.path(key), 0o777)) }
