@@ -181,9 +181,6 @@ func envsMain(t *reach.Term, verb string, args []string) int {
 					state, _ = states[name].(string)
 				}
 			}
-			if layer.MissingOf(env.Stack) != nil {
-				state = "missing"
-			}
 			line := layer.Describe(env.Stack)
 			if len(env.Tags) > 0 {
 				line += "  " + runinfo.TagsSaid(env.Tags)

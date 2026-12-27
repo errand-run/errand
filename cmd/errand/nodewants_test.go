@@ -24,7 +24,8 @@ func TestWhatANodeWithNoWayOutAsksForIsBroughtByWhoFollows(t *testing.T) {
 	}))
 	defer server.Close()
 	p.write("errand-conf.py", `import errand
-errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Slurm( keep_alive = "30m" ) ] )
+from errand import layers, stacks
+errand.envs[ "far" ] = stacks.Stack( [ errand.Ssh( host = "box" ), errand.Slurm( keep_alive = "30m" ) ] )
 `)
 	_ = os.WriteFile(filepath.Join(p.far, "offline"), nil, 0o644)
 	declared, asked := server.URL+"/declared.txt", server.URL+"/asked.txt"
@@ -68,9 +69,10 @@ cd "$HOME" && exec /bin/sh -c "$*"
 `), 0o755)
 	p.env = append(p.env, "ERRAND_SSH="+ssh)
 	p.write("errand-conf.py", `import errand
-errand.envs[ "other" ] = errand.Env( [ errand.Ssh( host = "other" ) ] )
-errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Slurm( keep_alive = "30m" ) ] )
-errand.envs[ "farc" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Slurm( keep_alive = "30m" ), errand.Apptainer( image = "images/a.sif" ) ] )
+from errand import layers, stacks
+errand.envs[ "other" ] = stacks.Stack( [ errand.Ssh( host = "other" ) ] )
+errand.envs[ "far" ] = stacks.Stack( [ errand.Ssh( host = "box" ), errand.Slurm( keep_alive = "30m" ) ] )
+errand.envs[ "farc" ] = stacks.Stack( [ errand.Ssh( host = "box" ), errand.Slurm( keep_alive = "30m" ), errand.Apptainer( image = "images/a.sif" ) ] )
 `)
 	p.write("images/a.sif", "an image\n")
 	if o := p.errand("", "run", "-q", "--env", "other", "true"); o.code != 0 { // ( a machine this one knows: work was sent there )

@@ -16,19 +16,22 @@ func TestAnEnvironmentRunsOnAMachine(t *testing.T) {
 	_ = os.MkdirAll(user, 0o755)
 	// the user's file: two machines, one of them the same machine the directory above says differently
 	if err := os.WriteFile(filepath.Join(user, "errand-conf.py"), []byte(`import errand
-errand.machines[ "box" ] = [ errand.Ssh( host = "nowhere" ) ]
-errand.machines[ "far" ] = [ errand.Ssh( host = "nowhere" ) ]
+from errand import layers, stacks
+errand.add_machine( "box", access = errand.Ssh( hostname = "nowhere" ) )
+errand.add_machine( "far", access = errand.Ssh( hostname = "nowhere" ) )
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(base, "errand-conf.py"), []byte(`import errand
-errand.machines[ "box" ] = [ errand.Ssh( host = "box" ) ]
+from errand import layers, stacks
+errand.add_machine( "box", access = errand.Ssh() )
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	p.write("errand-conf.py", `import errand
-errand.envs[ "plain" ] = errand.Env( [ errand.Vars( { "WHERE": "plain" } ) ] )
-errand.envs[ "there" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
+from errand import layers, stacks
+errand.envs[ "plain" ] = stacks.Stack( [ layers.Vars( { "WHERE": "plain" } ) ] )
+errand.envs[ "there" ] = stacks.Stack( [ errand.Ssh( host = "box" ) ] )
 errand.project( default_env = "plain" )
 `)
 
@@ -77,7 +80,7 @@ func TestMachinesAloneMakeNoProject(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	base := filepath.Dir(p.root)
-	if err := os.WriteFile(filepath.Join(base, "errand-conf.py"), []byte("import errand\nerrand.machines[ 'box' ] = [ errand.Ssh( host = 'box' ) ]\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(base, "errand-conf.py"), []byte("import errand\nfrom errand import layers, stacks\nerrand.add_machine( 'box', access = errand.Ssh() )\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	p.write("a.sh", "echo hi\n")
@@ -96,7 +99,7 @@ func TestMachinesAloneMakeNoProject(t *testing.T) {
 // ADR 0053: a run asked to be scratch leaves no directory when nothing came of it but what it printed
 func TestAScratchRunLeavesNoDirectory(t *testing.T) {
 	p := newPlace(t)
-	p.write("errand-conf.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\nerrand.project( default_env = 'local' )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ 'box' ] = stacks.Stack( [ errand.Ssh( host = 'box' ) ] )\nerrand.project( default_env = 'local' )\n")
 	over := func() int { // the directories of runs over there
 		n := 0
 		_ = filepath.Walk(p.far, func(path string, info os.FileInfo, err error) error {

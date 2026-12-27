@@ -15,7 +15,8 @@ import (
 func TestWhatARunChangesInItsPlaceGoesWithTheNextPush(t *testing.T) {
 	p := newPlace(t)
 	p.write("errand-conf.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
+from errand import layers, stacks
+errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.write("job.sh", "#!/bin/sh\ncat data.txt\n")
 	p.write("data.txt", "d\n")
@@ -47,7 +48,7 @@ errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 // What errand wrote, changed over there and brought back, is no change behind its back any more
 func TestWhatIsBroughtBackIsNoObstacle(t *testing.T) {
 	p := newPlace(t)
-	p.write("errand-conf.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ \"box\" ] = stacks.Stack( [ errand.Ssh( host = \"box\", ) ] )\n")
 	p.write("job.sh", "#!/bin/sh\n[ -n \"$1\" ] && echo \"$1\" > data/a.txt; echo ran\n")
 	p.write("data/a.txt", "one\n")
 	run := func(pull bool, arg string) outcome {
@@ -77,7 +78,7 @@ func TestWhatIsBroughtBackIsNoObstacle(t *testing.T) {
 // A push that is cut, its agent killed, leaves what it wrote errand's
 func TestAPushThatIsCut(t *testing.T) {
 	p := newPlace(t)
-	p.write("errand-conf.py", "import errand\nerrand.envs[ \"box\" ] = errand.Env( [ errand.Ssh( host = \"box\", ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ \"box\" ] = stacks.Stack( [ errand.Ssh( host = \"box\", ) ] )\n")
 	p.write("job.sh", "#!/bin/sh\necho ran\n")
 	big := strings.Repeat("0123456789abcdef", 1<<12)
 	for i := 0; i < 3000; i++ {

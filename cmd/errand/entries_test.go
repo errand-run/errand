@@ -326,9 +326,10 @@ func TestAProjectsRunners(t *testing.T) {
 	p.suite()
 	p.write("checks/api.py", "def test_api(): pass\n")
 	p.write("errand-conf.py", `import errand
+from errand import layers, stacks
 errand.project( default_run = [ "tests/sub/**::*", "checks/**::*" ] )
 errand.runners.replace( errand.Pytest( args = [ "-x" ], patterns = [ "test_*.py", "api.py" ] ) )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
+errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( host = "box" ) ] )
 `)
 	// a bare `errand run`: what the project says it runs, from its root, with the runner as the project made it
 	o := p.errand("", "run")
@@ -460,7 +461,7 @@ func TestWhatACodeAsksFor(t *testing.T) {
 	}
 
 	// errand's own entry that asks for ranks, alone in its run: stopped to be run again, not failed ( ADR 0036 )
-	p.write("own.py", "import errand\nif errand.test( \"ranked\" ):\n    errand.require( ranks = 4 )\n")
+	p.write("own.py", "import errand\nfrom errand import layers, stacks\nif errand.test( \"ranked\" ):\n    errand.require( ranks = 4 )\n")
 	if o = p.errand("", "run", "own.py::ranked"); o.code != 0 {
 		t.Errorf("an entry that asks for ranks, and passes once run again with them: exit %d %q %q", o.code, o.out, o.err)
 	}
@@ -599,7 +600,8 @@ def test_asks():
 
 	// inside a container, the run made again is routed as the first: the ranks start inside it, where its layer says
 	p.write("errand-conf.py", `import errand
-errand.envs[ "in" ] = errand.Env( [ errand.Apptainer( image = "images/a.sif" ), errand.Mpi( "mpirun" ) ] )
+from errand import layers, stacks
+errand.envs[ "in" ] = stacks.Stack( [ errand.Apptainer( image = "images/a.sif" ), layers.Mpi( "mpirun" ) ] )
 `)
 	p.write("images/a.sif", "an image\n")
 	p.write("boxed.sh", "#!/bin/sh\n\"$ERRAND\" require --ranks 2 || exit $?\necho \"$IN_CONTAINER r$PMI_RANK of $ERRAND_RANKS\"\n")
@@ -678,8 +680,9 @@ func TestAskedOfABatchSystem(t *testing.T) {
 	slurm := p.slurm()
 	asked := p.launchers()
 	p.write("errand-conf.py", `import errand
-errand.envs[ "hpc" ] = errand.Env( [ errand.Slurm( partition = "short", time = "00:10:00", keep_alive = 30 ), errand.Vars( { "IN": "alloc" } ) ] )
-errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
+from errand import layers, stacks
+errand.envs[ "hpc" ] = stacks.Stack( [ errand.Slurm( partition = "short", time = "00:10:00", keep_alive = 30 ), layers.Vars( { "IN": "alloc" } ) ] )
+errand.envs[ "far" ] = stacks.Stack( [ errand.Ssh( host = "box" ) ] )
 `)
 	submitted := func() []string {
 		return strings.Split(strings.TrimSpace(read(t, filepath.Join(slurm, "submitted"))), "\n")
@@ -749,7 +752,7 @@ errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
 func TestAGlobOfFilesRunWhole(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-conf.py", "import errand\nerrand.envs[ 'v' ] = errand.Env( [ errand.Vars( { 'W': 'v' } ) ] )\nerrand.envs[ 'w' ] = errand.Env( [ errand.Vars( { 'W': 'w' } ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ 'v' ] = stacks.Stack( [ layers.Vars( { 'W': 'v' } ) ] )\nerrand.envs[ 'w' ] = stacks.Stack( [ layers.Vars( { 'W': 'w' } ) ] )\n")
 	p.write("jobs/a.sh", "#!/bin/sh\necho a $W $@\n")
 	p.write("jobs/b.sh", "#!/bin/sh\necho b $W $@\n")
 	p.write("jobs/c.txt", "no\n")
@@ -784,8 +787,9 @@ func TestAGlobOfFilesRunWhole(t *testing.T) {
 func TestWhatAnEntrySays(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-conf.py", "import errand\nerrand.envs[ 'jax' ] = errand.Env( [ errand.Vars( { 'W': 'v' } ) ], driver = 'jax' )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ 'jax' ] = stacks.Stack( [ layers.Vars( { 'W': 'v' } ) ], driver = 'jax' )\n")
 	p.write("diff.py", `import errand
+from errand import layers, stacks
 if p := errand.experiment( "diffusion", n = errand.Param( 1000 ) ):
     p.results[ "residual" ] = 0.00012006216541993187
     p.results[ "n" ] = p.n
@@ -809,7 +813,7 @@ if p := errand.experiment( "diffusion", n = errand.Param( 1000 ) ):
 func TestAProjectReachedThroughALink(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-conf.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ 'box' ] = stacks.Stack( [ errand.Ssh( host = 'box' ) ] )\n")
 	p.write("job.sh", "#!/bin/sh\necho ran\n")
 	link := filepath.Join(filepath.Dir(p.root), "link")
 	_ = os.Symlink(p.root, link)

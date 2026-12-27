@@ -506,13 +506,11 @@ func runMain(t *reach.Term, args []string) int {
 	inPlaces := false
 	for _, c := range choices {
 		env := doc.Envs[c.Env]
-		for _, stack := range [][]project.Layer{env.Stack, env.Preparing()} {
-			switch {
-			case isElsewhere(stack):
-				beside, inPlaces = append(beside, stack[0].Strings("also")...), true
-			case placedHere(doc, stack):
-				beside, inPlaces = append(beside, besideHere(doc, env)...), true
-			}
+		switch {
+		case isElsewhere(env.Stack):
+			beside, inPlaces = append(beside, env.Stack[0].Strings("also")...), true
+		case placedHere(doc, env.Stack):
+			beside, inPlaces = append(beside, besideHere(doc, env)...), true
 		}
 	}
 	if inPlaces {

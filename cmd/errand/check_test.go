@@ -14,8 +14,9 @@ func TestCheck(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.write("errand-conf.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
-errand.envs[ "same" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Vars( { "A": "1" } ) ] )
+from errand import layers, stacks
+errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( host = "box" ) ] )
+errand.envs[ "same" ] = stacks.Stack( [ errand.Ssh( host = "box" ), layers.Vars( { "A": "1" } ) ] )
 `)
 	p.write("job.sh", "#!/bin/sh\necho ran\n")
 	p.write("a.txt", "a\n")

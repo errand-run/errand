@@ -14,8 +14,9 @@ func TestBuildDirectories(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.write("errand-conf.py", `import errand
-errand.envs[ "here" ] = errand.Env( [ ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
+from errand import layers, stacks
+errand.envs[ "here" ] = stacks.Stack( [ ] )
+errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( host = "box" ) ] )
 errand.project( default_env = "here" )
 `)
 	p.write("b.py", "import errand, os, sys\nd = errand.build_dir( *sys.argv[ 1: ] )\n( d / 'made' ).write_text( 'x' )\nprint( d, os.environ[ 'ERRAND_BUILD_DIR' ], sep = '\\n' )\n")

@@ -8,6 +8,7 @@ from pathlib import Path
 from errand import test
 
 import errand
+from errand import layers, stacks
 
 LIB = str( Path( errand.__file__ ).resolve().parents[ 1 ] )
 
@@ -24,7 +25,7 @@ def alone( code: str, cwd, **env ):
 if test( "with no errand: a step, a result are nothing; a view says where it is; a build directory is the project's" ):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path( tmp ).resolve()
-        r = alone( "import errand\nerrand.step( 'a', done = .5 ); errand.result( x = 1 )\nassert errand.require( gpus = 1 ) == [ ]\n"
+        r = alone( "import errand\nfrom errand import layers, stacks\nerrand.step( 'a', done = .5 ); errand.result( x = 1 )\nassert errand.require( gpus = 1 ) == [ ]\n"
                    "assert errand.view( 'v.html', title = 'V', content = '<p>' )\nassert errand.view( 'v.html' )\n"
                    "assert errand.view( 's.sviz', open = errand.Static() )\nprint( errand.out_dir(), errand.has_tag( 'cuda' ) )", tmp )
         assert r.returncode == 0 and r.stdout == "out True\n", r
@@ -32,12 +33,12 @@ if test( "with no errand: a step, a result are nothing; a view says where it is;
         assert len( lines ) == 2 and "V  file:///" in lines[ 0 ] and "s.sviz  file:///" in lines[ 1 ] and "errand open" not in r.stderr, r.stderr
         assert ( tmp / "v.html" ).read_text() == "<p>"
         # a stream that has not the letter, or is closed: the program goes on
-        r = alone( "import errand\nassert errand.view( 'v.html' )\nprint( 'on' )", tmp, PYTHONIOENCODING = "ascii:strict" )
+        r = alone( "import errand\nfrom errand import layers, stacks\nassert errand.view( 'v.html' )\nprint( 'on' )", tmp, PYTHONIOENCODING = "ascii:strict" )
         assert r.returncode == 0 and r.stdout == "on\n" and "v.html" in r.stderr, r
         r = alone( "import errand, sys\nsys.stderr = None\nassert errand.view( 'v.html' )\nprint( 'on' )", tmp )
         assert r.returncode == 0 and r.stdout == "on\n", r
 
-        where = "import errand\nprint( errand.build_dir(), errand.build_dir( 'cmake' ), errand.build_dir( '../up' ), sep = '\\n' )"
+        where = "import errand\nfrom errand import layers, stacks\nprint( errand.build_dir(), errand.build_dir( 'cmake' ), errand.build_dir( '../up' ), sep = '\\n' )"
         # ( in the store here, by project, never in the sources: ADR 0050 )
         key = "-" + str( tmp ).lstrip( "/" ).replace( os.sep, "--" ).replace( ":", "_" )
         base = tmp / "store" / "main" / "projects" / key / "caches" / "build" / "local"
@@ -63,8 +64,8 @@ if test( "with no errand: a step, a result are nothing; a view says where it is;
 if test( "what declares environments may be named by the surroundings, and says what it read" ):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path( tmp ).resolve()
-        ( tmp / "mine.py" ).write_text( "import errand\ndef provide( root ):\n    said = root / 'places.txt'\n"
-                                        "    errand.envs[ said.read_text().strip() ] = errand.Env( [ ] )\n    return [ said ]\n" )
+        ( tmp / "mine.py" ).write_text( "import errand\nfrom errand import layers, stacks\ndef provide( root ):\n    said = root / 'places.txt'\n"
+                                        "    errand.envs[ said.read_text().strip() ] = stacks.Stack( [ ] )\n    return [ said ]\n" )
         ( tmp / "places.txt" ).write_text( "there\n" )
         e = { **os.environ, "PYTHONPATH": os.pathsep.join( [ LIB, str( tmp ) ] ), "ERRAND_PROVIDERS": "mine:provide, nothing.there" }
         r = subprocess.run( [ sys.executable, "-m", "errand.declared", str( tmp ) ], env = e, stdout = subprocess.PIPE, stderr = subprocess.PIPE, text = True )
@@ -92,7 +93,7 @@ if test( "with no program: data at a URL is fetched to the copies the program ke
         base = f"http://127.0.0.1:{server.server_address[ 1 ]}"
         url, sha = base + "/a%20b.bin", hashlib.sha256( b"data" * 1000 ).hexdigest()
         cache = tmp / "cache"
-        get = lambda *a, **env: alone( f"import errand\nprint( errand.local_path( { ', '.join( map( repr, a ) ) } ) )", tmp / "here",
+        get = lambda *a, **env: alone( f"import errand\nfrom errand import layers, stacks\nprint( errand.local_path( { ', '.join( map( repr, a ) ) } ) )", tmp / "here",
                                        **{ "ERRAND_CACHE_DIR": str( cache ), **env } )
         d = cache / "main" / "held" / "data"
         want = d / sha / "a_b.bin"
@@ -104,7 +105,7 @@ if test( "with no program: data at a URL is fetched to the copies the program ke
         assert [ l[ "op" ] for l in journal ] == [ "create", "use" ] and journal[ 0 ][ "entry" ] == sha, journal
         ( tmp / "srv" / "a b.bin" ).unlink()                            # there already: not asked again, by its URL or by its hash
         assert get( url ).stdout.strip() == str( want ) and get( base + "/gone.bin", sha, "a_b.bin" ).stdout.strip() == str( want )
-        r = alone( f"import errand\nprint( errand.download( {url!r} ) )", tmp / "here", ERRAND_CACHE_DIR = str( cache ) )
+        r = alone( f"import errand\nfrom errand import layers, stacks\nprint( errand.download( {url!r} ) )", tmp / "here", ERRAND_CACHE_DIR = str( cache ) )
         assert r.stdout.strip() == str( want ), r                       # its name of before
         r = get( base + "/nowhere.bin" )
         assert r.returncode != 0 and "404" in r.stderr, r
@@ -137,9 +138,9 @@ if test( "with no program: data at a URL is fetched to the copies the program ke
 if test( "a cache zone outside any project, a library's cache by hand, in a run, and with nowhere of one's own" ):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path( tmp ).resolve()
-        r = alone( "import errand\nprint( errand.cache_dir( '/data-cache' ) )", tmp )
+        r = alone( "import errand\nfrom errand import layers, stacks\nprint( errand.cache_dir( '/data-cache' ) )", tmp )
         assert r.stdout.strip() == str( tmp / "data-cache" ) and ( tmp / "data-cache" ).is_dir(), r
-        where = lambda **env: alone( "import errand\nprint( errand.library_cache( 'mylib' ) )", tmp, **{ "HOME": str( tmp / "home" ), "XDG_CACHE_HOME": "", **env } )
+        where = lambda **env: alone( "import errand\nfrom errand import layers, stacks\nprint( errand.library_cache( 'mylib' ) )", tmp, **{ "HOME": str( tmp / "home" ), "XDG_CACHE_HOME": "", **env } )
         if os.name != "nt":
             r = where()
             own = tmp / "home" / ( "Library/Caches/mylib" if sys.platform == "darwin" else ".cache/mylib" )
@@ -159,14 +160,14 @@ if test( "a cache zone outside any project, a library's cache by hand, in a run,
             r = where( **nowhere )
             assert r.returncode != 0 and "no cache directory for mylib" in r.stderr, r
         for bad in ( "", "..", "a/b" ):
-            assert "the name of a library" in alone( f"import errand\nerrand.library_cache( {bad!r} )", tmp ).stderr
+            assert "the name of a library" in alone( f"import errand\nfrom errand import layers, stacks\nerrand.library_cache( {bad!r} )", tmp ).stderr
 
 
 if test( "a step's line: the scales said, merged between two writes; what JSON cannot say left out" ):
     import json
     with tempfile.TemporaryDirectory() as tmp:
         journal = Path( tmp ) / "steps.jsonl"
-        r = alone( "import errand\nerrand.step( 'a', residual = errand.Log( 1 ) )\nerrand.step( loss = float( 'nan' ), cfl = errand.Lin( 2 ), done = float( 'inf' ) )\n"
+        r = alone( "import errand\nfrom errand import layers, stacks\nerrand.step( 'a', residual = errand.Log( 1 ) )\nerrand.step( loss = float( 'nan' ), cfl = errand.Lin( 2 ), done = float( 'inf' ) )\n"
                    "errand.step( residual = errand.Log( .5 ) )", tmp, ERRAND_STEPS = str( journal ) )
         assert r.returncode == 0, r
         said = { }

@@ -81,6 +81,7 @@ func TestALanguageOfOnesOwn(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	index, packed := site(t)
 	p.write("errand-conf.py", `import errand
+from errand import layers, stacks
 errand.project( lock = True )
 class Toy( errand.Tool ):
     files, lock = [ "toy.txt" ], "toy.lock"
@@ -137,7 +138,7 @@ errand.runners[ "toy" ] = errand.Script( ".toy", [ "toy", "{file}", "{args}" ] )
 func TestDeclarationsKeptByAnotherErrandAreReadAgain(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-conf.py", "import errand\nerrand.envs[ \"mine\" ] = errand.Env( [ errand.Vars( { \"A\": \"1\" } ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ \"mine\" ] = stacks.Stack( [ layers.Vars( { \"A\": \"1\" } ) ] )\n")
 	if o := p.errand("", "envs"); o.code != 0 || !strings.Contains(o.out, "mine") {
 		t.Fatalf("envs: %d %q %q", o.code, o.out, o.err)
 	}

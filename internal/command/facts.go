@@ -204,14 +204,12 @@ func (s *survey) suits(o *runOptions) project.Suits {
 // sizes: what a node of a scheduler has, told to the layer that asks for it: a run that does not say its processors takes the
 // part of them that goes with its cards. `asked`: the environment before it was turned into those layers
 func (s *survey) sizes(env, asked project.Env) {
-	for _, stack := range [][]project.Layer{env.Stack, env.Prepare} {
-		for _, l := range stack {
-			if _, declared := s.doc.Offers[asked.Place]; !declared || l.Type() != "Slurm" {
-				continue
-			}
-			if f, err := s.facts(asked); err == nil && f.CPUs > 0 {
-				l["node"] = map[string]any{"cpus": float64(f.CPUs), "gpus": float64(f.Cards)}
-			}
+	for _, l := range env.Stack {
+		if _, declared := s.doc.Offers[asked.Place]; !declared || l.Type() != "Slurm" {
+			continue
+		}
+		if f, err := s.facts(asked); err == nil && f.CPUs > 0 {
+			l["node"] = map[string]any{"cpus": float64(f.CPUs), "gpus": float64(f.Cards)}
 		}
 	}
 }

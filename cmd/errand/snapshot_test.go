@@ -12,9 +12,10 @@ import (
 func TestARunPushesTheFilesOfItsCommand(t *testing.T) {
 	p := newPlace(t)
 	p.write("errand-conf.py", `import errand
+from errand import layers, stacks
 errand.project( exclude = [ "/.here" ] )
-errand.envs[ "local" ] = errand.Env( [ ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
+errand.envs[ "local" ] = stacks.Stack( [ ] )
+errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( host = "box" ) ] )
 `)
 	// here, it changes the project's file, as the person would while the command goes on; there, it says what it sees
 	p.write("job.sh", "#!/bin/sh\nw=there; [ -e .here ] && w=here\necho \"$w saw $( cat a.txt )\"\n[ $w = here ] && echo two, later > a.txt\nexit 0\n")

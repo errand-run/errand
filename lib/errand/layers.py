@@ -2,7 +2,7 @@
 `[ Ssh( … ), Apptainer( … ), Vars( … ) ]` is ssh around apptainer around the command. What each DOES is errand's program's
 ( `internal/layer` ): here is what can be said of one, and nothing else.
 
-A class of the project's own can give a layer other defaults ( `class Mine( errand.Micromamba ): root_prefix: str = "/opt" `,
+A class of the project's own can give a layer other defaults ( `class Mine( errand.Slurm ): account: str = "vst@h100" `,
 a dataclass ); one that defines a method is behaviour, and no declaration ( `declared.py` says so ).
 """
 from __future__ import annotations
@@ -18,11 +18,8 @@ class Layer:
 class Vars( Layer ):
     """Environment variables for the child.
 
-    `values` may be a function of the selected tags, which is how one environment covers a whole dimension instead of being
-    split into one per value: `Vars( lambda t: { "FTYPE": t.get( "fp", "64" ) } )`.
-
     `{root}` in a value is the project's root where the command runs: its copy on a machine reached by `Ssh`, itself here."""
-    values: dict | object
+    values: dict
 
 
 @dataclass( init = False )
@@ -57,20 +54,6 @@ class ModuleLoad( Layer ):
 
 
 @dataclass
-class Nix( Layer ):
-    """`nix develop <flake> -c …`."""
-    flake: str = "."
-    shell: str | None = None
-
-
-@dataclass
-class Guix( Layer ):
-    """`guix shell -m <manifest> -- …`."""
-    manifest: str | None = None
-    packages: list = field( default_factory = list )
-
-
-@dataclass
 class Mpi( Layer ):
     """How the place starts several processes of one program: `mpiexec -n N`. Without this layer, the launcher is the
     `mpiexec` beside the interpreter of the place, else the one on its PATH. A cluster names its own:
@@ -83,8 +66,8 @@ class Mpi( Layer ):
 class Preload( Layer ):
     """Runs forked from a process that has already imported ( ADR 0005, step 7 ).
 
-        errand.Preload( "torch", "jax" )      these, imported ahead, and what runs use ( learn )
-        errand.Preload( learn = False )        nothing but what is named
+        Preload( "torch", "jax" )      these, imported ahead, and what runs use ( learn )
+        Preload( learn = False )        nothing but what is named
 
     Each run is a fork of that process: a copy of its own, nothing left over from the one before; the project's own modules
     are always read again."""
@@ -107,9 +90,9 @@ class Venv( Layer ):
 
 @dataclass
 class Micromamba( Layer ):
-    """A conda environment ( ADR 0044 ). Declared by its contents, it is errand's: resolved where it runs, written down in
-    `errand-envs.lock`, built in errand's store and never changed once built. Only named, it is the user's, used as it is."""
-    name        : str = ""          # a label for an environment of errand's; the environment itself for one of the user's
+    """A conda environment of errand's ( ADR 0044 ), declared by its contents: resolved where it runs, written down in
+    `errand-envs.lock`, built in errand's store and never changed once built."""
+    name        : str = ""          # a label
     python      : str | None = None
     channels    : list = field( default_factory = lambda: [ "conda-forge" ] )
     packages    : list = field( default_factory = list )
@@ -119,13 +102,6 @@ class Micromamba( Layer ):
     # dependencies in the environment
     develop     : list = field( default_factory = list )
     cuda        : bool | None = None    # False: the builds for the CPU, even on a machine with a card
-    root_prefix : str | None = None     # where `-n <name>` resolves, for an environment of the user's
-    executable  : str | None = None     # a micromamba to use instead of errand's own
-
-
-@dataclass
-class Conda( Micromamba ):
-    """The same thing through `conda`."""
 
 
 @dataclass
@@ -393,34 +369,5 @@ class WindowsBox( Layer ):
     root     : str | None = None                        # where the project goes; C:/errand/work/<project name>
 
 
-@dataclass
-class Missing( Layer ):
-    """Stands for what this machine lacks to reach the environment: a package that declares environments for its users
-    declares this one rather than nothing; selecting it stops with `what` is lacking and `hint`, what to write and where."""
-    what: str
-    hint: str | None = None
-
-
 CLASSES = { c.__name__: c for c in list( globals().values() ) if isinstance( c, type ) and issubclass( c, Layer )
             and c not in ( Layer, Container ) }
-
-
-def first( stack, kind ):
-    """the first layer of a kind in a stack, or None"""
-    return next( ( l for l in stack if isinstance( l, kind ) ), None )
-
-
-def ssh_of( stack ):
-    return first( stack, Ssh )
-
-
-def vm_of( stack ):
-    return first( stack, ( Windows, WindowsBox ) )
-
-
-def container_of( stack ):
-    return first( stack, Container )
-
-
-def missing_of( stack ):
-    return first( stack, Missing )

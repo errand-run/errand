@@ -238,11 +238,8 @@ func (d *Document) put(e Env, at string) Env {
 	leads := cloneLayers(d.Machines[at])
 	on := func(stack []Layer) []Layer { return d.Folded(append(cloneLayers(leads), stack...)) }
 	c := e
-	c.Place, c.At, c.Takes, c.Prepare = at, at, nil, nil
+	c.Place, c.At, c.Takes = at, at, nil
 	c.Stack = on(e.Stack)
-	if len(e.Prepare) > 0 {
-		c.Prepare = on(e.Preparing()) // ( "the same layer as there": its stack is another now )
-	}
 	return c
 }
 

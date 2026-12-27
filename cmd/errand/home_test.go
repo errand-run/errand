@@ -13,7 +13,7 @@ import (
 
 func homePlace(t *testing.T) *scene {
 	p := newPlace(t)
-	p.write("errand-conf.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ 'box' ] = stacks.Stack( [ errand.Ssh( host = 'box' ) ] )\n")
 	p.write("data.txt", "d\n")
 	p.write("sub/keep.txt", "k\n")
 	p.write("old.txt", "o\n")
@@ -79,7 +79,7 @@ func TestWhatChangedHereIsNotTouched(t *testing.T) {
 func TestTwoRunsWriteOneFile(t *testing.T) {
 	for _, words := range [][]string{{}, {"-j", "2"}} {
 		p := homePlace(t)
-		p.write("errand-conf.py", "import errand\nfor w in 'ab': errand.envs[ w ] = errand.Env( [ errand.Ssh( host = 'box' ), errand.Vars( { 'WHO': w } ) ] )\n")
+		p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nfor w in 'ab': errand.envs[ w ] = stacks.Stack( [ errand.Ssh( host = 'box' ), layers.Vars( { 'WHO': w } ) ] )\n")
 		p.write("writes.sh", "#!/bin/sh\nw=$WHO; echo $w >> data.txt; echo $w > made.txt; echo same > same.txt; echo $w > own-$w.txt\n")
 		args := append([]string{"run", "--env", "a,b", "--grid=,"}, words...)
 		o := p.errand("", append(args, "./writes.sh")...)
@@ -142,7 +142,7 @@ printf 'a\n1\n2\n3\n4\n5\nRUN\n' > both.txt; echo run > clash.txt; echo run > pi
 // A cache both sides have with the same contents and two dates is compared once; one that changed since, again
 func TestACacheIsNotReadAgain(t *testing.T) {
 	p := homePlace(t)
-	p.write("errand-conf.py", "import errand\nerrand.project( zones = { '/kept': 'cache' } )\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.project( zones = { '/kept': 'cache' } )\nerrand.envs[ 'box' ] = stacks.Stack( [ errand.Ssh( host = 'box' ) ] )\n")
 	p.write("kept/a.bin", "same")
 	p.write("job.sh", "#!/bin/sh\nrm -f kept/a.bin; printf same > kept/a.bin; touch -d '2020-01-01 00:00:00' kept/a.bin 2>/dev/null || touch -t 202001010000 kept/a.bin\n")
 	known := func() string {

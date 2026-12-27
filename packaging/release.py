@@ -135,7 +135,7 @@ def installed( v: str ):
         run( sys.executable, "-m", "venv", tmp / "v" )
         bin_ = tmp / "v" / ( "Scripts" if os.name == "nt" else "bin" )
         run( bin_ / "python", "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-index", "--find-links", DIST, *NAMES )
-        ( tmp / "p" / "errand-conf.py" ).write_text( "import errand\nerrand.envs[ 'e' ] = errand.Env( [ errand.Vars( { 'E': 'set' } ) ] )\n" )
+        ( tmp / "p" / "errand-conf.py" ).write_text( "import errand\nfrom errand import layers, stacks\nerrand.envs[ 'e' ] = stacks.Stack( [ layers.Vars( { 'E': 'set' } ) ] )\n" )
         ( tmp / "p" / "work.py" ).write_text( "import os, errand\nfrom errand import test\nif test( 'one' ):\n    print( 'said', errand.__version__, os.environ[ 'E' ] )\n" )
         for words, wanted in ( ( [ "--version" ], f"errand {v} " ), ( [ "run", "-q", "work.py::one" ], f"said {v} set" ) ):
             done = subprocess.run( [ str( bin_ / "errand" ), *words ], cwd = tmp / "p", env = env, stdin = subprocess.DEVNULL, stdout = subprocess.PIPE, stderr = subprocess.STDOUT, text = True )

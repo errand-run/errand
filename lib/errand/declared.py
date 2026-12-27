@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-import itertools
 import json
 import os
 import sys
@@ -33,23 +32,23 @@ class Writer:
         self.not_data.append( { "where": where, "why": why } )
         return { "not_data": f"kept:{len( self.not_data ) - 1}", "why": why }
 
-    def value( self, v, where: str, tags = None ):
+    def value( self, v, where: str ):
         if v is None or isinstance( v, ( str, int, float, bool ) ):
             return v
         if isinstance( v, L.Layer ):
-            return { "layer": self.layer( v, where, tags ) }
+            return { "layer": self.layer( v, where ) }
         if isinstance( v, When ):
-            return v.data( lambda x: self.value( x, where, tags ) )
+            return v.data( lambda x: self.value( x, where ) )
         if isinstance( v, Path ):
             return str( v )
         if isinstance( v, config.Env ) and v.name:      # an environment where one is wanted ( `build_on` ): by its name
             return v.name
         if isinstance( v, dict ) and all( isinstance( k, str ) for k in v ):
-            return { k: self.value( x, f"{where}.{k}", tags ) for k, x in v.items() }
+            return { k: self.value( x, f"{where}.{k}" ) for k, x in v.items() }
         if isinstance( v, ( list, tuple ) ) and v and all( isinstance( x, L.Layer ) for x in v ):   # layers ( `build_on` )
-            return [ { "layer": l } for l in self.stack( list( v ), where, tags )[ 0 ] ]
+            return [ { "layer": l } for l in self.stack( list( v ), where ) ]
         if isinstance( v, ( list, tuple ) ):
-            return [ self.value( x, f"{where}[{i}]", tags ) for i, x in enumerate( v ) ]
+            return [ self.value( x, f"{where}[{i}]" ) for i, x in enumerate( v ) ]
         if isinstance( v, dict ):
             return self.refuse( where, "a dict whose keys are not strings" )
         if callable( v ):
@@ -57,7 +56,7 @@ class Writer:
             return self.refuse( where, f"a function{hint}" )
         return self.refuse( where, f"a {type( v ).__name__}: not a value that can be written down" )
 
-    def layer( self, layer, where: str, tags = None ) -> dict:
+    def layer( self, layer, where: str ) -> dict:
         kind = type( layer )
         base = next( ( c for c in kind.__mro__ if L.CLASSES.get( c.__name__ ) is c ), None )
         if base is None:
@@ -74,64 +73,34 @@ class Writer:
             v = getattr( layer, f.name )
             default = f.default_factory() if f.default_factory is not dataclasses.MISSING else f.default
             if v != default:
-                out[ f.name ] = self.of_tags( v, f"{where}.{f.name}", tags ) if callable( v ) and base is L.Vars else \
-                    self.value( v, f"{where}.{f.name}", tags )
+                out[ f.name ] = self.value( v, f"{where}.{f.name}" )
         return out
 
-    def of_tags( self, fn, where: str, tags ):
-        """a function of the selected tags: its answer for every value the environment's tags declare -- those a tag that
-        stands for several ( `"32|64"` ) stands for, and itself"""
-        tags, table = tags or { }, [ ]
-        values = [ [ *( p.strip() for p in v.split( "|" ) ), v ] if isinstance( v, str ) and "|" in v else [ v ]
-                   for _, v in sorted( tags.items() ) ]
-        for combo in itertools.product( *values ):
-            given = dict( zip( sorted( tags ), combo ) )
-            try:
-                table.append( [ given, self.value( dict( fn( dict( given ) ) ), where ) ] )
-            except Exception as err:
-                return self.refuse( where, f"a function of the tags that fails for {given}: {type( err ).__name__}: {err}" )
-        return { "by_tags": sorted( tags ), "of": table }
-
-    def stack( self, layers: list, where: str, tags, same: dict | None = None ) -> tuple[ list, dict ]:
+    def stack( self, layers: list, where: str ) -> list:
         """A list of layers written down, a `Store` folded into the `Ssh` before it ( ADR 0050 ): said to the machine the
         layers before it reach, which is how errand's program reads it. None before it: the machine one launches from, whose
-        store is `errand.local_store`. `same`: the layers of the environment's own stack, a prepare list says by their index
-        there. -> the list, and where each layer is in it."""
-        out, at = [ ], { }
+        store is `errand.local_store`."""
+        out = [ ]
         for i, l in enumerate( layers ):
-            if same is not None and id( l ) in same:
-                if same[ id( l ) ] is not None:         # ( the environment's own Store is in the Ssh it shares with it )
-                    at[ id( l ) ] = len( out )
-                    out.append( { "same": same[ id( l ) ] } )
-                continue
-            d = self.layer( l, f"{where}[{i}]", tags )
+            d = self.layer( l, f"{where}[{i}]" )
             if not isinstance( l, L.Store ):
-                at[ id( l ) ] = len( out )
                 out.append( d )
                 continue
-            ssh = next( ( p for p in reversed( out ) if p.get( "type" ) == "Ssh" or "same" in p ), None )
+            ssh = next( ( p for p in reversed( out ) if p.get( "type" ) == "Ssh" ), None )
             if ssh is None:
                 out.append( self.refuse( f"{where}[{i}]", "a Store with no Ssh before it: here, the store is "
                                                           "`errand.local_store = errand.Store( … )` ( ADR 0050 )" ) )
-            elif "same" in ssh:
-                out.append( self.refuse( f"{where}[{i}]", "a Store of its own after the environment's Ssh: give the prepare "
-                                                          "list the environment's Store, or an Ssh of its own" ) )
             elif ssh.get( "store" ):
                 out.append( self.refuse( f"{where}[{i}]", "a second Store for the same machine" ) )
             else:
-                at[ id( l ) ] = None
                 dirs = d.get( "dirs" ) or [ ]
                 ssh[ "store" ] = dirs[ 0 ][ "path" ] if dirs else ""
                 ssh[ "store_dirs" ] = dirs
-        return out, at
+        return out
 
     def env( self, name: str, env ) -> dict:
-        stack, at = self.stack( env.stack, f"envs.{name}.stack", env.tags )
-        prepare = None
-        if env.prepare is not None:
-            prepare, _ = self.stack( env.prepare, f"envs.{name}.prepare", env.tags, same = at )
         asks = env.asks and self.value( env.asks.said(), f"envs.{name}" )
-        return { "stack": stack, "prepare": prepare, "asks": asks, "provided": id( env ) in config.provided,
+        return { "stack": self.stack( env.stack, f"envs.{name}.stack" ), "asks": asks, "provided": id( env ) in config.provided,
                  **{ k: self.value( getattr( env, k ), f"envs.{name}.{k}" ) for k in ( "tags", "tools", "needs" ) } }
 
     def runner( self, name: str, r ) -> dict:
@@ -170,13 +139,13 @@ def local_store( w: Writer, said ) -> str | None:
 
 
 # the fields of a layer that name a file of the project that declares it
-PATHS = ( "recipe", "requirements", "flake", "manifest", "project", "also" )
+PATHS = ( "recipe", "requirements", "project", "also" )
 
 
 def bound( env, root: Path ) -> str | None:
     """Why an environment declared above the project can only run from where it is declared: it names files of that directory, which a
     run of this project does not bring. `develop` is not one of them: what it names goes with the project."""
-    for layer in ( *env.stack, *( env.prepare or ( ) ) ):
+    for layer in env.stack:
         for k in PATHS:
             if getattr( layer, k, None ):
                 return f"{type( layer ).__name__}( {k} = … )"
@@ -228,7 +197,7 @@ def document( root: Path ) -> dict:
     for name, env in config.envs.items():
         above = env.where is not None and env.where != root and id( env ) not in config.provided
         if above and not bound( env, root ):
-            env.stack, env.prepare = moved( env.stack, env.where, root ), env.prepare and moved( env.prepare, env.where, root )
+            env.stack = moved( env.stack, env.where, root )
             env.asks = env.asks and env.asks.seen_from( root, env.where )
         envs[ name ] = w.env( name, env )
         if above:
@@ -238,9 +207,8 @@ def document( root: Path ) -> dict:
             own.append( name )
     machines, offers = { }, { }
     for at, ( layers, offer ) in places( config.machines ).items():
-        machines[ at ] = w.stack( layers, f"machines.{at}", None )[ 0 ]
-        if offer:
-            offers[ at ] = w.value( offer, f"machines.{at}" )
+        machines[ at ] = w.stack( layers, f"machines.{at}" )
+        offers[ at ] = w.value( offer, f"machines.{at}" )
     images = { }
     for name, image in config.images.items():
         script, path = image.script()

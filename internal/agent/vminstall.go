@@ -382,7 +382,7 @@ func windowsISO(ctx context.Context, iso, root, downloads string, say func(strin
 			return "", errors.New("stopped")
 		}
 	}
-	return "", fmt.Errorf("the ISO could not be downloaded on %s ( %v ) -- download it by hand and declare it: errand.Windows( iso = 'path/to/windows.iso' )", queue.Host(), err)
+	return "", fmt.Errorf("the ISO could not be downloaded on %s ( %v ) -- ( an ISO of one's own cannot be said yet: ADR 0057 )", queue.Host(), err)
 }
 
 // pruneImages: the images made for the project that no environment declares any more

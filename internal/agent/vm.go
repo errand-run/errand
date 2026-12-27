@@ -144,7 +144,7 @@ func accelerated() ([]string, error) {
 		return nil, nil // ( a stand-in: a test's )
 	}
 	if runtime.GOARCH != "amd64" {
-		return nil, fmt.Errorf("%s is %s, and the Windows errand installs is x86-64: it would be emulated instruction by instruction. Reach an x86-64 machine that can: [ errand.Ssh( host = … ), errand.Windows() ]", queue.Host(), runtime.GOARCH)
+		return nil, fmt.Errorf("%s is %s, and the Windows errand installs is x86-64: it would be emulated instruction by instruction. Reach an x86-64 machine that can: `errand.add_machine( name, access = errand.Ssh(), tools = [ errand.Qemu() ] )`", queue.Host(), runtime.GOARCH)
 	}
 	if runtime.GOOS == "darwin" {
 		return []string{"-accel", "hvf", "-cpu", "host"}, nil

@@ -16,7 +16,7 @@ func TestAnEnvironmentIsDeducedFromTheProject(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	tools := p.uvTool()
 	log := func() string { return read(t, filepath.Join(tools, "uv.log")) }
-	if err := os.WriteFile(filepath.Join(filepath.Dir(p.root), "errand-conf.py"), []byte("import errand\nerrand.machines[ 'box' ] = [ errand.Ssh( host = 'box' ) ]\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(filepath.Dir(p.root), "errand-conf.py"), []byte("import errand\nfrom errand import layers, stacks\nerrand.add_machine( 'box', access = errand.Ssh() )\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	name := filepath.Base(p.root)
@@ -46,7 +46,7 @@ func TestAnEnvironmentIsDeducedFromTheProject(t *testing.T) {
 	}
 
 	// a project below one that declares environments: its file is nearer, and its lock is beside it
-	p.write("errand-conf.py", "import errand\nerrand.envs[ 'top' ] = errand.Env( [ errand.Vars( { 'WHERE': 'top' } ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ 'top' ] = stacks.Stack( [ layers.Vars( { 'WHERE': 'top' } ) ] )\n")
 	p.write("sub/pyproject.toml", "[project]\nname = 'sub'\nversion = '0'\ndependencies = [ 'sympy' ]\n[project.optional-dependencies]\ntest = [ 'pytest' ]\n")
 	p.write("sub/uv.lock", "version = 1\n")
 	before := p.root

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import errand
+from errand import layers, stacks
 from errand import test
 from errand import config as C, declared as D, layers as L, local, runner as R
 
@@ -16,15 +17,15 @@ from declaring import project, refused
 
 ENVS = '''
 import errand
+from errand import layers, stacks
 lmo = [ errand.Ssh( host = "lmo", options = [ "-o", "ConnectTimeout=5" ] ), errand.Store( "/data/errand", fast = True ) ]
-errand.envs[ "plain" ] = errand.Env( [ errand.Vars( { "A": "1", "P": "{root}/src" } ) ], driver = "cpu", fp = "32|64" )
-errand.envs[ "gpu" ] = errand.Env( [ *lmo, errand.Micromamba( "torch", python = "3.12", pip = [ "torch", "-e", "." ] ),
-                                     errand.Vars( lambda t: { "FTYPE": t.get( "fp", "64" ) } ), errand.Preload( "torch", learn = False ) ],
+errand.envs[ "plain" ] = stacks.Stack( [ layers.Vars( { "A": "1", "P": "{root}/src" } ) ], driver = "cpu", fp = "32|64" )
+errand.envs[ "gpu" ] = stacks.Stack( [ *lmo, layers.Micromamba( "torch", python = "3.12", pip = [ "torch", "-e", "." ] ),
+                                     layers.Vars( { "FTYPE": "64" } ), layers.Preload( "torch", learn = False ) ],
                                    tools = { "python": "python3.12" }, needs = { "gpus": 1, "gpu_ram": "75%" }, driver = "cuda", fp = "32|64" )
 base = [ errand.Ssh( host = "login", user = "me", jump = [ "a", "b" ] ) ]
-errand.envs[ "hpc" ] = errand.Env( base + [ errand.Module( "gcc", "openmpi" ), errand.Slurm( gpus = 1, qos = [ ( "2:00:00", "dev" ), ( None, "long" ) ] ),
-                                            errand.Apptainer( image = "c/x.sif", build_on = errand.envs[ "gpu" ], flags = [ "--nv" ] ) ],
-                                   prepare = base + [ errand.Slurm( cpus = 16 ) ] )
+errand.envs[ "hpc" ] = stacks.Stack( base + [ errand.Module( "gcc", "openmpi" ), errand.Slurm( gpus = 1, qos = [ ( "2:00:00", "dev" ), ( None, "long" ) ] ),
+                                            errand.Apptainer( image = "c/x.sif", build_on = errand.envs[ "gpu" ], flags = [ "--nv" ] ) ] )
 errand.project( default_run = [ "tests/**::*" ] )
 errand.local_store = "~/big/errand"
 errand.project( src = [ "lib" ], zones = { "/results": "back" } )
@@ -45,12 +46,8 @@ if test( "a project's declarations are one document: every environment, its laye
         assert gpu[ "stack" ][ 1 ] == { "type": "Micromamba", "name": "torch", "python": "3.12", "pip": [ "torch", "-e", "." ] }
         assert gpu[ "stack" ][ 3 ] == { "type": "Preload", "modules": [ "torch" ], "learn": False }
         assert gpu[ "tools" ] == { "python": "python3.12" } and gpu[ "needs" ] == { "gpus": 1, "gpu_ram": "75%" }
-        # a function of the tags: its answer for each value the tags declare, and for the declaration itself
-        values = gpu[ "stack" ][ 2 ][ "values" ]
-        assert values[ "by_tags" ] == [ "driver", "fp" ]
-        assert { g[ "fp" ]: v[ "FTYPE" ] for g, v in values[ "of" ] } == { "32": "32", "64": "64", "32|64": "32|64" }, values
+        assert gpu[ "stack" ][ 2 ] == { "type": "Vars", "values": { "FTYPE": "64" } }
         hpc = doc[ "envs" ][ "hpc" ]
-        assert hpc[ "prepare" ] == [ { "same": 0 }, { "type": "Slurm", "cpus": 16 } ], hpc[ "prepare" ]
         assert hpc[ "stack" ][ 0 ] == { "type": "Ssh", "host": "me@login", "options": [ "-J", "a,b" ] }
         assert hpc[ "stack" ][ 1 ][ "names" ] == [ "gcc", "openmpi" ] and hpc[ "stack" ][ 2 ][ "qos" ] == [ [ "2:00:00", "dev" ], [ None, "long" ] ]
         assert hpc[ "stack" ][ 3 ] == { "type": "Apptainer", "image": "c/x.sif", "build_on": "gpu", "flags": [ "--nv" ] }
@@ -59,42 +56,42 @@ if test( "a project's declarations are one document: every environment, its laye
 if test( "what is not data is said, where and why; a class that only gives other defaults is data" ):
     with project( '''
 import errand
+from errand import layers, stacks
 from dataclasses import dataclass
-class Mine( errand.Venv ):
+class Mine( layers.Venv ):
     def wrap( self, cmd, ctx ): return cmd
 class Hop:
     def wrap( self, cmd, ctx ): return cmd
 @dataclass
-class Other( errand.Micromamba ):
-    root_prefix: str = "/opt"
+class Other( layers.Micromamba ):
+    python: str = "3.12"
 class Runs( errand.Runner ):
     def run( self, entry, ctx ): pass
 class Said( errand.Runner ):
     def data( self ): return { **super().data(), "run": { "words": [ "x", "{file}" ] }, "report": { "form": "exit" } }
-errand.envs[ "own" ] = errand.Env( [ Mine( python = "python3" ), Hop() ] )
-errand.envs[ "other" ] = errand.Env( [ Other( "x" ) ] )
-errand.envs[ "jz" ] = errand.Env( [ errand.Slurm( qos = lambda s: "dev" ), errand.Vars( { "A": object() } ) ] )
-errand.envs[ "fails" ] = errand.Env( [ errand.Vars( lambda t: t[ "nope" ] ) ] )
+errand.envs[ "own" ] = stacks.Stack( [ Mine( python = "python3" ), Hop() ] )
+errand.envs[ "other" ] = stacks.Stack( [ Other( "x" ) ] )
+errand.envs[ "jz" ] = stacks.Stack( [ errand.Slurm( qos = lambda s: "dev" ), layers.Vars( { "A": object() } ) ] )
 errand.runners[ "runs" ] = Runs()
 errand.runners[ "said" ] = Said()
 ''' ) as root:
         doc = D.document( root )
         where = { n[ "where" ]: n[ "why" ] for n in doc[ "not_data" ] }
-        assert set( where ) == { "envs.own.stack[0]", "envs.own.stack[1]", "envs.jz.stack[0].qos", "envs.jz.stack[1].values.A", "envs.fails.stack[0].values" }, where
+        assert set( where ) == { "envs.own.stack[0]", "envs.own.stack[1]", "envs.jz.stack[0].qos", "envs.jz.stack[1].values.A" }, where
         assert "changes what Venv does ( wrap )" in where[ "envs.own.stack[0]" ] and "Hop" in where[ "envs.own.stack[1]" ]
-        assert "a table says the same" in where[ "envs.jz.stack[0].qos" ] and "KeyError" in where[ "envs.fails.stack[0].values" ]
-        assert doc[ "envs" ][ "other" ][ "stack" ] == [ { "type": "Micromamba", "name": "x", "root_prefix": "/opt" } ]
+        assert "a table says the same" in where[ "envs.jz.stack[0].qos" ]
+        assert doc[ "envs" ][ "other" ][ "stack" ] == [ { "type": "Micromamba", "name": "x", "python": "3.12" } ]
         assert "run" in doc[ "runners" ][ "runs" ][ "not_data" ] and "not_data" not in doc[ "runners" ][ "said" ], doc[ "runners" ][ "said" ]
 
 
 if test( "a Store layer is said to the machine the layers before it reach: the Ssh before it, never here" ):
     with project( '''
 import errand
-errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "c" ), errand.Store( "/w/$USER/errand" ), errand.Slurm( gpus = 1 ) ] )
-errand.envs[ "twice" ] = errand.Env( [ errand.Ssh( host = "c" ), errand.Store( "/a" ), errand.Store( "/b" ) ] )
+from errand import layers, stacks
+errand.envs[ "far" ] = stacks.Stack( [ errand.Ssh( host = "c" ), errand.Store( "/w/$USER/errand" ), errand.Slurm( gpus = 1 ) ] )
+errand.envs[ "twice" ] = stacks.Stack( [ errand.Ssh( host = "c" ), errand.Store( "/a" ), errand.Store( "/b" ) ] )
 login = [ errand.Ssh( host = "c" ), errand.Store( "/w" ) ]
-errand.envs[ "prep" ] = errand.Env( login + [ errand.Slurm( gpus = 1 ) ], prepare = login + [ errand.Slurm( cpus = 16 ) ] )
-errand.envs[ "img" ] = errand.Env( [ errand.Apptainer( image = "x.sif", recipe = "x.def", build_on = login ) ] )
+errand.envs[ "img" ] = stacks.Stack( [ errand.Apptainer( image = "x.sif", recipe = "x.def", build_on = login ) ] )
 ''' ) as root:
         doc = D.document( root )
         far = doc[ "envs" ][ "far" ][ "stack" ]
@@ -102,13 +99,11 @@ errand.envs[ "img" ] = errand.Env( [ errand.Apptainer( image = "x.sif", recipe =
         where = { n[ "where" ]: n[ "why" ] for n in doc[ "not_data" ] }
         assert "a second Store" in where[ "envs.twice.stack[2]" ], where
         assert doc[ "local_store" ] is None
-        prep = doc[ "envs" ][ "prep" ]
-        assert prep[ "stack" ][ 0 ][ "store" ] == "/w" and prep[ "prepare" ] == [ { "same": 0 }, { "type": "Slurm", "cpus": 16 } ], prep
         assert doc[ "envs" ][ "img" ][ "stack" ][ 0 ][ "build_on" ] == [ { "layer": { "type": "Ssh", "host": "c", "store": "/w", "store_dirs": [ { "path": "/w" } ] } } ]
 
 
 if test( "a declaration that cannot be right is refused where it is written" ):
-    env, ssh = C.Env, L.Ssh( host = "h" )
+    env, ssh = stacks.Stack, L.Ssh( host = "h" )
     refused( lambda: env( [ L.Apptainer( image = "x.sif" ), ssh ] ), "Ssh must be the first" )
     refused( lambda: L.Ssh( host = "lmo", cache = "/data/errand" ), "errand.Store( '/data/errand' )" )   # ( ADR 0046, 0050 )
     refused( lambda: L.Ssh( host = "lmo", store = "/data/errand" ), "a layer after it", "errand.Store( '/data/errand' )" )
@@ -121,7 +116,7 @@ if test( "a declaration that cannot be right is refused where it is written" ):
     refused( lambda: env( [ L.Vars( { } ), L.Windows() ] ), "first layer" )
     refused( lambda: env( [ L.Slurm(), L.Slurm() ] ), "several schedulers" )
     refused( lambda: env( [ L.Docker() ] ), "name the image" )
-    refused( lambda: env( [ L.Micromamba() ] ), "name the environment" )
+    refused( lambda: env( [ L.Micromamba() ] ), "holds nothing" )
     refused( lambda: env( [ ], fp = "32,64" ), "comma" )
     refused( lambda: env( [ ], needs = { "gpu": 1 } ), "one of cpus" )
     refused( lambda: env( [ ], needs = { "ram": "lots" } ), "16G" )
@@ -130,7 +125,6 @@ if test( "a declaration that cannot be right is refused where it is written" ):
         env( [ ], needs = fine )
     refused( lambda: L.Slurm( extra = [ "--ntasks=4" ] ), "--ranks" )
     refused( lambda: env( [ ], tools = { "cmake": "" } ), "a command" )
-    refused( lambda: env( [ ssh, L.Windows() ], prepare = [ ssh, L.Windows( cpus = 2 ) ] ), "different machines" )
     refused( lambda: C.project( outt = "runs" ), "outt", kind = TypeError )
     refused( lambda: C.project( default_env = [ "a" ] ), "the name of an environment", kind = TypeError )
     refused( lambda: errand.configure( src = [ "lib" ] ), "errand.project", kind = TypeError )
@@ -144,8 +138,8 @@ if test( "the user's file comes first, then those above, then the providers, the
 
     def provider( root ):
         seen[ "root" ], seen[ "host" ] = root, errand.value( "far_host" )
-        errand.envs[ "kit-a" ] = errand.Env( [ errand.Vars( { "FROM": "provider" } ) ] )
-        errand.envs[ "kit-b" ] = errand.Env( [ errand.Vars( { "FROM": "provider" } ) ] )
+        errand.envs[ "kit-a" ] = stacks.Stack( [ layers.Vars( { "FROM": "provider" } ) ] )
+        errand.envs[ "kit-b" ] = stacks.Stack( [ layers.Vars( { "FROM": "provider" } ) ] )
 
     def broken( root ):
         raise RuntimeError( "no toolchain here" )
@@ -153,9 +147,9 @@ if test( "the user's file comes first, then those above, then the providers, the
     said = io.StringIO()
     C.providers.extend( [ broken, provider ] )
     try:
-        with project( "import errand\nfrom .helpers import NAME\nerrand.envs[ NAME ] = errand.Env( [ ] )\n"
-                      "errand.envs[ 'kit-a' ] = errand.Env( [ errand.Vars( { 'FROM': 'project' } ) ] )\n"
-                      "errand.envs[ 'kit-b' ].stack.append( errand.Vars( { 'MORE': '1' } ) )\n",
+        with project( "import errand\nfrom errand import layers, stacks\nfrom .helpers import NAME\nerrand.envs[ NAME ] = stacks.Stack( [ ] )\n"
+                      "errand.envs[ 'kit-a' ] = stacks.Stack( [ layers.Vars( { 'FROM': 'project' } ) ] )\n"
+                      "errand.envs[ 'kit-b' ].stack.append( layers.Vars( { 'MORE': '1' } ) )\n",
                       user = "far_host = 'nowhere'\n", above = "far_host = 'over-there'\n", helpers = "NAME = 'one'\n" ) as root, \
              contextlib.redirect_stderr( said ):
             doc = D.document( root )
@@ -173,21 +167,23 @@ if test( "the user's file comes first, then those above, then the providers, the
 if test( "what a directory above declares is known by its name; what `project` says is true of its own directory ( ADR 0055 )" ):
     above = '''
 import errand
+from errand import layers, stacks
 errand.project( default_env = "jax", default_run = [ "x" ], src = [ "up" ], zones = { "/r": "back" } )
-errand.envs[ "jax" ]  = errand.Env( [ errand.Micromamba( "jax", python = "3.12", develop = [ "./lib" ] ) ] )
-errand.envs[ "img" ]  = errand.Env( [ errand.Apptainer( image = "c/x.sif" ) ] )
-errand.envs[ "far" ]  = errand.Env( [ errand.Apptainer( image = "/data/x.sif" ) ] )
-errand.envs[ "here" ] = errand.Env( [ errand.Vars( { "P": "{root}/src" } ) ] )
-errand.envs[ "both" ] = errand.Env( [ errand.Vars( { "A": "above" } ) ] )
+errand.envs[ "jax" ]  = stacks.Stack( [ layers.Micromamba( "jax", python = "3.12", develop = [ "./lib" ] ) ] )
+errand.envs[ "img" ]  = stacks.Stack( [ errand.Apptainer( image = "c/x.sif" ) ] )
+errand.envs[ "far" ]  = stacks.Stack( [ errand.Apptainer( image = "/data/x.sif" ) ] )
+errand.envs[ "here" ] = stacks.Stack( [ layers.Vars( { "P": "{root}/src" } ) ] )
+errand.envs[ "both" ] = stacks.Stack( [ layers.Vars( { "A": "above" } ) ] )
 errand.checkout( "./lib" )
 seeds = [ 1, 2 ]
 '''
     with project( '''
 import errand
-errand.envs[ "first" ] = errand.Env( [ ] )
-errand.envs[ "both" ] = errand.Env( [ errand.Vars( { "A": "own" } ) ] )
+from errand import layers, stacks
+errand.envs[ "first" ] = stacks.Stack( [ ] )
+errand.envs[ "both" ] = stacks.Stack( [ layers.Vars( { "A": "own" } ) ] )
 errand.uses( "lib" )
-''', user = "import errand\nerrand.checkout( '~/kit', name = 'kit' )\nseeds = [ 0 ]\nname = 'me'\n", above = above ) as root:
+''', user = "import errand\nfrom errand import layers, stacks\nerrand.checkout( '~/kit', name = 'kit' )\nseeds = [ 0 ]\nname = 'me'\n", above = above ) as root:
         doc = json.loads( json.dumps( D.document( root ) ) )
         envs = doc[ "envs" ]
         assert doc[ "first_env" ] == "first" and doc[ "default_env" ] is None and doc[ "default_run" ] is None, doc
@@ -204,11 +200,11 @@ errand.uses( "lib" )
 
 
 if test( "what makes a directory a project is found without reading Python: the call is held to the start of a line" ):
-    with project( "from .more import x\n", more = "import errand\nerrand.project( src = [ 'a' ] )\nx = 1\n" ) as root:
+    with project( "from .more import x\n", more = "import errand\nfrom errand import layers, stacks\nerrand.project( src = [ 'a' ] )\nx = 1\n" ) as root:
         refused( lambda: D.document( root ), "at the start of a line" )
-    with project( "import errand\nerrand.default_env = 'x'\n" ) as root:
+    with project( "import errand\nfrom errand import layers, stacks\nerrand.default_env = 'x'\n" ) as root:
         refused( lambda: D.document( root ), "errand.project( default_env = … )", kind = TypeError )
-    with project( "import errand\nerrand.project( )\n" ) as root:
+    with project( "import errand\nfrom errand import layers, stacks\nerrand.project( )\n" ) as root:
         ( root / "a" / "b" ).mkdir( parents = True )
         assert local.project_root( root / "a" / "b" ) == root
         ( root / "a" / "pyproject.toml" ).write_text( "[tool.ruff]\n" )
@@ -226,6 +222,7 @@ if test( "a run is given its values: it reads no declaration" ):
 if test( "the runners: added, replaced by kind, removed" ):
     with project( '''
 import errand
+from errand import layers, stacks
 errand.runners[ "bench" ] = errand.Pytest( dirs = [ "bench" ], zones = { "/htmlcov": "back" } )
 errand.runners.replace( errand.Catch2( dir = "cpp", build = "make" ) )
 del errand.runners[ "cargo" ]
@@ -292,30 +289,32 @@ if test( "tags, parameters, steps: what a run reads and says" ):
 
 
 if test( "machines are declared once: by the user, above the project, and in its own files, the nearest saying last ( ADR 0052 )" ):
-    with project( 'import errand\n'
-                  'errand.envs[ "py" ] = errand.Env( [ errand.Micromamba( "x", python = "3.12" ) ] )\n'
-                  'errand.envs[ "mine" ] = errand.Env( [ *errand.machines[ "lmo" ], errand.Vars( { "A": "1" } ) ] )\n',
-                  user = 'import errand\n'
-                         'errand.machines[ "lmo" ] = [ errand.Ssh( host = "lmo" ), errand.Store( "/data/errand" ) ]\n'
-                         'errand.machines[ "box" ] = [ errand.Ssh( host = "user-box" ) ]\n',
-                  above = 'import errand\nerrand.machines[ "box" ] = [ errand.Ssh( host = "up-box" ) ]\n' ) as root:
+    with project( 'import errand\nfrom errand import layers, stacks\n'
+                  'errand.envs[ "py" ] = stacks.Stack( [ layers.Micromamba( "x", python = "3.12" ) ] )\n',
+                  user = 'import errand\nerrand.add_machine( "lmo", access = errand.Ssh(), store = "/data/errand" )\n'
+                         'errand.add_machine( "box", access = errand.Ssh( hostname = "user-box" ) )\n',
+                  above = 'import errand\nerrand.add_machine( "box", access = errand.Ssh( hostname = "up-box" ) )\n' ) as root:
         doc = json.loads( json.dumps( D.document( root ) ) )
         assert list( doc[ "machines" ] ) == [ "lmo", "box" ], doc[ "machines" ]
         assert doc[ "machines" ][ "box" ][ 0 ][ "host" ] == "up-box", "the directory above says last"
         assert doc[ "machines" ][ "lmo" ][ 0 ][ "store" ] == "/data/errand", "a Store is folded into its Ssh"
-        assert doc[ "envs" ][ "mine" ][ "stack" ][ 0 ][ "host" ] == "lmo", "a project file can build on a machine"
         assert str( C.user_dir() / "errand-conf.py" ) in [ f[ "path" ] for f in doc[ "files" ] ], "what it was made from, for the cache"
         assert doc[ "not_data" ] == [ ], doc[ "not_data" ]
 
-if test( "a machine is how it is reached: an Ssh first, and nothing that says what runs there" ):
-    refused( lambda: C.machines.__setitem__( "m", [ errand.Micromamba( "x", python = "3.12" ) ] ), "starts with its `Ssh( host = … )`" )
-    refused( lambda: C.machines.__setitem__( "m", [ errand.Ssh( host = "h" ), errand.Micromamba( "x", python = "3.12" ) ] ), "environment's" )
-    refused( lambda: C.machines.__setitem__( "m", [ ] ), "list of layers", kind = TypeError )
-    refused( lambda: C.machines.__setitem__( "a b", [ errand.Ssh( host = "h" ) ] ), "a name of letters" )
+if test( "the writing of layer stacks is refused, with what to write instead ( ADR 0057 )" ):
+    refused( lambda: errand.Env( [ layers.Vars( { } ) ] ), "errand.add_env(", "errand.add_machine(", kind = TypeError )
+    refused( lambda: errand.Env( stack = [ ] ), "errand.add_env(", kind = TypeError )
+    refused( lambda: errand.Env( errand.Python(), prepare = [ ] ), "prepare = … ) is gone", kind = TypeError )
+    refused( lambda: errand.Env( needs = { "gpus": 1 } ), "the run's to say" )
+    refused( lambda: C.machines.__setitem__( "m", [ errand.Ssh( host = "h" ) ] ), "errand.add_machine( 'm'", kind = TypeError )
+    refused( lambda: C.machines.__setitem__( "a b", errand.Machine( ) ), "a name of letters" )
+    refused( lambda: errand.Vars( { } ), "vars = { … }", kind = ImportError )
+    refused( lambda: errand.Micromamba( "x" ), "errand.add_env", kind = ImportError )
+    refused( lambda: errand.Nix(), "errand has it no more", kind = ImportError )
     C.reset()
 
 if test( "an image is named once and asked for by its name: its setup is read into the declaration, its processor from the base's name" ):
-    with project( 'import errand\n'
+    with project( 'import errand\nfrom errand import layers, stacks\n'
                   'errand.add_image( "manylinux", base = "quay.io/pypa/manylinux_2_28_x86_64", setup = "setup.sh" )\n'
                   'errand.add_image( "mine", base = "docker://ubuntu:24.04", setup = [ "apt-get update", "apt-get -y install tree" ], arch = "arm64" )\n'
                   'errand.add_env( "w", errand.Python( "3.13" ), via = "manylinux" )\n' ) as root:

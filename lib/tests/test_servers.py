@@ -9,6 +9,7 @@ from pathlib import Path
 from errand import test
 
 import errand
+from errand import layers, stacks
 from errand import servers
 
 
@@ -43,7 +44,7 @@ class fake:
 
 if os.name != "nt" and test( "a server: what is asked of errand, and only when it has to be" ):
     with tempfile.TemporaryDirectory() as tmp, fake( tmp ) as f:
-        s = errand.serve( "srv --port {port}", on = [ "lmo", errand.Micromamba( "jax" ) ], vars = { "N": 3 }, gpus = 1, busy = errand.http( "/api", field = "a.b" ), keep = "2h", label = "x" )
+        s = errand.serve( "srv --port {port}", on = [ "lmo", layers.Micromamba( "jax" ) ], vars = { "N": 3 }, gpus = 1, busy = errand.http( "/api", field = "a.b" ), keep = "2h", label = "x" )
         assert f.asked() == [ ], "nothing is asked before its url is"
         assert s.url( "/a" ) == "http://127.0.0.1:20001/a" and s.url() == "http://127.0.0.1:20001" and s.port() == 20001
         [ [ args, said ] ] = f.asked()

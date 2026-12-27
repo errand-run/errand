@@ -18,7 +18,6 @@ package command
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -29,7 +28,6 @@ import (
 	"syscall"
 
 	"github.com/errand-run/errand/internal/agent"
-	"github.com/errand-run/errand/internal/filesync"
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/project"
 	"github.com/errand-run/errand/internal/reach"
@@ -60,18 +58,6 @@ func isElsewhere(stack []project.Layer) bool { return len(stack) > 0 && stack[0]
 // buildDir: where what this run's environment builds goes, as it is seen where it runs
 func (r aRun) buildDir() string {
 	if isElsewhere(r.env.Stack) || placedHere(r.doc, r.env.Stack) { // ( named from the place, whose own it is )
-		return r.doc.BuildDir(r.envName)
-	}
-	return r.doc.BuildHere(r.envName)
-}
-
-// buildingDir: the same, as it is seen where it is built -- where the environment is prepared, when it declares that;
-// what is built there is then carried to where it runs ( `carry` )
-func (r aRun) buildingDir() string {
-	if len(r.env.Prepare) == 0 {
-		return r.buildDir()
-	}
-	if isElsewhere(r.env.Preparing()) || placedHere(r.doc, r.env.Preparing()) {
 		return r.doc.BuildDir(r.envName)
 	}
 	return r.doc.BuildHere(r.envName)
@@ -146,100 +132,15 @@ func lastOfText(text string, n int) string {
 	return text
 }
 
-// preparing: this run, where its environment is prepared -- its own list of layers, when it declares one
-func (r aRun) preparing() (aRun, int) {
-	if len(r.env.Prepare) == 0 {
-		return r, 0
-	}
-	p := r
-	p.env.Stack = r.env.Preparing()
-	there := func(s []project.Layer) string {
-		if len(s) == 0 || s[0].Type() != "Ssh" {
-			return ""
-		}
-		return s[0].String("host") + "\x00" + s[0].String("root") + "\x00" + strings.Join(s[0].Strings("options"), "\x00")
-	}
-	if there(p.env.Stack) == there(r.env.Stack) {
-		return p, 0
-	}
-	p.placed = nil
-	if there(p.env.Stack) != "" {
-		at, code := p.reach(p.env.Stack, p.tags)
-		if at == nil {
-			return p, code
-		}
-		p.placed = at
-	} else if placedHere(p.doc, p.env.Stack) && p.o.files != nil {
-		at, code := p.placeHere()
-		if at == nil {
-			return p, code
-		}
-		p.placed = at
-	}
-	return p, 0
-}
-
-// carry: what was built where the environment is prepared, to where its runs go, when the two do not see the same copy
-// ( ADR 0011 ): through here, only what changed, its dates kept
-func (r aRun) carry(p aRun) error {
-	far := func(a *placed) bool { return a != nil && a.h != nil }
-	if !far(p.placed) && !far(r.placed) || p.placed == r.placed || far(p.placed) && far(r.placed) && p.placed.l == r.placed.l {
-		return nil
-	}
-	// the builds of an environment, in the place of a run when it has one ( ADR 0046 )
-	of := func(dir string, a *placed) string {
-		n := ""
-		if a != nil {
-			n = placeNumber(a.root)
-		}
-		if n == "" {
-			return dir
-		}
-		name := project.BuildName(r.envName)
-		return strings.Replace(filepath.ToSlash(dir), "/caches/build/"+name+"/", "/caches/build/"+name+"@"+n+"/", 1)
-	}
-	there := r.doc.BuildDir(r.envName)
-	here := filepath.FromSlash(r.doc.BuildHere(r.envName))
-	if !filepath.IsAbs(here) {
-		here = filepath.Join(r.doc.Root, here)
-	}
-	if far(p.placed) {
-		if !far(r.placed) {
-			here = filepath.FromSlash(of(here, r.placed))
-		}
-		from := of(there, p.placed)
-		if _, err := filesync.Pull(p.placed.l, path.Join(filepath.ToSlash(p.placed.root), path.Dir(from)), filepath.Dir(here), []string{path.Base(from)}, nil, false, p.placed.h.Host, r.t.Say); err != nil {
-			return err
-		}
-	} else {
-		here = filepath.FromSlash(of(here, p.placed))
-	}
-	if far(r.placed) {
-		if _, err := os.Stat(here); err != nil {
-			return nil
-		}
-		sel, _ := filesync.NewSelection(nil, false, nil)
-		// ( the build directory is errand's: whatever is in it )
-		if _, err := filesync.Push(r.placed.l, here, path.Join(filepath.ToSlash(r.placed.root), of(there, r.placed)), sel, "", r.placed.h.Host, true, nil, r.t.Say); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// build: what the runners of some files build, once for the command and the environment, where it is prepared; a
+// build: what the runners of some files build, once for the command and the environment; a
 // build that fails fails the command, before anything runs
 func (r aRun) build(lines []string) int {
 	t := r.t
-	p, code := r.preparing()
-	if code != 0 {
-		return code
-	}
 	for _, line := range lines {
 		if !r.o.quiet {
 			t.Say("  build: " + line)
 		}
-		out, said, code := p.asideRun("build", "build "+line, "building", runinfo.ShellWords(line))
+		out, said, code := r.asideRun("build", "build "+line, "building", runinfo.ShellWords(line))
 		if code == 130 {
 			return 130
 		}
@@ -247,10 +148,6 @@ func (r aRun) build(lines []string) int {
 			t.Sayf("errand: the build failed ( %s ):\n%s", line, lastOfText(out+said, 3000))
 			return 1
 		}
-	}
-	if err := r.carry(p); err != nil {
-		t.Sayln("errand: what was built could not be carried to where it runs:", err)
-		return 1
 	}
 	return 0
 }
@@ -469,7 +366,7 @@ func (r aRun) entries(held, rest []string) ([]aRun, int) {
 	for _, f := range order {
 		runner := runners[files[f].runner]
 		one := r.about(runner, f, files[f].info)
-		one["build_dir"] = r.buildingDir() // ( built where it is prepared )
+		one["build_dir"] = r.buildDir()
 		for _, l := range runner.Build {
 			// ( a line is the user's: only what is errand's in it is filled, where it stands )
 			if l = agent.Fill([]string{l}, r.env.Tools, nil, one)[0]; !built[l] {

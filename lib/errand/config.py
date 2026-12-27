@@ -16,12 +16,12 @@ import types
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import layers as L, local, marks, runner
+from . import local, marks, runner
 from .images import Images
 from .machine import Group, Machine, check_name, check_system, check_via
 from .runner import check_zones
 from .builds import as_build
-from .tools import SHARE, SIZE, Archive, Asks, Tool
+from .tools import Archive, Asks, Tool
 
 CONF_FILE  = "errand-conf.py"
 CONFIG_DIR = "ERRAND_CONFIG_DIR"       # the user's directory, `~/.errand` unless said
@@ -43,18 +43,8 @@ def conf_files( root: Path ) -> list:
 
 # ── an environment ───────────────────────────────────────────────────────────
 
-NEEDS = ( "cpus", "ram", "gpus", "gpu_ram", "exclusive" )
-
-
-def _check_need( name, v ):
-    if name not in NEEDS:
-        raise ValueError( f"needs[ {name!r} ]: one of {', '.join( NEEDS )}" )
-    text = str( v )
-    fits = isinstance( v, bool ) if name == "exclusive" else v is None or ( SIZE.fullmatch( text ) if name.endswith( "ram" ) else
-                                                                          re.fullmatch( r"\d+(\.\d+)?", text ) ) \
-        or name == "gpu_ram" and SHARE.fullmatch( text )
-    if not fits:
-        raise ValueError( f"needs[ {name!r} ] = {v!r}: not a { 'size ( 16G )' if name == 'ram' else 'size or a share ( 40G, 75% )' if name == 'gpu_ram' else 'number' if name != 'exclusive' else 'truth' }" )
+SAID_NOW = ( 'Say what the work needs, `errand.add_env( "name", errand.Python( "3.13", pip = [ … ] ), … )`, and what each computer '
+             'allows, `errand.add_machine( "name", access = errand.Ssh(), tools = [ … ] )`: errand finds the rest ( ADR 0057 )' )
 
 
 class Env:
@@ -63,108 +53,45 @@ class Env:
 
         errand.add_env( "torch", errand.Python( "3.13", pip = [ "torch" ] ), errand.Cpp( 23 ), vars = { "LOOM_FRAMEWORK": "torch" } )
 
-    The other way, a stack of layers, will go:
-
-        errand.envs[ "gpu" ] = errand.Env( [ errand.Apptainer( ... ) ], driver = "cuda" )
-
-    The preparation ( setting up, building ) goes through the same layers, unless `prepare` gives it its own: another
-    allocation, another machine. Copy what both share:
-
-        base = [ errand.Ssh( host = "login.hpc", root = "/scratch/me/proj" ) ]
-        errand.Env( base + [ errand.Slurm( gpus = 1 ) ], prepare = base + [ errand.Slurm( cpus = 16 ) ] )
-
-    `needs` is what every run in it takes of the machine, known before anything starts ( ADR 0014 ): `{ "gpus": 1, "gpu_ram":
-    "75%", "ram": "16G" }`; the command line is over it. An environment of modules does not say it: it is the run's to say.
-
     `tools` names what the runners start in this environment, where its usual name is wrong: `{ "python": "python3.12" }`. `via = "image"`
     puts it in an image errand makes, wherever it runs; `"direct"`, never. `system = "windows"`: its runs are on Windows, the one errand boots
-    on a machine that has `errand.Qemu()`."""
+    on a machine that has `errand.Qemu()`.
 
-    def __init__( self, *said, stack = None, prepare = None, tools = None, needs = None, vars = None, via = None, system = None, **tags ):
-        if len( said ) == 1 and isinstance( said[ 0 ], ( list, tuple ) ) and stack is None:
-            stack, said = said[ 0 ], ( )
+    `stack` is the layers that carry a command there, which errand's program works out from all this ( `stacks.py` says one directly )."""
+
+    def __init__( self, *said, tools = None, vars = None, via = None, system = None, **tags ):
+        if any( isinstance( t, ( list, tuple ) ) for t in said ) or "stack" in tags:
+            raise TypeError( f"Env( [ … ] ): an environment is not a list of layers any more. {SAID_NOW}" )
+        if "prepare" in tags:
+            raise TypeError( "Env( prepare = … ) is gone ( ADR 0057 ): errand builds where the machine can, by itself" )
+        if "needs" in tags:
+            raise ValueError( f"Env( needs = {tags[ 'needs' ]!r} ): what a run takes is the run's to say, `--gpus 1` or "
+                              f"`errand.require( gpus = 1 )`; what the environment can use is a module's: `errand.Gpu( optional = True )`" )
         said = tuple( as_build( t ) if isinstance( t, Archive ) and t.fixed else t for t in said )   # ( what it unpacks is the result )
         for t in said:
             if not isinstance( t, Tool ):
                 raise TypeError( f"Env( … {t!r} … ): a module, as errand.Python( \"3.13\" )" + ( ": a class, called to make one" if isinstance( t, type ) else "" ) )
         check_via( via, "Env" )
         check_system( system, "Env" )
-        if via and not said:
-            raise ValueError( f"Env( via = {via!r} ): an environment of modules is put in an image; a list of layers says its own" )
-        if system and not said:
-            raise ValueError( f"Env( system = {system!r} ): an environment of modules; a list of layers says its own, errand.Windows( … )" )
-        self.asks  = Asks( said, vars, via, system ) if said or vars else None
-        if self.asks and ( stack or prepare ):
-            raise ValueError( "Env( … ): modules, with their variables, or a list of layers: not both" )
-        if self.asks and needs:
-            raise ValueError( f"Env( needs = {needs!r} ): what a run takes is the run's to say, `--gpus 1` or `errand.require( gpus = 1 )`; what the "
-                              f"environment can use is a module's: `errand.Gpu( optional = True )`" )
+        for name, given in ( ( "via", via ), ( "system", system ) ):
+            if given and not said:
+                raise ValueError( f"Env( {name} = {given!r} ): an environment of modules, and there is none here" )
         for k, v in tags.items():
             if isinstance( v, str ) and "," in v:
                 raise ValueError( f"tag {k} = {v!r}: a tag value cannot hold a comma, which means several values on the command line" )
-        self.name    = ""
-        self.where   = _reading              # the directory of the file that says it: its paths are from there
-        self.stack   = list( stack or ( ) )
-        self.prepare = None if prepare is None else list( prepare )
-        self.tags    = dict( tags )
-        self.tools   = dict( tools or { } )
-        self.needs   = dict( needs or { } )
-        for name, v in self.needs.items():
-            _check_need( name, v )
-        for name, argv in self.tools.items():
+        for name, argv in ( tools or { } ).items():
             if not isinstance( argv, ( str, list, tuple ) ) or not argv:
                 raise ValueError( f"tools[ {name!r} ]: a command, as a string or a list of words" )
-        check_stack( self.stack )
-        if self.prepare is not None:
-            check_stack( self.prepare, " ( in `prepare` )" )
-            if L.first( self.stack, L.Windows ) != L.first( self.prepare, L.Windows ):
-                raise ValueError( "`prepare` and the run boot different machines: one errand boots is the same for both -- copy the first layer" )
-
-    @property
-    def ssh( self ):
-        return L.ssh_of( self.stack )
-
-    @property
-    def vm( self ):
-        return L.vm_of( self.stack )
-
-    @property
-    def container( self ):
-        return L.container_of( self.stack )
-
-    @property
-    def missing( self ):
-        """The `Missing` layer that says why this environment cannot be reached from here, or None."""
-        return L.missing_of( [ *self.stack, *( self.prepare or ( ) ) ] )
+        self.asks  = Asks( said, vars, via, system ) if said or vars else None
+        self.name  = ""
+        self.where = _reading              # the directory of the file that says it: its paths are from there
+        self.stack = [ ]
+        self.tags  = dict( tags )
+        self.tools = dict( tools or { } )
+        self.needs = { }                   # what every run in it takes of the machine ( ADR 0014 ): a stack's to say
 
     def __repr__( self ):
-        return f"Env( {self.name!r}, {self.stack!r} )"
-
-
-def check_stack( stack, where = "" ):
-    """What a stack must look like: said where it is written, not on the day somebody first runs in it. A `Store` is said
-    to the machine the `Ssh` before it reaches, and takes no place of its own ( ADR 0050 )."""
-    for i, layer in enumerate( stack ):
-        if isinstance( layer, L.Store ) and not any( isinstance( l, L.Ssh ) for l in stack[ :i ] ):
-            raise ValueError( f"a Store with no Ssh before it{where}: here, the store is "
-                              f"`errand.local_store = errand.Store( {layer.path!r} )` ( ADR 0050 )" )
-    stack = [ l for l in stack if not isinstance( l, L.Store ) ]
-    for i, layer in enumerate( stack ):
-        kind = type( layer ).__name__
-        if isinstance( layer, L.Ssh ) and i:
-            raise ValueError( f"Ssh must be the first layer{where}" )
-        if isinstance( layer, ( L.Windows, L.WindowsBox ) ) and i and not ( i == 1 and isinstance( stack[ 0 ], L.Ssh ) ):
-            raise ValueError( f"{kind} must be the first layer, or follow its Ssh{where}" )
-        if isinstance( layer, L.WindowsBox ) and not i:
-            raise ValueError( f"WindowsBox must follow the Ssh that reaches the machine{where}" )
-        if isinstance( layer, L.Container ) and not getattr( layer, "image", "x" ) and not ( isinstance( layer, L.Apptainer ) and layer.recipe ):
-            raise ValueError( f"{kind}( image = ... ) is empty: name the image, or the recipe that builds it" )
-        if isinstance( layer, L.Micromamba ) and not layer.name and not ( layer.python or layer.packages or layer.pip
-                                                                          or layer.requirements or layer.develop ):
-            raise ValueError( f"{kind}( name = ... ) is empty: name the environment, or declare what it holds" )
-    if sum( isinstance( l, L.Slurm ) for l in stack ) > 1:
-        raise ValueError( f"several schedulers{where}: one allocation per list; to prepare in another one, give it its own "
-                          f"layers: Env( [ ... ], prepare = [ ... ] )" )
+        return f"Env( {self.name!r}, {self.asks and self.asks.said() or self.stack!r} )"
 
 
 class Envs( dict ):
@@ -215,28 +142,14 @@ def _with_marks( name: str, said: dict, frame ) -> dict:
 
 class Machines( dict ):
     """Where work can run, by name ( `add_machine`, `add_partition` ), written once for whoever uses the machine ( ADR 0052, 0057 ). What
-    runs there is an environment's, and `errand run --on lmo` puts the one on the other. A list of the layers that reach it, the first an
-    `Ssh`, says it too, and will go."""
+    runs there is an environment's, and `errand run --on lmo` puts the one on the other."""
 
-    def __setitem__( self, name, layers ):
-        if isinstance( layers, ( Machine, Group ) ):
-            check_name( name, "machines", pattern = isinstance( layers, Machine ) )
-            super().__setitem__( name, layers )
-            return
-        check_name( name, "machines" )
-        if isinstance( layers, L.Layer ):
-            layers = [ layers ]
-        layers = list( layers )
-        if not layers or not all( isinstance( l, L.Layer ) for l in layers ):
-            raise TypeError( f"machines[ {name!r} ] is a list of layers that reach the machine, the first an errand.Ssh" )
-        if not isinstance( layers[ 0 ], L.Ssh ) or not layers[ 0 ].host:
-            raise ValueError( f"machines[ {name!r} ]: a machine starts with its `Ssh( host = … )` ( {type( layers[ 0 ] ).__name__} first )" )
-        for l in layers[ 1 : ]:
-            if isinstance( l, ( L.Micromamba, L.Conda, L.Venv, L.Uv, L.Apptainer, L.Docker, L.Podman ) ):
-                raise ValueError( f"machines[ {name!r} ]: {type( l ).__name__} says what runs there, which is an environment's: "
-                                  f"a machine is how it is reached ( Ssh, Store, Slurm, ModuleLoad )" )
-        check_stack( layers, f" ( machines[ {name!r} ] )" )
-        super().__setitem__( name, layers )
+    def __setitem__( self, name, machine ):
+        if not isinstance( machine, ( Machine, Group ) ):
+            raise TypeError( f"machines[ {name!r} ]: a machine is not a list of layers any more: "
+                             f"`errand.add_machine( {name!r}, access = errand.Ssh(), store = …, tools = [ … ] )` ( ADR 0057 )" )
+        check_name( name, "machines", pattern = isinstance( machine, Machine ) )
+        super().__setitem__( name, machine )
 
 
 # ── a project's settings ─────────────────────────────────────────────────────

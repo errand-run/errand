@@ -11,7 +11,8 @@ import (
 func TestAPlaceHasItsOwnCache(t *testing.T) {
 	p := newPlace(t)
 	p.write("errand-conf.py", `import errand
-def box( store = None ): return errand.Env( [ errand.Ssh( host = "box" ), *( [ errand.Store( store ) ] if store else [ ] ) ] )
+from errand import layers, stacks
+def box( store = None ): return stacks.Stack( [ errand.Ssh( host = "box" ), *( [ errand.Store( store ) ] if store else [ ] ) ] )
 errand.envs[ "work" ] = box( store = "$HOME/../scratch/my errand" )
 errand.envs[ "tilde" ] = box( store = "~/kept/errand" )
 errand.envs[ "plain" ] = box()

@@ -28,7 +28,7 @@ class Reached:
 
 
 def places( declared: dict ) -> dict:
-    """name -> ( the layers that lead there, what is said of it; None for a list of layers ), in the order they are declared"""
+    """name -> ( the layers that lead there, what is said of it ), in the order they are declared"""
     return Lowering( declared ).all()
 
 
@@ -39,11 +39,8 @@ class Lowering:
     def all( self ) -> dict:
         out = { }
         for name, d in self.declared.items():
-            if isinstance( d, ( Machine, Group ) ):
-                d = self.completed( name, d )
-                out[ name ] = ( self.of( name ).layers, self.offer( name, d ) )
-            else:
-                out[ name ] = ( d, None )
+            d = self.completed( name, d )
+            out[ name ] = ( self.of( name ).layers, self.offer( name, d ) )
         return out
 
     # ── what is said ──────────────────────────────────────────────────────────

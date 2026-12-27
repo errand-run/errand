@@ -141,12 +141,7 @@ func (all Checkouts) Dress(e project.Env) (project.Env, []Checkout, []string) {
 		}
 		return out
 	}
-	preparing := len(e.Prepare) > 0
-	prepare := e.Preparing() // ( before the stack changes: it may say "the same layer as there" )
 	e.Stack = dress(e.Stack)
-	if e.Prepare = nil; preparing {
-		e.Prepare = dress(prepare)
-	}
 	return e, took, said
 }
 

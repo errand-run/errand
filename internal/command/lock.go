@@ -89,7 +89,7 @@ func mambaDeclared(doc *project.Document, at string) (map[string]bool, bool) {
 		}
 		for _, env := range places {
 			with, _, _ := all.Dress(env)
-			for _, stack := range [][]project.Layer{env.Stack, env.Prepare, with.Stack, with.Prepare} {
+			for _, stack := range [][]project.Layer{env.Stack, with.Stack} {
 				for _, l := range locked(doc, stack, at) {
 					d, err := layer.DeclarationOf(l, doc.Root)
 					if err != nil {
@@ -121,8 +121,8 @@ func lockedAbove(t *reach.Term, doc *project.Document, env project.Env) {
 		return
 	}
 	var above *layer.Lock
-	for _, stack := range [][]project.Layer{env.Stack, env.Prepare} {
-		for _, l := range locked(doc, stack, doc.Root) {
+	{
+		for _, l := range locked(doc, env.Stack, doc.Root) {
 			d, err := layer.DeclarationOf(l, doc.Root)
 			if err != nil {
 				continue

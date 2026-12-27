@@ -13,9 +13,9 @@ func TestWarmStarts(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.write("errand-conf.py", `import errand
-errand.envs[ "warm" ] = errand.Env( [ errand.Vars( { "V": "1" } ), errand.Preload( "slowlib" ) ] )
-errand.envs[ "not" ] = errand.Env( [ errand.Missing( "a Mac reachable by ssh", hint = "name one in hosts.py" ) ] )
-errand.envs[ "nix" ] = errand.Env( [ errand.Nix( shell = "dev" ) ] )
+from errand import layers, stacks
+errand.envs[ "warm" ] = stacks.Stack( [ layers.Vars( { "V": "1" } ), layers.Preload( "slowlib" ) ] )
+errand.envs[ "not" ] = stacks.Stack( [ errand.Ssh( host = "nowhere" ) ] )
 errand.project( default_env = "warm" )
 `)
 	libs := filepath.Join(filepath.Dir(p.root), "libs")
@@ -46,17 +46,9 @@ errand.project( default_env = "warm" )
 	if o := p.errand("", "run", "-q", "w.py", "0"); o.code != 0 || read(t, imported) == "" {
 		t.Errorf("ERRAND_WARM=0 starts cold: exit %d %q", o.code, o.err)
 	}
-	if o := p.errand("", "run", "--env", "not", "w.py", "0"); o.code == 0 || !strings.Contains(o.err, "needs a Mac reachable by ssh") || !strings.Contains(o.err, "name one in hosts.py") {
-		t.Errorf("an environment that is missing says what: exit %d %q", o.code, o.err)
-	}
-	// one of several runs not started because its environment is missing: the summary says so, as the exit code does
+	// one of several runs not started: the summary says so, as the exit code does
 	if o := p.errand("", "run", "--grid=,", "--env", "warm,not", "w.py", "0"); o.code == 0 || strings.Contains(o.out+o.err, "all good") ||
-		!strings.Contains(o.out+o.err, "NOT RUN w.py 0  the environment not: needs a Mac reachable by ssh") {
-		t.Errorf("a run whose environment is missing is not one that passed: exit %d %q %q", o.code, o.out, o.err)
-	}
-	tools := p.tools()
-	_ = os.WriteFile(filepath.Join(tools, "nix"), []byte("#!/bin/sh\necho \"nix $*\"\n"), 0o755)
-	if o := p.errand("", "run", "-q", "--env", "nix", "echo", "x"); o.out != "nix develop .#dev -c echo x\n" {
-		t.Errorf("nix: %q %q", o.out, o.err)
+		!strings.Contains(o.out+o.err, "NOT RUN w.py 0  ") {
+		t.Errorf("a run that was not started is not one that passed: exit %d %q %q", o.code, o.out, o.err)
 	}
 }

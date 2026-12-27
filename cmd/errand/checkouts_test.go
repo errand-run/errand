@@ -28,17 +28,17 @@ func TestARunTakesTheCheckoutsItNeeds(t *testing.T) {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
 	}
-	put("errand-conf.py", "import errand\nerrand.machines[ 'box' ] = [ errand.Ssh( host = 'box' ) ]\nerrand.checkout( './kit' )\nerrand.checkout( './other' )\n")
+	put("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.add_machine( 'box', access = errand.Ssh() )\nerrand.checkout( './kit' )\nerrand.checkout( './other' )\n")
 	put("kit/Cargo.toml", "[package]\nname = \"kit\"\n")
 	put("kit/say.txt", "one\n")
 	put("kit/build/big.o", "built here\n")
-	put("kit/errand-conf.py", "import errand\nerrand.project( exclude = [ 'private' ] )\n")
+	put("kit/errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.project( exclude = [ 'private' ] )\n")
 	put("kit/private/key", "mine\n")
 	put("other/say.txt", "nobody asked\n")
 	git("init", "-q")
 	git("add", "say.txt")
 	git("commit", "-qm", "one")
-	p.write("errand-conf.py", "import errand\nerrand.project( )\nerrand.uses( 'kit' )\nerrand.envs[ 'e' ] = errand.Env( [ errand.Vars( { 'A': '1' } ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.project( )\nerrand.uses( 'kit' )\nerrand.envs[ 'e' ] = stacks.Stack( [ layers.Vars( { 'A': '1' } ) ] )\n")
 	cat := []string{"sh", "-c", "cd $ERRAND_CHECKOUT_KIT && cat say.txt && ls && ls .."}
 
 	// here: where it is
@@ -63,7 +63,7 @@ func TestARunTakesTheCheckoutsItNeeds(t *testing.T) {
 		t.Errorf("--no-checkout: exit %d, %q %q", o.code, o.out, o.err)
 	}
 	// one nobody has is said, and the run goes
-	p.write("errand-conf.py", "import errand\nerrand.project( )\nerrand.uses( 'kit', 'nowhere' )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.project( )\nerrand.uses( 'kit', 'nowhere' )\n")
 	if o = p.errand("", "run", "sh", "-c", "cat $ERRAND_CHECKOUT_KIT/say.txt"); o.code != 0 || o.out != "two\n" || !strings.Contains(o.err, `errand.uses( "nowhere" )`) {
 		t.Errorf("one that is not there, and this machine as it is: exit %d, %q %q", o.code, o.out, o.err)
 	}
@@ -77,9 +77,9 @@ func TestAnEnvironmentInstallsTheCheckouts(t *testing.T) {
 	base := filepath.Dir(p.root)
 	_ = os.MkdirAll(filepath.Join(base, "kit"), 0o755)
 	_ = os.WriteFile(filepath.Join(base, "kit", "pyproject.toml"), []byte("[project]\nname = 'kit-lib'\nversion = '0'\ndependencies = [ 'sympy' ]\n[build-system]\nrequires = [ 'hatchling' ]\n"), 0o644)
-	_ = os.WriteFile(filepath.Join(base, "errand-conf.py"), []byte("import errand\nerrand.machines[ 'box' ] = [ errand.Ssh( host = 'box' ) ]\nerrand.checkout( './kit' )\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(base, "errand-conf.py"), []byte("import errand\nfrom errand import layers, stacks\nerrand.add_machine( 'box', access = errand.Ssh() )\nerrand.checkout( './kit' )\n"), 0o644)
 	p.write("pyproject.toml", "[project]\nname = 'it'\nversion = '0'\ndependencies = [ 'scipy', 'kit-lib>=1' ]\n")
-	p.write("errand-conf.py", "import errand\nerrand.project( lock = True )\n") // ( what the environment came to is read there )
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.project( lock = True )\n") // ( what the environment came to is read there )
 	p.write("job.py", "pass\n")
 	for _, where := range [][]string{{}, {"--on", "box"}} {
 		o := p.errand("", append(append([]string{"run"}, where...), "job.py")...)
@@ -108,8 +108,8 @@ func TestTheLockAndTheCheckouts(t *testing.T) {
 	base := filepath.Dir(p.root)
 	_ = os.MkdirAll(filepath.Join(base, "kit"), 0o755)
 	_ = os.WriteFile(filepath.Join(base, "kit", "pyproject.toml"), []byte("[project]\nname = 'kit-lib'\nversion = '0'\ndependencies = [ 'sympy' ]\n"), 0o644)
-	_ = os.WriteFile(filepath.Join(base, "errand-conf.py"), []byte("import errand\nerrand.checkout( './kit' )\n"), 0o644)
-	p.write("errand-conf.py", "import errand\nerrand.project( lock = True )\nfor n in ( 'a', 'b' ):\n    errand.envs[ n ] = errand.Env( [ errand.Uv( n, python = '3.12', pip = [ 'kit-lib', 'numpy' if n == 'a' else 'scipy' ] ) ] )\n")
+	_ = os.WriteFile(filepath.Join(base, "errand-conf.py"), []byte("import errand\nfrom errand import layers, stacks\nerrand.checkout( './kit' )\n"), 0o644)
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.project( lock = True )\nfor n in ( 'a', 'b' ):\n    errand.envs[ n ] = stacks.Stack( [ layers.Uv( n, python = '3.12', pip = [ 'kit-lib', 'numpy' if n == 'a' else 'scipy' ] ) ] )\n")
 	p.write("job.py", "pass\n")
 	resolved := func() int { return strings.Count(read(t, filepath.Join(tools, "uv.log")), "pip compile") }
 	run := func(more ...string) {
@@ -131,7 +131,7 @@ func TestTheLockAndTheCheckouts(t *testing.T) {
 	// a project below: `a` as it is locked above
 	up := p.root
 	p.write("sub/pyproject.toml", "[project]\nname = 'sub'\n")
-	p.write("sub/errand-conf.py", "import errand\nerrand.project( lock = True )\n")
+	p.write("sub/errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.project( lock = True )\n")
 	p.root = filepath.Join(up, "sub")
 	p.write("job.py", "pass\n")
 	if o := p.errand("", "envs"); o.code != 0 {

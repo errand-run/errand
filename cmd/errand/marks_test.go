@@ -11,7 +11,8 @@ func TestDotErrandLocal(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.write("errand-conf.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
+from errand import layers, stacks
+errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.write("job.sh", "#!/bin/sh\ntest -e renders/scene.blend && echo seen || echo unseen\n")
 	p.write("renders/.errand", "local   # CAD and renders\n")

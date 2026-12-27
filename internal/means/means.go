@@ -35,9 +35,6 @@ func Lower(name string, e project.Env, at Place) (project.Env, error) {
 	}
 	if len(at.Vars) > 0 {
 		e.Stack = withVars(e.Stack, at.Vars)
-		if len(e.Prepare) > 0 {
-			e.Prepare = withVars(e.Preparing(), at.Vars)
-		}
 	}
 	e.Stack = append(e.Stack, prepare...) // ( the last: it is done in all the others )
 	if len(at.assumed) > 0 {

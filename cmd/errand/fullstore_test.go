@@ -16,7 +16,8 @@ func TestAFullStoreOverThereEndsTheCommand(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	p.slurm()
 	p.write("errand-conf.py", `import errand
-errand.envs[ "far" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Slurm( keep_alive = "30m" ) ] )
+from errand import layers, stacks
+errand.envs[ "far" ] = stacks.Stack( [ errand.Ssh( host = "box" ), errand.Slurm( keep_alive = "30m" ) ] )
 `)
 	t.Cleanup(func() { _ = exec.Command("chmod", "-R", "u+w", p.far).Run() })
 	p.write("a.sh", "#!/bin/sh\necho a\nchmod -R a-w "+p.farCache()+"\n") // ( the store full from here on, files and directories )

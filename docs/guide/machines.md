@@ -111,8 +111,3 @@ add_machine( "lmo", access = Ssh(), store = "/data/errand", tools = [
 
 The cluster's modules and each machine's compilers are seen too: see
 [How errand gets there](./means).
-
-## Lists of layers
-
-A machine used to be written as a list, `errand.machines[ "lmo" ] = [ Ssh( host = "lmo" ), … ]`. errand
-still reads it, and will stop: write `add_machine`.

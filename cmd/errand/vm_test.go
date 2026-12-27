@@ -54,7 +54,8 @@ func TestAWindowsBox(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	guest := aWindows(t, p)
 	p.write("errand-conf.py", `import errand
-errand.envs[ "win" ] = errand.Env( [ errand.Ssh( host = "winbox", options = [ "-p", "2222" ] ), errand.WindowsBox( fetch = [ "made" ] ), errand.Vars( { "WHERE": "there" } ) ] )
+from errand import layers, stacks
+errand.envs[ "win" ] = stacks.Stack( [ errand.Ssh( host = "winbox", options = [ "-p", "2222" ] ), layers.WindowsBox( fetch = [ "made" ] ), layers.Vars( { "WHERE": "there" } ) ] )
 `)
 	p.write("job.sh", "#!/bin/sh\necho in $(pwd) $WHERE; mkdir -p made; echo m > made/m.txt\n")
 	o := p.errand("", "run", "-q", "--env", "win", "job.sh")
@@ -86,7 +87,8 @@ func TestAMachineThatIsBooted(t *testing.T) {
 	_ = os.WriteFile(qemu, []byte("#!/bin/sh\necho \"$*\" >> "+base+"/qemu.log\nexec sleep 600\n"), 0o755)
 	p.env = append(p.env, "ERRAND_QEMU="+qemu)
 	p.write("errand-conf.py", `import errand
-errand.envs[ "win" ] = errand.Env( [ errand.Windows( msvc = False, cpus = 1, ram = "64M", keep = "3s", fetch = [ "made" ] ), errand.Vars( { "WHERE": "there", "PATH": "/added:%PATH%" } ) ] )
+from errand import layers, stacks
+errand.envs[ "win" ] = stacks.Stack( [ layers.Windows( msvc = False, cpus = 1, ram = "64M", keep = "3s", fetch = [ "made" ] ), layers.Vars( { "WHERE": "there", "PATH": "/added:%PATH%" } ) ] )
 `)
 	p.write("job.sh", "#!/bin/sh\necho in $(pwd) $WHERE; case $PATH in /added:*/bin*) ;; *) exit 9;; esac; mkdir -p made; echo m > made/m.txt; exit 4\n")
 	if o := p.errand("", "run", "-q", "--env", "win", "job.sh"); o.code != 1 || !strings.Contains(o.err, "windows is not installed yet") {
@@ -172,7 +174,8 @@ func TestAMachineBootedElsewhere(t *testing.T) {
 	_ = os.WriteFile(qemu, []byte("#!/bin/sh\necho \"$*\" >> "+base+"/qemu.log\nexec sleep 600\n"), 0o755)
 	p.env = append(p.env, "ERRAND_QEMU="+qemu)
 	p.write("errand-conf.py", `import errand
-errand.envs[ "win" ] = errand.Env( [ errand.Ssh( host = "box" ), errand.Store( "`+base+`/store-there" ), errand.Windows( msvc = False, cpus = 1, ram = "64M", keep = "3s", data = None ) ] )
+from errand import layers, stacks
+errand.envs[ "win" ] = stacks.Stack( [ errand.Ssh( host = "box" ), errand.Store( "`+base+`/store-there" ), layers.Windows( msvc = False, cpus = 1, ram = "64M", keep = "3s", data = None ) ] )
 `)
 	p.write("job.sh", "#!/bin/sh\necho in $(pwd)\n")
 	name := imageOf(t, p)
@@ -227,7 +230,8 @@ func TestAWindowsIsNotInstalledAgainForWhatIsInside(t *testing.T) {
 	_ = os.WriteFile(qemu, []byte("#!/bin/sh\nexec sleep 600\n"), 0o755)
 	p.env = append(p.env, "ERRAND_QEMU="+qemu)
 	p.write("errand-conf.py", `import errand
-errand.envs[ "in" ] = errand.Env( [ errand.Windows( msvc = False, cpus = 1, ram = "64M", keep = "1s" ), errand.Uv( name = "in" ) ] )
+from errand import layers, stacks
+errand.envs[ "in" ] = stacks.Stack( [ layers.Windows( msvc = False, cpus = 1, ram = "64M", keep = "1s" ), layers.Uv( name = "in" ) ] )
 `)
 	image := filepath.Join(p.outputs(), "builds", "windows", imageOf(t, p))
 	_ = os.MkdirAll(image, 0o755)
@@ -256,9 +260,10 @@ func TestAWindowsIsInstalled(t *testing.T) {
 	p.write("win.iso", "an iso")
 	p.write("more.ps1", "Write-Output more")
 	p.write("errand-conf.py", `import errand
-errand.envs[ "win" ] = errand.Env( [ errand.Windows( iso = "win.iso", key = "AAAA-BBBB", index = 2, cpus = 1, ram = "64M", keep = "1s", data = None,
+from errand import layers, stacks
+errand.envs[ "win" ] = stacks.Stack( [ layers.Windows( iso = "win.iso", key = "AAAA-BBBB", index = 2, cpus = 1, ram = "64M", keep = "1s", data = None,
     provision = [ "Write-Output 'a'", "more.ps1" ] ) ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "winbox" ), errand.WindowsBox( provision = [ "Write-Output 'b'", "more.ps1" ] ) ] )
+errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( host = "winbox" ), layers.WindowsBox( provision = [ "Write-Output 'b'", "more.ps1" ] ) ] )
 `)
 	image := filepath.Join(p.outputs(), "builds", "windows", imageOf(t, p))
 	old := filepath.Join(filepath.Dir(image), "go-old")

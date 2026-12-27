@@ -116,7 +116,7 @@ func listMain(t *reach.Term, args []string) int {
 		for _, f := range order {
 			for _, l := range runners[files[f].runner].Build {
 				words := at.about(runners[files[f].runner], f, files[f].info)
-				words["build_dir"] = at.buildingDir() // ( built where it is prepared )
+				words["build_dir"] = at.buildDir()
 				if l = agent.Fill([]string{l}, at.env.Tools, nil, words)[0]; !built[l] {
 					built[l] = true
 					lines = append(lines, l)

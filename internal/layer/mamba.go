@@ -1,4 +1,4 @@
-// An environment of errand's ( ADR 0044 ): a `Micromamba` or `Conda` layer that declares its contents. It is named by its
+// An environment of errand's ( ADR 0044 ): a `Micromamba` layer, which declares its contents. It is named by its
 // resolution, kept in a store per machine, and never changed once built; what the user only names is the user's.
 //
 //	<errand's directory>/envs/
@@ -42,10 +42,9 @@ const LockName = "errand-envs.lock"
 
 const lockFormat = "errand-envs.lock/1"
 
-// MambaOwned: a `Micromamba` or `Conda` layer that declares what it holds, and so is errand's to build. One that only
-// names an environment names the user's.
+// MambaOwned: a `Micromamba` layer, which declares what it holds, and so is errand's to build
 func MambaOwned(l project.Layer) bool {
-	if t := l.Type(); t != "Micromamba" && t != "Conda" {
+	if l.Type() != "Micromamba" {
 		return false
 	}
 	return l.String("python") != "" || len(l.Strings("packages")) > 0 || len(l.Strings("pip")) > 0 ||
@@ -66,8 +65,7 @@ func MambaLabel(l project.Layer) string {
 	return "micromamba"
 }
 
-// StoreOwned: a layer whose environment is errand's, in its store ( ADR 0044 ) -- a conda one that declares its contents,
-// and every `Uv`
+// StoreOwned: a layer whose environment is errand's, in its store ( ADR 0044 ) -- a conda one, and every `Uv`
 func StoreOwned(l project.Layer) bool { return MambaOwned(l) || l.Type() == "Uv" }
 
 // UvLocked: the hash of the project's `uv.lock` and `pyproject.toml` with the python asked, when a `Uv` layer is the

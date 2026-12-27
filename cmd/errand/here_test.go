@@ -15,7 +15,7 @@ import (
 
 func herePlace(t *testing.T) *scene {
 	p := newPlace(t)
-	p.write("errand-conf.py", "import errand\nerrand.project( exclude = [ '/data' ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.project( exclude = [ '/data' ] )\n")
 	p.write("data.txt", "d\n")
 	p.write("old.txt", "o\n")
 	p.write("data/big", "big\n")
@@ -82,7 +82,7 @@ func TestWhatIsAroundTheProjectIsThere(t *testing.T) {
 // A run left to itself brings its files as it ends, and two at once have a place each
 func TestRunsHereSideBySide(t *testing.T) {
 	p := herePlace(t)
-	p.write("errand-conf.py", "import errand\nerrand.project()\nfor w in 'ab': errand.envs[ w ] = errand.Env( [ errand.Vars( { 'WHO': w } ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.project()\nfor w in 'ab': errand.envs[ w ] = stacks.Stack( [ layers.Vars( { 'WHO': w } ) ] )\n")
 	p.write("writes.sh", "#!/bin/sh\npwd > own-$WHO.txt; echo $WHO > both.txt; sleep 1; cat both.txt\n")
 	o := p.errand("", "run", "--env", "a,b", "--grid=,", "-j", "2", "./writes.sh")
 	if o.code != 0 || !strings.Contains(o.out, "a\n") || !strings.Contains(o.out, "b\n") {
@@ -122,7 +122,7 @@ func TestAnEnvironmentIsThePlacesAndTheProjects(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.uvTool()
-	p.write("errand-conf.py", "import errand\nerrand.envs[ 'v' ] = errand.Env( [ errand.Uv( name = 'v', python = '3.12', pip = [ 'numpy' ] ) ] )\nerrand.project( default_env = 'v' )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ 'v' ] = stacks.Stack( [ layers.Uv( name = 'v', python = '3.12', pip = [ 'numpy' ] ) ] )\nerrand.project( default_env = 'v' )\n")
 	p.write("held.sh", "#!/bin/sh\ntouch \"$1/started\"; while [ ! -e \"$1/through\" ]; do sleep 0.05; done\n")
 	p.write("job.py", "pass\n")
 	if o := p.errand("", "run", "-q", "job.py"); o.code != 0 {

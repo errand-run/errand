@@ -13,7 +13,7 @@ import (
 func TestInstancesSideBySide(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-conf.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ 'box' ] = stacks.Stack( [ errand.Ssh( host = 'box' ) ] )\n")
 	base := filepath.Dir(p.cache())
 	if o := p.errand("", "run", "-q", "--env", "box", "echo", "main"); o.code != 0 || o.out != "main\n" {
 		t.Fatalf("main: %d %q %q", o.code, o.out, o.err)
@@ -63,7 +63,7 @@ func TestAnInstanceInAStoreIsRemoved(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	store := filepath.Join(t.TempDir(), "disk")
-	p.write("errand-conf.py", "import errand\nerrand.envs[ 'box' ] = errand.Env( [ errand.Ssh( host = 'box' ), errand.Store( '"+store+"' ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ 'box' ] = stacks.Stack( [ errand.Ssh( host = 'box' ), errand.Store( '"+store+"' ) ] )\n")
 	main := p.env
 	p.env = append(append([]string{}, main...), "ERRAND_INSTANCE=try")
 	if o := p.errand("", "run", "-q", "--env", "box", "echo", "try"); o.code != 0 || o.out != "try\n" {

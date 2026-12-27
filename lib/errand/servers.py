@@ -34,8 +34,8 @@ def serve( command, *, on = None, vars = None, cwd = None, gpus = None, gpu_ram 
     """A server, by all that makes it. Two requests that say the same are one server.
 
     `command`: a list ( or a string, split as a shell would ). `{port}`, in it and in `vars`, is the server's side of its port
-    ( `{port:NAME}` of several ). `on`: the machine it runs on, by its ssh name, or layers ( `[ errand.Ssh( "lmo" ), errand.Micromamba(
-    "jax" ) ]` ); nothing: this one. `vars`: its variables; what surrounds them is a login shell's, never this program's. `cwd`:
+    ( `{port:NAME}` of several ). `on`: the machine it runs on, by its ssh name ( or layers, `[ errand.Ssh( "lmo" ) ]` );
+    nothing: this one. `vars`: its variables; what surrounds them is a login shell's, never this program's. `cwd`:
     where it starts ( default: the home there ). `gpus`, `gpu_ram`, `ram`, `cpus`, `exclusive`: what it asks of the queue. `ports`:
     { name: spec }, a spec being `"ANNOUNCED:SERVER"`, either side empty, an int ( announced ) or None; a bare spec is one port.
     `others`: other accounts may connect. `busy`, `ready`: a line of shell, or `errand.http( … )`. `version_of`: files ( there )
@@ -62,13 +62,12 @@ def _on( on ):
     if on is None or isinstance( on, str ):
         return on
     from . import config, declared, layers
-    tags = None
     if isinstance( on, config.Env ):
-        on, tags = on.stack, on.tags
+        on = on.stack
     if isinstance( on, layers.Layer ):
         on = [ on ]
     w = declared.Writer()
-    out = [ w.layer( layers.Ssh( l ) if isinstance( l, str ) else l, f"on[{i}]", tags ) for i, l in enumerate( on ) ]
+    out = [ w.layer( layers.Ssh( l ) if isinstance( l, str ) else l, f"on[{i}]" ) for i, l in enumerate( on ) ]
     if w.not_data:
         raise TypeError( "; ".join( f"{n[ 'where' ]}: {n[ 'why' ]}" for n in w.not_data ) )
     return out

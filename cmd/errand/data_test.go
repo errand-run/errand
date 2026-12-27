@@ -31,9 +31,10 @@ cd "$HOME" && exec /bin/sh -c "$*"
 `), 0o755)
 	p.env = append(p.env, "ERRAND_SSH="+ssh)
 	p.write("errand-conf.py", `import errand
-errand.envs[ 'local' ] = errand.Env( [ ] )
+from errand import layers, stacks
+errand.envs[ 'local' ] = stacks.Stack( [ ] )
 for h in ( 'box', 'other', 'twin' ):
-    errand.envs[ h ] = errand.Env( [ errand.Ssh( host = h ) ] )
+    errand.envs[ h ] = stacks.Stack( [ errand.Ssh( host = h ) ] )
 `)
 	for _, h := range []string{"box", "other", "twin"} { // ( the machines this one knows: work was sent there )
 		if o := p.errand("", "run", "-q", "--env", h, "true"); o.code != 0 {
@@ -60,7 +61,7 @@ for h in ( 'box', 'other', 'twin' ):
 	}
 	path := lines[2]
 	// from Python, the same copy
-	p.write("job.py", "import errand\np = errand.local_path( "+pyQuote(address)+" )\nprint( p )\nprint( ( p / 'a.txt' ).read_text(), end = '' )\n")
+	p.write("job.py", "import errand\nfrom errand import layers, stacks\np = errand.local_path( "+pyQuote(address)+" )\nprint( p )\nprint( ( p / 'a.txt' ).read_text(), end = '' )\n")
 	if o = p.errand("", "run", "-q", "job.py"); o.code != 0 || o.out != path+"\nA from other\n" {
 		t.Errorf("from Python: exit %d %q %q", o.code, o.out, o.err)
 	}

@@ -54,7 +54,6 @@ type Env struct {
 	Image     string         `json:"-"` // the image it goes in, one named ( `errand.add_image` ); "": errand's own    // its environment goes there in an image errand makes ( `means.Carried` )
 	Cards     int            `json:"-"` // how many there are, for a run that takes as many as it can
 	Stack     []Layer        `json:"stack"`
-	Prepare   []Layer        `json:"prepare"`
 	Tags      map[string]any `json:"tags"`
 	Tools     map[string]any `json:"tools"`
 	Needs     map[string]any `json:"needs"`
@@ -265,25 +264,6 @@ func (d *Document) BuildHere(env string) string {
 		return filepath.ToSlash(rel)
 	}
 	return filepath.ToSlash(at)
-}
-
-// Preparing: the stack an environment is prepared with -- its own list when it declares one, whose layers may be
-// those of the run's
-func (e Env) Preparing() []Layer {
-	if len(e.Prepare) == 0 {
-		return e.Stack
-	}
-	var out []Layer
-	for _, l := range e.Prepare {
-		if at, ok := l["same"]; ok {
-			if i, ok := at.(float64); ok && int(i) < len(e.Stack) {
-				out = append(out, e.Stack[int(i)])
-			}
-			continue
-		}
-		out = append(out, l)
-	}
-	return out
 }
 
 // Env: the environment `name` ( "" : the project's default, else `local` ). `local`, declared by nobody, is this

@@ -60,7 +60,7 @@ func Artefacts(stack []project.Layer) []Artefact {
 	var out []Artefact
 	for _, l := range stack {
 		switch l.Type() {
-		case "Micromamba", "Conda", "Uv": // only what declares its contents: what only names an environment names the user's ( ADR 0044 )
+		case "Micromamba", "Uv":
 			if StoreOwned(l) {
 				if base, ok := Within(l); ok { // the image it is built inside, first
 					out = append(out, Artefact{base, containerName(base)})
@@ -213,32 +213,11 @@ func (a Artefact) Steps(ctx Context) []string {
 	return nil
 }
 
-// MissingSays: what a `Missing` layer says is lacking, and what to write for it
-func MissingSays(l project.Layer) string {
-	out := "needs " + l.String("what")
-	if hint := l.String("hint"); hint != "" {
-		out += "\n  " + hint
-	}
-	return out
-}
-
-// MissingOf: the `Missing` layer of a stack, if it has one
-func MissingOf(stack []project.Layer) project.Layer {
-	for _, l := range stack {
-		if l.Type() == "Missing" {
-			return l
-		}
-	}
-	return nil
-}
-
 // Check: whether this program knows every layer of a stack, without doing anything -- said before a run is made
 func Check(stack []project.Layer) error {
 	for _, l := range stack {
 		switch l.Type() {
-		case "Vars", "Venv", "ModuleLoad", "Wrap", "Uv", "Slurm", "Mpi", "Nix", "Guix", "Preload", "WindowsTools", "Archive", "Prepare", "Prefix", "Build", "ModuleVenv":
-		case "Missing": // what this machine lacks to reach the environment: said, rather than nothing declared
-			return ErrDeclared(MissingSays(l))
+		case "Vars", "Venv", "ModuleLoad", "Wrap", "Uv", "Slurm", "Mpi", "Preload", "WindowsTools", "Archive", "Prepare", "Prefix", "Build", "ModuleVenv":
 		case "Apptainer":
 			if l.String("image") == "" && l.String("run_from") == "" && !madeByErrand(l) {
 				return ErrDeclared("an Apptainer layer names its image")
@@ -247,9 +226,9 @@ func Check(stack []project.Layer) error {
 			if l.String("image") == "" {
 				return ErrDeclared("a " + l.Type() + " layer names its image")
 			}
-		case "Micromamba", "Conda":
-			if l.String("name") == "" {
-				return ErrDeclared("a " + l.Type() + " layer names its environment")
+		case "Micromamba":
+			if !MambaOwned(l) {
+				return ErrDeclared("a Micromamba layer declares what it holds")
 			}
 		default:
 			return ErrNotYet{l.Type()}

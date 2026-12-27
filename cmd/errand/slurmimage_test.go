@@ -25,9 +25,10 @@ func TestAnImageAfterABatchSystemIsEnteredOnItsNode(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(installed, "a.sif"), []byte("an image\n"), 0o644)
 	p.write("images/a.sif", "an image\n")
 	p.write("errand-conf.py", `import errand
-errand.envs[ "jz" ] = errand.Env( [ errand.Slurm( keep_alive = 0 ),
+from errand import layers, stacks
+errand.envs[ "jz" ] = stacks.Stack( [ errand.Slurm( keep_alive = 0 ),
     errand.Apptainer( image = "images/a.sif", exe = "singularity", run_from = "`+installed+`/a.sif" ),
-    errand.Vars( { "IN": "the node" } ) ] )
+    layers.Vars( { "IN": "the node" } ) ] )
 `)
 	o := p.errand("", "run", "--env", "jz", "sh", "-c", "echo $IN_CONTAINER on $IN, job $SLURM_JOB_ID")
 	if o.code != 0 || !strings.HasPrefix(o.out, "a.sif on the node, job 1") || o.result.Status != "PASS" {

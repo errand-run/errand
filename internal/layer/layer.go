@@ -124,66 +124,10 @@ func shell(c Command) string {
 	return strings.Join(words, " ")
 }
 
-// values: a `Vars`'s, for the tags selected -- a mapping, or one per combination of the tags it is a function of
-func values(l project.Layer, tags map[string]any) (map[string]any, error) {
-	v, _ := l["values"].(map[string]any)
-	keys, byTags := v["by_tags"].([]any)
-	if !byTags {
-		return v, nil
-	}
-	table, _ := v["of"].([]any)
-	for _, row := range table {
-		pair, _ := row.([]any)
-		if len(pair) != 2 {
-			continue
-		}
-		given, _ := pair[0].(map[string]any)
-		match := true
-		for _, k := range keys {
-			name := fmt.Sprint(k)
-			have, ok := tags[name]
-			if !ok {
-				have = given[name]
-			}
-			match = match && fmt.Sprint(have) == fmt.Sprint(given[name])
-		}
-		if match {
-			got, _ := pair[1].(map[string]any)
-			return got, nil
-		}
-	}
-	return nil, fmt.Errorf("no values declared for the tags %v", tags)
-}
-
-func mambaRoot(l project.Layer, ctx Context) string {
-	if r := l.String("root_prefix"); r != "" {
-		return r
-	}
-	// Not pinning it is a trap: the shell hook exports MAMBA_ROOT_PREFIX from an rc file, which only interactive shells
-	// read; started from a plain process, micromamba falls back to the directory beside its own binary, and `-n x`
-	// silently names another environment than the same command typed by hand.
-	if r := ctx.getenv("MAMBA_ROOT_PREFIX"); r != "" {
-		return r
-	}
-	home := ctx.getenv("HOME")
-	if home == "" {
-		home, _ = os.UserHomeDir()
-	}
-	for _, c := range []string{".mamba", "micromamba"} {
-		if st, err := os.Stat(filepath.Join(home, c, "envs")); err == nil && st.IsDir() {
-			return filepath.Join(home, c)
-		}
-	}
-	return ""
-}
-
 func wrap(l project.Layer, c Command, ctx Context) (Command, error) {
 	switch l.Type() {
 	case "Vars":
-		vals, err := values(l, ctx.Tags)
-		if err != nil {
-			return c, err
-		}
+		vals, _ := l["values"].(map[string]any)
 		env := map[string]string{}
 		for k, v := range c.Env {
 			env[k] = v
@@ -211,33 +155,8 @@ func wrap(l project.Layer, c Command, ctx Context) (Command, error) {
 		return wrapPrefix(l, c, ctx)
 	case "ModuleVenv": // a venv over the Python of a module
 		return wrapModuleVenv(l, c, ctx)
-	case "Micromamba", "Conda":
-		if MambaOwned(l) { // errand's: in its store
-			return wrapMamba(l, c, ctx)
-		}
-		exe := l.String("executable")
-		if exe == "" {
-			exe = strings.ToLower(l.Type())
-		}
-		name := l.String("name")
-		if name == "" {
-			return c, fmt.Errorf("a %s layer names its environment", l.Type())
-		}
-		if name == ctx.getenv("CONDA_DEFAULT_ENV") {
-			return c, nil // already active: nothing to wrap
-		}
-		if _, err := ctx.look(exe); err != nil {
-			return c, fmt.Errorf("the environment %s is %s's, and there is no %s here ( `executable = …` names one that is not on PATH )", name, l.Type(), exe)
-		}
-		argv := []string{exe}
-		if root := mambaRoot(l, ctx); root != "" && l.Type() == "Micromamba" {
-			argv = append(argv, "--root-prefix", root)
-		}
-		argv = append(argv, "run", "-n", name)
-		if l.Type() == "Conda" {
-			argv = append(argv, "--no-capture-output") // ( conda keeps what the command prints until its end, otherwise )
-		}
-		return Command{append(argv, under(c.Argv, "python")...), c.Env}, nil
+	case "Micromamba":
+		return wrapMamba(l, c, ctx)
 	case "ModuleLoad":
 		// `module` is a shell function, not a program: it exists only in a login shell, and bash's: where `sh` is dash
 		// ( Debian ), the profile that defines it cannot be read by it. `exec` takes a program, not assignments: `env` sets
@@ -251,23 +170,6 @@ func wrap(l project.Layer, c Command, ctx Context) (Command, error) {
 			run = "env " + run
 		}
 		return Command{[]string{"bash", "-lc", strings.Join(append(loads, "exec "+run), " && ")}, map[string]string{}}, nil
-	case "Nix":
-		flake := l.String("flake")
-		if flake == "" {
-			flake = "."
-		}
-		if s := l.String("shell"); s != "" {
-			flake += "#" + s
-		}
-		return Command{append([]string{"nix", "develop", flake, "-c"}, c.Argv...), c.Env}, nil
-	case "Guix":
-		spec := l.Strings("packages")
-		if m := l.String("manifest"); m != "" {
-			spec = []string{"-m", m}
-		}
-		return Command{append(append(append([]string{"guix", "shell"}, spec...), "--"), c.Argv...), c.Env}, nil
-	case "Missing":
-		return c, ErrDeclared(MissingSays(l))
 	case "WindowsTools":
 		return windowsTools(l, c, ctx)
 	case "Archive":
@@ -320,8 +222,8 @@ func Describe(stack []project.Layer) string {
 		}
 		what := strings.ToLower(l.Type())
 		switch l.Type() {
-		case "Micromamba", "Conda":
-			if n := l.String("name"); n != "" || !MambaOwned(l) {
+		case "Micromamba":
+			if n := l.String("name"); n != "" {
 				what += ":" + n
 			}
 		case "Archive":
@@ -340,24 +242,10 @@ func Describe(stack []project.Layer) string {
 			if n := l.String("name"); n != "" {
 				what += ":" + n
 			}
-		case "Nix":
-			if f := l.String("flake"); f != "" {
-				what += ":" + f
-			} else {
-				what += ":."
-			}
-		case "Guix":
-			if m := l.String("manifest"); m != "" {
-				what += ":" + m
-			} else {
-				what += ":" + strings.Join(l.Strings("packages"), " ")
-			}
 		case "Preload":
 			if m := l.Strings("modules"); len(m) > 0 {
 				what += ":" + strings.Join(m, ",")
 			}
-		case "Missing":
-			what += ": " + l.String("what")
 		case "ModuleLoad":
 			what += ":" + strings.Join(l.Strings("names"), ",")
 		case "Ssh":

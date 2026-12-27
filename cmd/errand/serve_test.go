@@ -294,9 +294,10 @@ func TestAServerInLayers(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	srv, log := p.write("srv.py", aServer), filepath.Join(filepath.Dir(p.root), "srv.log")
 	p.write("errand-conf.py", `import errand
-errand.envs[ "v" ] = errand.Env( [ errand.Vars( { "X": "of the layer" } ) ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( "box" ), errand.Vars( { "X": "of the layer, there" } ) ] )
-errand.envs[ "d" ] = errand.Env( [ errand.Docker( "alpine" ) ] )
+from errand import layers, stacks
+errand.envs[ "v" ] = stacks.Stack( [ layers.Vars( { "X": "of the layer" } ) ] )
+errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( "box" ), layers.Vars( { "X": "of the layer, there" } ) ] )
+errand.envs[ "d" ] = stacks.Stack( [ layers.Docker( "alpine" ) ] )
 `)
 	ask := func(env string, more ...string) outcome {
 		return p.errand("", append(append([]string{"serve", "--env", env, "--name", "l-" + env, "--url"}, more...), "--", "python3", srv, "{port}", log)...)
@@ -681,6 +682,7 @@ func TestAServerAskedByAProgram(t *testing.T) {
 	lib, _ := filepath.Abs("../../lib")
 	p.write("ask.py", `import os, subprocess, sys, time, urllib.request
 import errand
+from errand import layers, stacks
 srv, log = sys.argv[ 1 : ]
 agents = os.environ[ "AGENTS" ] # ( not an argument: Linux's pkill -f would find this program too )
 def ask( url ): return urllib.request.urlopen( url, timeout = 20 ).read().decode()
@@ -694,7 +696,7 @@ try: bad.call( ask )
 except errand.ServeError as err: print( err )
 try: errand.serve( "nosuchprogram" ).url()
 except errand.ServeError as err: print( err )
-far = errand.serve( [ "python3", srv, "{port}", log ], on = [ "box", errand.Vars( { "X": "there" } ) ], idle = "1h", label = "far" )
+far = errand.serve( [ "python3", srv, "{port}", log ], on = [ "box", layers.Vars( { "X": "there" } ) ], idle = "1h", label = "far" )
 print( far.wait().call( ask, "/far" ) )
 for one in s, bad, far: one.release( now = True )
 `)

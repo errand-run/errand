@@ -41,9 +41,7 @@ PASS test_stats.cpp (test_stats.cpp)
   not once per suite, and not once per process under `-j`, which would have several of them writing
   the same binary. A build that fails stops the command and shows the compiler's output.
 - **It runs in the place the tests run.** With an environment on another machine or in a Slurm
-  allocation, the compiler is that place's. To compile in one allocation and run in another, the
-  environment gives the preparation its own layers ( `prepare = [ … ]`, see
-  [Preparing, then running](../../docs/guide/environments.md#preparing-then-running) ).
+  allocation, the compiler is that place's.
 - **`{build_dir}` is the environment's own**, in errand's caches for the project ( `errand build-dir` prints it ): two environments never share a
   binary, so a number is never measured on a binary built for somewhere else.
 - **Incremental is your build's business.** The second run says `built in 1.7 s`: CMake found

@@ -338,3 +338,22 @@ Until the last step both are read, so that a project runs as before.
 - **A machine said by modules in a row**, as an environment is ( `add_machine( "node*", errand.Slurm( "cinaps" ) )` ): what it is, what it has
   and how it is reached mixed, hard to read.
 - **`add_node` for a node, `add_machine` for a front**: a node is a machine; what is not one is a partition.
+
+## Amendment, 2026-12-27: the writing of layer stacks is gone
+
+A project can no longer write an environment or a machine as a list of layers: `errand.Env( [ … ] )`, `stack=`, `prepare=`,
+`errand.machines[ … ] = [ … ]` and the layer classes that only served that writing are refused, with what to write instead. Layers remain
+what errand makes from what is needed and allowed ( `lib/errand/stacks.py` builds them directly, for the tests of the layers ).
+
+Removed with their code, until somebody needs them: Nix, Guix, the `Missing` layer, `prepare=` ( preparing in another allocation or on
+another machine ), variables that are a function of the tags, adopting a named conda environment.
+
+Their code is kept, but no declaration reaches it yet; each is to be said again in the new writing:
+
+- an image from one's own `.def` or `Dockerfile`, or a `.sif` of one's own, with its flags, mounts, `pip`, and how it is built
+  ( `add_image` names a base and a setup, which errand builds );
+- Docker and Podman, as means of a machine;
+- `requirements.txt` or `uv.lock` named by a declared environment ( a deduced one reads them, ADR 0054 );
+- an MPI launcher of one's own, `Mpi( "srun", … )`;
+- warm imports ahead of the runs ( `Preload` );
+- a Windows that is already there ( `WindowsBox` ), and the settings of the one errand installs ( its ISO, key, size, provisioning ).

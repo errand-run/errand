@@ -17,8 +17,9 @@ func TestTheCommandsThatLook(t *testing.T) {
 	p.pytest()
 	p.suite()
 	p.write("errand-conf.py", `import errand
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "me@box" ) ], far = True )
-errand.envs[ "small" ] = errand.Env( [ errand.Vars( { "A": "1" } ) ], needs = { "cpus": 1, "ram": "16M" } )
+from errand import layers, stacks
+errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( host = "me@box" ) ], far = True )
+errand.envs[ "small" ] = stacks.Stack( [ layers.Vars( { "A": "1" } ) ], needs = { "cpus": 1, "ram": "16M" } )
 errand.project( default_env = "small" )
 errand.project( default_run = [ "tests/sub/**::*" ] )
 `)
@@ -153,7 +154,7 @@ errand.project( default_run = [ "tests/sub/**::*" ] )
 func TestAShell(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
-	p.write("errand-conf.py", "import errand\nerrand.envs[ 'v' ] = errand.Env( [ errand.Vars( { 'INSIDE': 'yes' } ) ] )\nerrand.project( default_env = 'v' )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ 'v' ] = stacks.Stack( [ layers.Vars( { 'INSIDE': 'yes' } ) ] )\nerrand.project( default_env = 'v' )\n")
 	if o := p.errand("echo in $INSIDE\npwd\n", "shell"); o.code != 0 || o.out != "in yes\n"+p.root+"\n" {
 		t.Fatalf("a shell that is given a script: %d %q %q", o.code, o.out, o.err)
 	}
@@ -184,7 +185,7 @@ func TestAShellInAnAllocation(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	slurm := p.slurm()
 	_ = os.WriteFile(filepath.Join(p.tools(), "srun"), []byte("#!/bin/sh\necho \"$*\" > "+slurm+"/sruned\nwhile [ \"$1\" != --pty ]; do shift; done; shift; SLURM_JOB_ID=77 exec \"$@\"\n"), 0o755)
-	p.write("errand-conf.py", "import errand\nerrand.envs[ 'hpc' ] = errand.Env( [ errand.Slurm( partition = 'short' ), errand.Vars( { 'IN': 'there' } ) ] )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.envs[ 'hpc' ] = stacks.Stack( [ errand.Slurm( partition = 'short' ), layers.Vars( { 'IN': 'there' } ) ] )\n")
 	s := p.onTerminal(90, 30, []string{"SHELL=/bin/sh", "TERM=xterm"}, "shell", "--env", "hpc")
 	s.waitFor("$ ")
 	s.typeIn("echo job-$SLURM_JOB_ID $IN\r")

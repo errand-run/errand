@@ -53,8 +53,9 @@ func TestErrandsOwnEntries(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.write("errand-conf.py", `import errand
-errand.envs[ 'local' ] = errand.Env( [ ] )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
+from errand import layers, stacks
+errand.envs[ 'local' ] = stacks.Stack( [ ] )
+errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.write("lib.py", "def double( x ): return 2 * x\n")
 	p.write("bench/w.py", `from errand import test, bench, Param, skip, step
@@ -137,10 +138,10 @@ func TestACatch2Suite(t *testing.T) {
 	p := newPlace(t)
 	p.env = append(p.env, python(t)...)
 	p.write("errand-conf.py", `import errand
-errand.envs[ 'local' ] = errand.Env( [ ] )
+from errand import layers, stacks
+errand.envs[ 'local' ] = stacks.Stack( [ ] )
 errand.runners.replace( errand.Catch2( dir = "cpp", build = [ "sh cpp/make.sh {build_dir}" ], binary = "{build_dir}/{stem}", args = [ "--durations=no" ] ) )
-errand.envs[ "box" ] = errand.Env( [ errand.Ssh( host = "box" ) ] )
-errand.envs[ "carried" ] = errand.Env( [ errand.Ssh( host = "box" ) ], prepare = [ ] or [ errand.Vars( { "WHERE": "here" } ) ] )
+errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( host = "box" ) ] )
 `)
 	p.write("cpp/test_geo.cpp", "#include <catch2/catch_test_macros.hpp>\nTEST_CASE( \"area, of [things]\" ) {}\n")
 	p.write("cpp/lib.cpp", "int x;\n")
@@ -194,13 +195,6 @@ chmod +x "$1/test_geo"
 	for _, left := range []string{"times", "where"} { // what make.sh left in the copy's tree: not errand's, it would stop the next push
 		_ = os.Remove(filepath.Join(p.there(), left))
 	}
-	// prepared here, run there: what was built is carried
-	if o = p.errand("", "run", "--env", "carried", "cpp/test_geo.cpp::volume"); len(o.result.Entries) != 2 {
-		t.Fatalf("prepared in another place: exit %d %+v\n%s%s", o.code, o.result, o.out, o.err)
-	}
-	if _, err := os.Stat(filepath.Join(p.buildAt("carried", "main"), "test_geo")); err != nil {
-		t.Errorf("built where it is prepared: %v\n%s%s", err, o.out, o.err)
-	}
 	// a build that fails fails the command, before anything runs
 	p.write("cpp/fail", "")
 	before := o.leaf
@@ -208,7 +202,7 @@ chmod +x "$1/test_geo"
 		t.Errorf("a build that fails: exit %d\n%s", o.code, o.err)
 	}
 	// no binary: what to say to the runner
-	p.write("errand-conf.py", "import errand\nerrand.runners.replace( errand.Catch2( dir = 'cpp' ) )\n")
+	p.write("errand-conf.py", "import errand\nfrom errand import layers, stacks\nerrand.runners.replace( errand.Catch2( dir = 'cpp' ) )\n")
 	if o = p.errand("", "run", "cpp/test_geo.cpp::volume"); o.code == 0 || !strings.Contains(o.out+o.err, "no binary at cpp/test_geo: tell Catch2 how to build it") {
 		t.Errorf("no binary: exit %d\n%s%s", o.code, o.out, o.err)
 	}
@@ -262,6 +256,7 @@ esac
 `), 0o755)
 	_ = os.WriteFile(filepath.Join(dir, "own"), []byte("False\n"), 0o644)
 	p.write("errand-conf.py", `import errand
+from errand import layers, stacks
 errand.runners.replace( errand.Pytest( python = "`+filepath.Join(dir, "snake")+`", spec = "pytest<9" ) )
 `)
 	p.write("test_a.py", "def test_x(): pass\n")

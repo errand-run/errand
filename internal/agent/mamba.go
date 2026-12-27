@@ -889,8 +889,6 @@ func Python(stack []project.Layer, root string) (string, error) {
 			return layer.Interpreter(root, l)
 		case l.Type() == "ModuleVenv":
 			return filepath.Join(layer.ModuleVenvPrefix(l, root), "bin", "python"), nil
-		case l.Type() == "Micromamba" || l.Type() == "Conda":
-			return "", fmt.Errorf("%s is an environment of yours: `micromamba run -n %s which python` says", layer.Describe(stack[i:i+1]), l.String("name"))
 		case l.Type() == "Venv":
 			p := l.String("python")
 			if p == "" {

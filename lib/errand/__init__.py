@@ -49,8 +49,7 @@ _LAZY = {
     **dict.fromkeys( ( "Tool", "Archive", "Python", "C", "Cpp", "Fortran", "Julia", "Rust", "Cuda", "Packages", "Gpu", "Cpu" ), "tools" ),
     **dict.fromkeys( ( "serve", "http", "Server", "ServeError" ), "servers" ),
     **dict.fromkeys( ( "runners", "Runner", "Errand", "Pytest", "Catch2", "Cargo", "Script", "Executable" ), "runner" ),
-    **dict.fromkeys( ( "Vars", "Venv", "Micromamba", "Conda", "Uv", "Nix", "Guix", "ModuleLoad", "Apptainer", "Singularity", "Docker", "Podman",
-                       "Ssh", "Slurm", "Mpi", "Preload", "Missing", "Windows", "WindowsBox", "Store", "StoreDir" ), "layers" ),
+    **dict.fromkeys( ( "ModuleLoad", "Apptainer", "Singularity", "Ssh", "Slurm", "Store", "StoreDir" ), "layers" ),
 }
 
 __all__ = [ "Args", "Lin", "Log", "Param", "Skipped", "Static", "bench", "build_dir", "cache_dir", "local_store", "download", "entry",
@@ -64,14 +63,23 @@ if TYPE_CHECKING:                # the same names, for whoever cannot follow `__
     from .launcher import main
     from .machine import Apt, Brew, Compiler, Dnf, Machine, Partition, Qemu, Sudo
     from .condition import when
-    from .layers import (
-        Apptainer, Conda, Docker, Guix, Micromamba, Missing, ModuleLoad, Mpi, Nix, Podman, Preload, Singularity, Slurm, Ssh, Store, StoreDir, Uv, Vars,
-        Venv, Windows, WindowsBox,
-    )
+    from .layers import Apptainer, ModuleLoad, Singularity, Slurm, Ssh, Store, StoreDir
     from .runner import Cargo, Catch2, Errand, Executable, Pytest, Runner, Script, runners
     from .tools import Archive, C, Cpp, Cpu, Cuda, Fortran, Gpu, Julia, Packages, Python, Rust, Tool
     from .servers import ServeError, Server, http, serve
 
+
+# The layers one wrote environments with ( ADR 0057 ): what to say in place of each. Refused by an ImportError, whose words
+# `from errand import …` keeps.
+_LAYERS = {
+    "Vars": "`vars = { … }`, of `errand.add_env` or of `errand.add_machine`",
+    **dict.fromkeys( ( "Venv", "Micromamba", "Conda", "Uv" ),
+                     "`errand.add_env( name, errand.Python( … ) )`, or nothing: errand reads the environment from the project's lock files" ),
+    **dict.fromkeys( ( "Docker", "Podman" ), "`errand.add_env( name, …, via = \"image\" )`: errand makes the image" ),
+    "Windows": "`errand.add_env( name, …, system = \"windows\" )`, and `errand.Qemu()` in the tools of a machine",
+    **dict.fromkeys( ( "WindowsBox", "Mpi", "Preload" ), "it cannot be said yet with needs and machines ( ADR 0057 )" ),
+    **dict.fromkeys( ( "Nix", "Guix", "Missing" ), "errand has it no more" ),
+}
 
 # What a server is comes with the request ( ADR 0040 )
 _GONE = { **dict.fromkeys( ( "services", "Service", "http_json" ), "a server is asked for in full: errand.serve( … ), or errand serve [options] -- COMMAND" ),
@@ -81,6 +89,8 @@ _GONE = { **dict.fromkeys( ( "services", "Service", "http_json" ), "a server is 
 def __getattr__( name ):
     if name == "Module":             # a module of a cluster: in a machine's tools, `errand.Module( "cuda/12.8.0", provides = [ … ] )`; in a list of layers, loaded
         name = "ModuleLoad"
+    if name in _LAYERS:
+        raise ImportError( f"errand.{name} is not read any more: {_LAYERS[ name ]}" )
     if name in _GONE:
         raise AttributeError( f"errand.{name} is not read any more: {_GONE[ name ]}" )
     if name in _LAZY:

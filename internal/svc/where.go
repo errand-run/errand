@@ -4,8 +4,6 @@ package svc
 
 import (
 	"fmt"
-	"path/filepath"
-	"strings"
 
 	"github.com/errand-run/errand/internal/kit"
 	"github.com/errand-run/errand/internal/layer"
@@ -24,7 +22,7 @@ func (s ServiceSpec) Where() (project.Layer, ServiceSpec, error) {
 	}
 	for _, l := range on {
 		switch l.Type() {
-		case "Vars", "ModuleLoad", "Venv", "Uv", "Micromamba", "Conda", "Archive", "Prepare", "Prefix", "ModuleVenv":
+		case "Vars", "ModuleLoad", "Venv", "Uv", "Micromamba", "Archive", "Prepare", "Prefix", "ModuleVenv":
 		case "Ssh":
 			return nil, s, fmt.Errorf("a server is reached by one machine: Ssh comes first, once ( Ssh( …, jump = … ) goes through another )")
 		default:
@@ -55,7 +53,7 @@ func (s ServiceSpec) Started(command []string, vars, more map[string]string, env
 	return c.Argv, c.Env, nil
 }
 
-// programs: the files its command leads to, outside in -- what its layers start, and, in an environment, the program itself
+// programs: the files its command leads to -- what its layers start
 func (s ServiceSpec) programs(environ []string) ([]string, error) {
 	argv, _, err := s.Started(s.Command, s.Env, nil, environ)
 	if err != nil {
@@ -65,20 +63,5 @@ func (s ServiceSpec) programs(environ []string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", argv[0], err)
 	}
-	out := []string{first}
-	for _, l := range s.On {
-		if t := l.Type(); t == "Micromamba" || t == "Conda" {
-			prefix, _ := envNamed(l.String("name"))
-			if root := l.String("root_prefix"); prefix == "" && root != "" {
-				prefix = filepath.Join(atHome(root), "envs", l.String("name"))
-			}
-			if prefix == "" { // ( one this errand does not find: its program is not followed )
-				continue
-			}
-			if at := filepath.Join(prefix, "bin", s.Command[0]); !strings.ContainsRune(s.Command[0], '/') && kit.IsFile(at) {
-				out = append(out, at)
-			}
-		}
-	}
-	return out, nil
+	return []string{first}, nil
 }

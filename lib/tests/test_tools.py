@@ -2,12 +2,14 @@
 import json
 
 import errand
+from errand import layers, stacks
 from errand import config as C, declared as D, test
 
 from declaring import project, refused
 
 NEEDS = '''
 import errand
+from errand import layers, stacks
 errand.add_env( "jax", errand.Python( "3.13", pip = [ "optax", errand.when( "cuda >= 13", "jax[cuda13]", otherwise = "jax" ) ] ), errand.Cpp( 23 ),
     errand.Cuda( ">=13.3, <13.4", optional = True ), errand.Packages( "cmake" ), errand.Gpu( arch = ">=sm75", ram = "24G" ), errand.Cpu( "avx2" ),
     vars = { "SETS": errand.when( "machine = lmo", "/data/sets", "linux, not cuda", "{root}/sets" ) }, fp = "32|64" )
@@ -67,8 +69,6 @@ if test( "an environment is a list of modules, each with what is its own, and wh
         assert bio == [ { "tool": "Samtools", "said": "Samtools( '1.21' )", "version": "1.21", "packages": [ "samtools{version}", "htslib" ] } ], bio
 
 if test( "what is asked is checked where it is written" ):
-    layer = errand.Vars( { "A": "1" } )
-    refused( lambda: errand.Env( errand.Python( ), stack = [ layer ] ), "not both" )
     refused( lambda: errand.Env( errand.Python ), "called to make one", kind = TypeError )
     refused( lambda: errand.Env( errand.Python( "3.12" ), errand.Python( "3.13" ) ), "two versions of Python" )
     refused( lambda: errand.Env( errand.Python( ), needs = { "gpus": 1 } ), "the run's to say" )
@@ -149,9 +149,9 @@ if test( "a machine is refused where it is written: what it is reached by, what 
     refused( lambda: errand.add_partition( "p", access = errand.Slurm( "x" ), modules = "arch/h100" ), "a list", kind = TypeError )
     refused( lambda: errand.add_partition( "p", access = errand.Slurm( "x" ), modules = [ errand.Module( "arch/h100" ) ] ), "the names of modules loaded before any other", kind = TypeError )
     refused( lambda: errand.add_machine( "h", modules = [ "arch/h100" ] ), "modules", kind = TypeError )
-    refused( lambda: errand.Env( [ errand.Vars( { } ) ], via = "image" ), "a list of layers says its own" )
+    refused( lambda: errand.Env( via = "image" ), "there is none here" )
     refused( lambda: errand.Env( errand.Python( "3.13" ), system = "linux" ), "'windows'" )
-    refused( lambda: errand.Env( [ errand.Vars( { } ) ], system = "windows" ), "errand.Windows" )
+    refused( lambda: errand.Env( system = "windows" ), "there is none here" )
     from errand.places import places
     errand.add_machine( "n*", access = errand.Partition( "nowhere" ) )
     refused( lambda: places( C.machines ), "no add_partition( 'nowhere'" )
@@ -170,14 +170,14 @@ if test( "how an environment goes there is written for errand's program" ):
     assert errand.Env( errand.Python( "3.13" ), system = "windows" ).asks.said()[ "system" ] == "windows"
 
 if test( "what is installed as it is edited is found from the project, wherever the environment is written" ):
-    with project( above = 'import errand\nerrand.add_env( "e", errand.Python( develop = [ "lib", errand.when( "linux", "proj" ) ] ) )\n' ) as root:
+    with project( above = 'import errand\nfrom errand import layers, stacks\nerrand.add_env( "e", errand.Python( develop = [ "lib", errand.when( "linux", "proj" ) ] ) )\n' ) as root:
         tool, = D.document( root )[ "envs" ][ "e" ][ "asks" ][ "tools" ]
         assert tool[ "develop" ] == [ "../lib", { "when": [ [ "linux", "." ] ] } ], tool
 
 if test( "a language with tools of its own says where its files are, seen from the project" ):
     julia = errand.Julia( "1.11", project = "sim" ).data()
     assert julia[ "project" ] == "sim" and julia[ "version" ] == "1.11" and julia[ "said" ] == "Julia( '1.11', project = 'sim' )", julia
-    with project( above = 'import errand\nerrand.add_env( "e", errand.Julia( ), errand.Rust( project = "proj/core" ) )\n' ) as root:
+    with project( above = 'import errand\nfrom errand import layers, stacks\nerrand.add_env( "e", errand.Julia( ), errand.Rust( project = "proj/core" ) )\n' ) as root:
         tools = D.document( root )[ "envs" ][ "e" ][ "asks" ][ "tools" ]
         assert [ t[ "project" ] for t in tools ] == [ "..", "core" ], tools
     refused( lambda: errand.Archive( ), "`index`, or `url`" )

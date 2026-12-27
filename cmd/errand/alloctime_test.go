@@ -14,7 +14,8 @@ func TestAnAllocationOutlastsTheTimeOfARun(t *testing.T) {
 	p.env = append(p.env, python(t)...)
 	slurm := p.slurm()
 	p.write("errand-conf.py", `import errand
-errand.envs[ "kept" ] = errand.Env( [ errand.Slurm( cpus = 2, keep_alive = "1m", allocation = { "time": "2:00:00" } ) ] )
+from errand import layers, stacks
+errand.envs[ "kept" ] = stacks.Stack( [ errand.Slurm( cpus = 2, keep_alive = "1m", allocation = { "time": "2:00:00" } ) ] )
 `)
 	for _, w := range []string{"first", "second"} {
 		if o := p.errand("", "run", "-q", "--time", "0:05:00", "--env", "kept", "sh", "-c", "echo "+w+" in $SLURM_JOB_ID"); o.code != 0 || o.out != w+" in 101\n" {
