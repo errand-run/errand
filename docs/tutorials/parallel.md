@@ -9,8 +9,7 @@ from errand's source, not recorded from a session.
 :::
 
 The files are in
-[`examples/06-mpi`](https://github.com/errand-run/errand/tree/main/examples/06-mpi) ( its `errand-conf.py`
-still uses the older writing: use the one below ).
+[`examples/06-mpi`](https://github.com/errand-run/errand/tree/main/examples/06-mpi).
 
 ## The program
 

@@ -132,6 +132,19 @@ errand.project( default_run = [ "tests/sub/**::*" ] )
 	if text := read(t, filepath.Join(other, "errand-conf.py")); !strings.Contains(text, "# errand.runners.replace( errand.Pytest( dirs = [ 'tests' ] ) )") || !strings.Contains(text, "# default_run = [ 'tests/**::*' ],") || !strings.Contains(text, "\nerrand.project(\n") {
 		t.Errorf("init wrote: %s", text)
 	}
+	// what it proposes, uncommented, is read
+	proposed := []string{"import errand"}
+	for _, line := range strings.Split(read(t, filepath.Join(other, "errand-conf.py")), "\n") {
+		if l, ok := strings.CutPrefix(line, "# "); ok && (strings.HasPrefix(l, "errand.add_") || strings.HasPrefix(l, "    ")) {
+			proposed = append(proposed, l)
+		}
+	}
+	_ = os.WriteFile(filepath.Join(other, "errand-conf.py"), []byte(strings.Join(proposed, "\n")+"\n"), 0o644)
+	cmd = p.command("envs")
+	cmd.Dir = other
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "main") || !strings.Contains(string(out), "hpc-gpu") {
+		t.Errorf("what init proposes: %v %s", err, out)
+	}
 	if _, err := os.Stat(filepath.Join(other, ".gitignore")); err == nil {
 		t.Errorf("init says nothing to git: its one file is versioned")
 	}

@@ -1,12 +1,9 @@
-# 02 — environments
+# 01 — environments and machines
 
-Four environments over three machines, declared in one file, and one benchmark that does not mention
-any of them.
+What one benchmark needs, and where it may run, declared in one file. The benchmark mentions neither.
 
 ```
-errand-conf.py       where things run, and where the project's code is
-requirements.txt     what the local environment installs
-containers/cuda.def  what the image is built from
+errand-conf.py       what the work needs, what the machines allow
 src/solver.py        the work; knows nothing about errand
 bench_solver.py      the entries
 ```
@@ -19,103 +16,70 @@ cd examples/01-environments
 errand envs
 ```
 
+On a Mac, before anything is built:
+
 ```
-  local    driver=cpu                    micromamba:demo -> vars                     <- default
-  gpu      cuda  driver=cuda             apptainer:cuda.sif -> vars                  stale
-  boxed    boxed  driver=cpu             docker:errand-demo:1 -> vars                not built
-  box      cuda  driver=cuda  remote     ssh:gpu-box -> apptainer:cuda.sif -> vars   unknown
-  cluster  cuda  driver=cuda  fp=64  remote  ssh:login.hpc -> slurm:gpu -> …         unknown
-  windows  driver=msvc  remote             ssh:lmo -> windows                          unknown
+  gpu              goes to lmo  Python( '3.13' ) > Gpu( share = '75%' )  ( here, Gpu( share = '75%' ) needs `gpu` … )
+  local            not built    uv:local  driver=cpu  <- default
+  windows          goes to lmo  Python( '3.13' ) > Cpp( 23 )  ( here, Windows is booted by QEMU, on an x86-64 machine with kvm … )
+
+  machines, for `--on NAME`:
+  gpu-box          ssh:gpu-box
+  hpc              ssh:login.hpc
+  hpc-gpu          ssh:login.hpc -> slurm:gpu
 ```
 
-`windows` is a virtual machine booted on another machine — QEMU wants x86-64 — and takes commands
-rather than entries: `errand run --env windows cmake -B build -G Ninja`.
+`gpu-box`, `hpc` and `hpc-gpu` do not exist on your network: put your own in their place. Where this place cannot
+take an environment, errand says why, and which machine of yours would ( `goes to lmo` above: a machine of the
+author's own `~/.errand/errand-conf.py` ).
 
-`unknown` is honest rather than optimistic: only the other machine can say what it has.
+Nothing has to be done about `not built`: the next run that needs that environment builds it first, and again when
+its declaration changes. `errand setup` does it now and nothing else.
 
-You do not have to act on `stale` or `not built`. The next run that needs one of those environments
-builds it first — a changed `requirements.txt`, a new pip spec, an edited `.def`, all the same
-thing. `errand setup` does it now and nothing else; `--no-setup` skips the check.
-
-## Choosing where
+## Choosing what and where
 
 ```bash
-errand run --env gpu "bench_solver.py::*"            # by name
-errand run --driver cuda "bench_solver.py::*"        # by tag; every tag name is a flag
-errand run --fp 32 "bench_solver.py::*"
-errand run -t 'cuda & !remote' "bench_solver.py::*"  # by expression
-errand run --env gpu nvidia-smi                      # any command, in that place
+errand run "bench_solver.py::*"                               # the default environment, here
+errand run --env gpu --on gpu-box "bench_solver.py::*"        # an environment, on a machine
+errand run --driver cpu "bench_solver.py::*"                  # by tag; every tag name is a flag
+errand run --env gpu --on gpu-box nvidia-smi                  # any command, in that place
+errand run --env windows --on gpu-box python src/solver.py    # in a Windows that errand boots there
 ```
 
-`bench_solver.py::*` is the entries of that file; `bench_solver.py` alone would be run as a plain
-script.
+`bench_solver.py::*` is the entries of that file; `bench_solver.py` alone would be run as a plain script.
 
-Tags are the keyword arguments on `errand.Env( … )` in `errand-conf.py`. Nothing declares them in advance, and
-an environment that omits a name matches any value of it.
+Tags are what is said of an environment beyond its modules ( `driver = "cuda"` ). Nothing declares them in advance,
+and an environment that omits a name matches any value of it.
 
-## Running in several places at once
+## A matrix
 
-`--grid=,` makes the comma a matrix. It means the same thing on an environment, on a tag and on a
+`--grid=,` makes the comma a matrix. It means the same thing on an environment, on a machine, on a tag and on a
 declared parameter:
 
 ```bash
-errand run --grid=, --env local,gpu "bench_solver.py::*"
-errand run --grid=, --fp 32,64 "bench_solver.py::*"
-errand run --grid=, -o --env local,gpu "bench_solver.py::*" --n=10000,100000  # 4 runs, side by side
-errand run -t 'cuda=True' "bench_solver.py::*"                       # every cuda environment there is
+errand run --grid=, bench_solver.py::solve --fp=32,64
+errand run --grid=, --env local,gpu --on gpu-box bench_solver.py::solve --n=10000,100000   # 4 runs
 ```
 
-Each combination gets its own record, in a directory of its own under `errand-outputs/runs/`, so
-the results end up side by side:
-
-```
-errand-outputs/runs/bench_solver.py/solve/
-  2026-09-24_18h04m11-local@thishost-method=cg,n=10000/result.json
-  2026-09-24_18h04m11-gpu@thishost-method=cg,n=10000/result.json
-  2026-09-24_18h04m11-gpu@gpu-box-method=cg,n=10000/result.json
-  2026-09-24_18h09m30-local@thishost-method=cg,n=100000/result.json
-  latest -> the newest of them
-  summary.json                        <- one row per run: this is the comparison
-```
-
-The four of one command share a stamp, because they are one command; the name says the rest. A
-matrix is more names, never more levels.
-
-`{place}` is the environment and the machine. Both matter: the same environment on two machines is
-two different sets of numbers, and the same machine with two environments likewise -- which is the
-whole reason you declared two.
+Each combination gets its own record, in a directory of its own under `errand-outputs/runs/`, named after the date,
+the environment, the machine and what changes. A `summary.json` above them has one row per run: that is the
+comparison.
 
 ## Leaving it to run
 
 ```bash
-errand run --grid=, --batch --env gpu,cluster --fp 32,64 "bench_solver.py::*"
-  submitted b7f3 · 8 runs · 4 on login.hpc (slurm 918273…918276), 4 local
-
+errand run --grid=, --batch --env gpu --on hpc-gpu bench_solver.py::solve --fp=32,64
 errand watch
 ```
 
-`--batch` is a mode, not an environment: locally it means a detached session, over `Ssh` it means
-started and let go, and on the `cluster` environment above it turns the `Slurm` layer's `srun` into
-an `sbatch`. Nothing else about the run changes — same paths, same queue, same output.
+`--batch` is a mode, not an environment: here it means a detached session, on a machine reached by ssh it means
+started and let go, and behind Slurm it is an `sbatch`. Nothing else about the run changes — same paths, same
+queue, same output.
 
 ## Notice
 
-- **`bench_solver.py` names no machine.** Where the work runs is a property of the invocation. The
-  code reads `DEMO_FTYPE` like any program reads an environment variable; the `Vars` layer is what
-  puts it there.
-- **A tag selects, a layer acts — and a layer may read the selection.** No environment above
-  mentions `fp`, so every one of them covers every precision;
-  `Vars( lambda t: { "DEMO_FTYPE": f"FP{ t.get( 'fp', '64' ) }" } )` is what the child process then
-  sees. Without the callable form there would be a `local32` beside every `local` and a `gpu32`
-  beside every `gpu`, with the precision written twice in each — once to be matched, once to be
-  handed over. `--grid=, --fp 32,64` is two runs *in one environment*.
-- **`cluster` pins `fp = "64"`**, so `--fp 32` simply does not select it. Saying nothing means every
-  value; saying one means only that one.
-- **`Ssh` and `Slurm` are layers like the others.** `cluster` is `Ssh` then `Slurm` then the same
-  container the local `gpu` environment uses. There is no separate remote mode, no host file, no
-  second config.
-- **`boxed` is `gpu` without apptainer.** Same tags, same fingerprint, same output paths — only
-  the layer differs, because apptainer does not exist on a mac and docker does. Choosing where to
-  run has nothing to say about which engine holds the image.
-- **Requirements live in the layer that installs them.** `requirements.txt` on the micromamba layer,
-  `pip = [ … ]` on the container: whichever one changes is the one that gets rebuilt.
+- **`bench_solver.py` names no machine.** Where the work runs is a property of the invocation.
+- **The environment says what the work needs, not how to get it.** `Python( pip = … )` is built by uv here, and in
+  an image on a cluster that has no internet; `--via image` asks for that anywhere.
+- **What depends on the machine is a condition.** `errand.when( "cuda >= 13", "jax[cuda13]", otherwise = "jax" )`.
+- **A card is shared when the environment says so.** A run of `gpu` takes 75 % of one; `--gpu-ram` says otherwise.

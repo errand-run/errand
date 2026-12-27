@@ -1,22 +1,13 @@
 """The same work, run in whichever environment you ask for.
 
-Nothing below mentions a machine, a container or a precision. Where it runs is
-a property of the invocation, not of the code -- which is what lets one command
-line run it in four places at once.
+Nothing below mentions a machine or an environment. Where it runs is a property of the invocation, not of the code --
+which is what lets one command line run it in several places at once.
 """
-import os
 import time
 
 from errand import bench, experiment, test, has_tag, tag, Param
 
 from solver import solve, residual
-
-
-# `DEMO_FTYPE` is set by the `Vars` layer of whichever environment was picked.
-# The code reads an environment variable like any other program would; it does
-# not ask errand anything.
-
-FTYPE = os.environ.get( "DEMO_FTYPE", "FP64" )
 
 
 # A file that must not even be IMPORTED under the wrong environment says so
@@ -37,23 +28,22 @@ if test( "it converges" ):
 
 # --- the benchmark ----------------------------------------------------------
 #
-#   errand run -x bench_solver.py                           the default environment, the machine to itself
-#   errand run --env gpu bench_solver.py                    one, by name
-#   errand run --grid=, --fp 32,64 bench_solver.py          a matrix over a tag
-#   errand run --grid=, --env local,gpu bench_solver.py --n=1e4,1e5
+#   errand run -x "bench_solver.py::*"                      the default environment, the machine to itself
+#   errand run --env gpu --on gpu-box "bench_solver.py::*"  there
+#   errand run --grid=, bench_solver.py::solve --fp=32,64   a matrix over a parameter
+#   errand run --grid=, --env local,gpu --on gpu-box bench_solver.py::solve --n=10000,100000
 #                                                           two axes, four runs
-#   errand run -t 'cuda=True' bench_solver.py               every cuda environment
 #
 # `-x` gives each run the machine to itself. Other errands on this host wait,
 # whichever terminal or project they came from.
 
 if p := bench( "solve", n = Param( 10_000, help = "number of unknowns" ),
-                        method = Param( "cg", choices = [ "cg", "direct" ] ) ):
+                        method = Param( "cg", choices = [ "cg", "direct" ] ),
+                        fp = Param( "64", choices = [ "32", "64" ] ) ):
     t = time.perf_counter( )
-    x = solve( n = p.n, method = p.method )
+    x = solve( n = p.n, method = p.method, fp = p.fp )
     p.results[ "seconds" ]  = time.perf_counter( ) - t
     p.results[ "residual" ] = residual( x )
-    p.results[ "ftype" ]    = FTYPE          # recorded, so the rows say which is which
 
 
 # A command can ask for something short of the whole machine:
@@ -68,7 +58,7 @@ if p := bench( "warm cache probe" ):
 
 # --- something to look at ---------------------------------------------------
 #
-#   errand run --grid=, --env local,gpu bench_solver.py::convergence
+#   errand run --grid=, --env local,gpu --on gpu-box bench_solver.py::convergence
 #
 # Two environments, two directories, two pictures to put side by side -- and a
 # `latest/` symlink in each, so the tabs stay valid.
@@ -79,4 +69,4 @@ if p := experiment( "convergence", n = Param( 10_000 ) ):
                    for i, r in enumerate( history ) )
     ( p.out_dir / "convergence.svg" ).write_text(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="220">{svg}</svg>' )
-    print( f"{ len( history ) } iterations in { FTYPE }, on { tag( 'driver' ) }" )
+    print( f"{ len( history ) } iterations, on { tag( 'driver' ) }" )

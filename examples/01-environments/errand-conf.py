@@ -1,94 +1,52 @@
-"""What errand knows of this project: where it runs, and the little it needs to be told of how.
+"""What errand knows of this project: what its work needs, and where it may run.
 
-Ordinary Python. There is no entry point to call and nothing to return: `errand.envs` holds what
-you put in it. What is yours rather than the project's -- your machines, your accounts -- goes in
-`~/.errand/errand-conf.py`, read before this file; it is all here because this IS the example.
+Ordinary Python. There is no entry point to call and nothing to return: `add_env` and `add_machine` keep what they are
+given. Machines are yours rather than the project's, so they usually go in `~/.errand/errand-conf.py`, read before this
+file; they are here because this IS the example.
 """
 import errand
-
-# This directory is a project. What is said here is true of it only, whereas the environments
-# below are known, by their names, to whatever is under this directory.
 
 errand.project(
     src = [ "src" ],           # prepended to every child's PYTHONPATH
 )
 
-# Shared pieces are shared with plain Python. There is no second mechanism for
-# this, and none is wanted: a list is a list.
+# Shared pieces are shared with plain Python. There is no second mechanism for this, and none is wanted.
 
-CUDA = [
-    errand.Apptainer(
-        image  = "containers/cuda.sif",
-        recipe = "containers/cuda.def",   # what to (re)build the image from
-        flags  = [ "--nv" ],
-        pip    = [ "jax[cuda13]" ],       # installed INTO the container
-    ),
-]
-
-# A layer may read the tags that were SELECTED rather than fix a value, with a
-# default for when nothing asked. Without this there would be a `local32`
-# beside every `local` and a `gpu32` beside every `gpu`, with the precision
-# written twice in each -- once to be matched by `--fp`, once to be handed to
-# the child process.
-
-FTYPE = [ errand.Vars( lambda t: { "DEMO_FTYPE": f"FP{ t.get( 'fp', '64' ) }" } ) ]
+PIP = [ "numpy", "matplotlib" ]
 
 
-# --- the environments -------------------------------------------------------
+# --- what the work needs ----------------------------------------------------
 #
-# The first one declared is the default; `default_env = "gpu"` in `errand.project` says otherwise.
+# A module per language or tool. The first environment declared is the default. Nothing says where it runs, nor who
+# installs it: errand finds that on the machine it goes to.
 #
-# Keyword arguments are TAGS: what this environment is. Nothing declares them
-# in advance -- every name used here becomes a flag of its own (--driver,
-# --cuda, --fp), and an environment that omits one matches any value of it.
+# What is not a module is a TAG: what this environment is. Nothing declares them in advance -- every name used here
+# becomes a flag of its own ( --driver, --cuda ), and an environment that omits one matches any value of it.
+
+errand.add_env( "local",
+    errand.Python( "3.13", pip = PIP ),
+    driver = "cpu" )
+
+# It needs a card, and a run on it takes 75 % of one when the command says nothing else.
+errand.add_env( "gpu",
+    errand.Python( "3.13", pip = [ *PIP, errand.when( "cuda >= 13", "jax[cuda13]", otherwise = "jax" ) ] ),
+    errand.Gpu( share = "75%" ),
+    driver = "cuda", cuda = True )
+
+# Windows is a need like another: errand boots it in a virtual machine, on a machine that has QEMU.
+errand.add_env( "windows",
+    errand.Python( "3.13", pip = PIP ),
+    errand.Cpp( 23 ),
+    system = "windows",
+    driver = "msvc" )
+
+
+# --- what the machines allow ------------------------------------------------
 #
-# Nothing says `fp` below: an environment that does not mention a dimension
-# covers every value of it, so `--grid=, --fp 32,64` is two runs in ONE environment.
-# `cluster` pins it, and is therefore not selected by `--fp 32`.
+# `--on NAME` puts an environment on one. errand looks at what it has ( processor, cards, tools ) and writes it here.
 
-errand.envs[ "local" ] = errand.Env(
-     [ errand.Micromamba( "demo", python = "3.13", requirements = "requirements.txt" ) ] + FTYPE,
-     driver = "cpu" )
+errand.add_machine( "gpu-box", access = errand.Ssh() )
 
-errand.envs[ "gpu" ] = errand.Env(
-     CUDA + FTYPE,
-     driver = "cuda", cuda = True )
-
-# The same idea where apptainer does not exist -- a mac, a laptop without root.
-# Only the layer changes: same tags, same fingerprint, same output paths.
-
-errand.envs[ "boxed" ] = errand.Env(
-     [ errand.Docker( image = "errand-demo:1", recipe = "containers/Dockerfile" ) ] + FTYPE,
-     driver = "cpu", boxed = True )
-
-# A remote machine is not a separate concept. `Ssh` first, then the same
-# layers as anywhere else -- they run over there instead of here.
-
-errand.envs[ "box" ] = errand.Env(
-     [ errand.Ssh( host = "gpu-box" ) ] + CUDA + FTYPE,
-     driver = "cuda", cuda = True, remote = True )
-
-# ...and a batch system is one more layer, not a separate mode. `--batch`
-# turns the `srun` below into an `sbatch`; everything else is unchanged.
-
-errand.envs[ "cluster" ] = errand.Env(
-     [ errand.Ssh( host = "login.hpc", store = "/scratch/me/errand" ),
-       errand.Slurm( partition = "gpu", gpus = 1, cpus = 16, time = "2:00:00" ) ] + CUDA + FTYPE,
-     driver = "cuda", cuda = True, fp = "64", remote = True )
-
-# A machine errand installs and boots is one more layer too. Windows wants an
-# x86-64 host with QEMU, which a mac on ARM is not: an `Ssh` in front of it
-# boots it over there instead, and the layers keep their order -- ssh around
-# the virtual machine around the command. Everything is decided here and done
-# over there through ssh; `build` comes back all the way here.
-#
-#     errand setup --env windows                   # once, over there: 20 to 60 minutes
-#     errand run --env windows cmake -B build -G Ninja
-#
-# A driver of its own, so that `--driver cpu` does not sweep it into a
-# benchmark: a virtual machine takes commands, not entries, for now.
-
-errand.envs[ "windows" ] = errand.Env(
-     [ errand.Ssh( host = "lmo", store = "/data/errand" ),
-       errand.Windows( fetch = [ "build" ] ) ],
-     driver = "msvc", remote = True )
+# A cluster: its front, where nothing runs, and the nodes its scheduler chooses among.
+errand.add_machine( "hpc", access = errand.Ssh( hostname = "login.hpc" ), store = "/scratch/me/errand", computes = False )
+errand.add_partition( "hpc-gpu", access = errand.Slurm( "hpc", partition = "gpu", time = "2:00:00" ) )

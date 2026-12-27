@@ -240,18 +240,19 @@ import errand
 
 `
 
-const confEnvs = `# Where it runs. An environment is a stack of layers ( micromamba, uv, Apptainer, Ssh, Slurm,
-# ... ), read left to right, outermost first; the first declared is the default. With none,
-# the project's own files say it ( uv.lock, environment.yml, pyproject.toml, Project.toml, Cargo.toml, requirements.txt ).
+const confEnvs = `# What its work needs, one environment per way of running it, a module per language or tool; the first declared is the
+# default. errand finds the means on the machine it goes to. With none, the project's own files say it ( uv.lock,
+# environment.yml, pyproject.toml, Project.toml, Cargo.toml, requirements.txt ).
 #
-# errand.envs[ 'local' ] = errand.Env( [ errand.Micromamba( 'myproject', python = '3.13',
-#                                                         requirements = 'requirements.txt' ) ] )
+# errand.add_env( 'main', errand.Python( '3.13', pip = [ 'numpy' ], develop = [ '.' ] ), errand.Cpp( 23 ),
+#                 errand.Cuda( '>=13', optional = True ) )
 #
-# errand.envs[ 'cluster' ] = errand.Env(
-#     [ errand.Ssh( host = 'my-cluster', store = '$WORK/errand' ),
-#       errand.Slurm( partition = 'gpu', time = '00:30:00' ),
-#       errand.Apptainer( image = 'containers/main.sif' ) ],
-#     gpu = True )
+# Where it may run, chosen by "errand run --on NAME": what a machine allows. Machines are yours rather than the project's: they
+# usually go in ~/.errand/errand-conf.py.
+#
+# errand.add_machine( 'gpu-box', access = errand.Ssh() )
+# errand.add_machine( 'hpc', access = errand.Ssh( hostname = 'my-cluster' ), store = '$WORK/errand', computes = False )
+# errand.add_partition( 'hpc-gpu', access = errand.Slurm( 'hpc', partition = 'gpu', time = '00:30:00' ) )
 `
 
 var importsErrand = regexp.MustCompile(project.Builtin()["errand"].Takes.Holds)
