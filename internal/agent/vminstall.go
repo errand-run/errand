@@ -184,7 +184,7 @@ func qemuImg(args ...string) error {
 
 // installWindows: the image of a machine errand boots, made in `want.dir()`; what is done said a line at a time. The
 // machine's resources are held by whoever asks.
-func (a *Place) installWindows(ctx context.Context, want reach.VmWant, s windowsSetup, wanted []string, say func(string)) error {
+func (a *Place) installWindows(ctx context.Context, want reach.VmWant, s windowsSetup, say func(string)) error {
 	accel, err := accelerated()
 	if err != nil {
 		return err
@@ -298,7 +298,6 @@ func (a *Place) installWindows(ctx context.Context, want reach.VmWant, s windows
 		return err
 	}
 	say("  windows is ready on " + queue.Host() + ": " + image)
-	pruneImages(filepath.Dir(want.Dir()), append([]string{want.Name}, wanted...), say) // the project's own, of images it no longer declares
 	_ = os.RemoveAll(downloads)
 	return nil
 }
@@ -383,33 +382,6 @@ func windowsISO(ctx context.Context, iso, root, downloads string, say func(strin
 		}
 	}
 	return "", fmt.Errorf("the ISO could not be downloaded on %s ( %v ) -- ( an ISO of one's own cannot be said yet: ADR 0057 )", queue.Host(), err)
-}
-
-// pruneImages: the images made for the project that no environment declares any more
-func pruneImages(images string, keep []string, say func(string)) {
-	dirs, _ := filepath.Glob(filepath.Join(images, "go-*"))
-	wanted := map[string]bool{}
-	for _, k := range keep {
-		wanted[k] = true
-	}
-	for _, d := range dirs {
-		if wanted[filepath.Base(d)] || !kit.IsDir(d) {
-			continue
-		}
-		if lock, err := os.OpenFile(filepath.Join(d, "live", "lock"), os.O_RDWR, 0o644); err == nil {
-			held := system.TryLock(lock) != nil
-			if !held {
-				_ = system.Unlock(lock)
-			}
-			lock.Close()
-			if held {
-				continue // booted: in use
-			}
-		}
-		if os.RemoveAll(d) == nil {
-			say("  an image no environment declares any more was removed: " + filepath.Base(d))
-		}
-	}
 }
 
 // ── a Windows that is somebody's ─────────────────────────────────────────────

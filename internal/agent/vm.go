@@ -910,7 +910,7 @@ func (a *Place) vmInstall(req map[string]any, want reach.VmWant, f *reach.FarCha
 		return
 	}
 	defer granted.Release()
-	if err := a.installWindows(ctx, want, ReadWindowsSetup(req["setup"]), kit.Strs(req["wanted"]), note); err != nil {
+	if err := a.installWindows(ctx, want, ReadWindowsSetup(req["setup"]), note); err != nil {
 		note("  " + err.Error())
 		return
 	}

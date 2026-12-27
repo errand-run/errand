@@ -61,20 +61,6 @@ func imageName(l Layer, root string) string {
 	return "go-" + hex.EncodeToString(sum[:])[:24]
 }
 
-// Images: the names of the images the project's environments boot from
-func (d *Document) Images() []string {
-	out := []string{}
-	for _, e := range d.Envs {
-		if len(e.Stack) > 0 {
-			w, _ := e.Stack[0]["windows"].(map[string]any)
-			if vm, ok := w["vm"].(map[string]any); ok {
-				out = append(out, fmt.Sprint(vm["name"]))
-			}
-		}
-	}
-	return out
-}
-
 // copyRoot: where the project's copy is on a Windows, under `base`: its name, and deeper when what goes with it is further up
 // than its parent ( `../../loom` ), so that it lands beside it as here: `E:/sdot-ffi/roues/sdot-ffi`, with `E:/sdot-ffi/loom`
 func copyRoot(base, root string, also []string) string {

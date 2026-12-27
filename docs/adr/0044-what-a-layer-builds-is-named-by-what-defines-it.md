@@ -180,6 +180,8 @@ asked for up the chain of agents. No `build_on` for environments.
 - **Windows**: the installed image goes to `<errand's directory>/windows/<name>`, shared; the project keeps its data disk. It
   was already named by what it is installed from; an ISO of the project now names it with the project's path. An image the
   project installed before is still booted where it is.
+  Installing one removes no other ( since 2026-12-28 ): a form asked on the command line, `--system windows`, is declared by
+  no environment, and each of its images takes 40 minutes to install again. `errand caches` lists them and removes on demand.
 - `errand caches` shows the store of each machine ( environments, images, installed Windows, and what no project declares ),
   and tidies it as the agent's round does; `--unused DAYS` and `--dry-run` as for the libraries' caches.
 - Not done: dynamic dependencies of `develop`.
