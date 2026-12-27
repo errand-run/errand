@@ -43,15 +43,36 @@ def _gone_here( said: bytes ) -> bool:
         pid, host = int( said.get( "python_pid" ) or 0 ), said.get( "host" )
     except ( ValueError, TypeError ):
         return False
-    if pid <= 0 or host != _host():
-        return False
+    return pid > 0 and host == _host() and not _running( pid )
+
+
+def _running( pid: int ) -> bool:
+    """whether a process of this machine is there, one's own or another's"""
+    if os.name == "nt":
+        return _running_on_windows( pid )
     try:
         os.kill( pid, 0 )
     except ProcessLookupError:
-        return True
-    except OSError:                             # there, someone else's
         return False
-    return False
+    except OSError:                             # there, someone else's
+        return True
+    return True
+
+
+def _running_on_windows( pid: int ) -> bool:
+    """( `os.kill( pid, 0 )` asks nothing there: 0 is Ctrl-C, sent to the process )"""
+    import ctypes
+    from ctypes import wintypes
+    QUERY_LIMITED_INFORMATION, STILL_ACTIVE, ACCESS_DENIED = 0x1000, 259, 5
+    kernel32 = ctypes.WinDLL( "kernel32", use_last_error = True )
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    process = kernel32.OpenProcess( QUERY_LIMITED_INFORMATION, False, pid )
+    if not process:
+        return ctypes.get_last_error() == ACCESS_DENIED
+    code = wintypes.DWORD()
+    asked = kernel32.GetExitCodeProcess( wintypes.HANDLE( process ), ctypes.byref( code ) )
+    kernel32.CloseHandle( wintypes.HANDLE( process ) )
+    return not asked or code.value == STILL_ACTIVE
 
 
 def _host() -> str:
