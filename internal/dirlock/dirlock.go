@@ -188,8 +188,23 @@ func letGo(path string, how How, mine []byte) {
 		return
 	}
 	aside := fmt.Sprintf("%s.%s.released", path, kit.RandomID())
-	if os.Rename(path, aside) == nil {
+	if moveAway(path, aside) == nil {
 		_ = os.RemoveAll(aside)
+	}
+}
+
+const lookedAt = 5 * time.Second // far more than a look at who holds a lock takes
+
+// moveAway: `path` renamed to `aside`. Windows refuses while a file in it is open, as by who waits for the lock and
+// looks at who holds it: tried again, or the lock would stay, held by a process that lives.
+func moveAway(path, aside string) error {
+	until := time.Now().Add(lookedAt)
+	for {
+		err := os.Rename(path, aside)
+		if err == nil || os.IsNotExist(err) || time.Now().After(until) {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

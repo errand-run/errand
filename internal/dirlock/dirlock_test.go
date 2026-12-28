@@ -137,3 +137,24 @@ func TestInUse(t *testing.T) {
 		t.Fatal("a process that is gone: in use")
 	}
 }
+
+// Who waits reads who holds it: Windows lets no directory be renamed while a file in it is open.
+func TestLetGoWhileLookedAt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lock")
+	release, _, err := Take(path, Me("a test", ""), How{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	looked, err := os.Open(filepath.Join(path, "intent.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		looked.Close()
+	}()
+	release()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the lock is still there: %v", err)
+	}
+}

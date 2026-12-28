@@ -110,6 +110,21 @@ def _break( path: Path, was: bytes, dead: bool = False ):
             pass
 
 
+def _move_away( path: Path, aside: Path ):
+    """`path` renamed to `aside`. Windows refuses while a file in it is open, as by who waits for the lock and looks at who
+    holds it: tried again, or the lock would stay, held by a process that lives."""
+    until = time.monotonic() + 5            # far more than a look at who holds a lock takes
+    while True:
+        try:
+            return os.rename( path, aside )
+        except FileNotFoundError:
+            raise
+        except OSError:
+            if time.monotonic() > until:
+                raise
+        time.sleep( 0.01 )
+
+
 class DirLock:
     """`with DirLock( path, what ):` holds it alone; `lock.acquire( until = done )` gives up once `done()` is true ( another
     made what this one would ); `with lock.shared():` holds it with others that read, while nobody holds it alone."""
@@ -159,7 +174,7 @@ class DirLock:
             return
         aside = Path( f"{self.path}.{secrets.token_hex( 4 )}.released" )
         try:
-            os.rename( self.path, aside )
+            _move_away( self.path, aside )
         except OSError:
             return
         shutil.rmtree( aside, ignore_errors = True )
