@@ -198,7 +198,8 @@ type Claim struct {
 	Needs
 	Exclusive   bool      `json:"exclusive,omitempty"`
 	Devices     []int     `json:"devices"`
-	CardRAM     []float64 `json:"card_ram,omitempty"` // what it takes on each of its cards, when it shares them
+	CardRAM     []float64 `json:"card_ram,omitempty"`   // what it takes on each of its cards, when it shares them
+	CardNames   []string  `json:"card_names,omitempty"` // what the cards of the queue are called ( Capacity ), for `require` to say them
 	Preemptible bool      `json:"preemptible,omitempty"`
 
 	// a claim that grew ( `require` ): what it was started with, what its code asked, what that comes to
@@ -216,10 +217,11 @@ type Claim struct {
 
 // Capacity is what a machine has.
 type Capacity struct {
-	CPUs    float64   `json:"cpus"`
-	RAM     float64   `json:"ram"` // MB
-	GPUs    int       `json:"gpus"`
-	CardRAM []float64 `json:"card_ram,omitempty"` // MB, per card; empty when nothing says: `gpu_ram` then takes cards whole
+	CPUs      float64   `json:"cpus"`
+	RAM       float64   `json:"ram"` // MB
+	GPUs      int       `json:"gpus"`
+	CardRAM   []float64 `json:"card_ram,omitempty"`   // MB, per card; empty when nothing says: `gpu_ram` then takes cards whole
+	CardNames []string  `json:"card_names,omitempty"` // what each is called where only some are visible ( a Slurm job given the second card: "1" ); nil: their ranks
 }
 
 func (c Capacity) cardSize(d int) float64 {
@@ -668,6 +670,7 @@ type Granted struct {
 }
 
 func (q *Queue) mine(c *Claim) {
+	c.CardNames = q.Cap.CardNames
 	c.V, c.Host, c.PID = 1, q.Host, os.Getpid()
 	c.Start, c.NS = processStart(c.PID), pidNamespace()
 }
@@ -892,8 +895,34 @@ func (g *Granted) Env() map[string]string {
 	if len(g.Devices) == 0 {
 		return map[string]string{}
 	}
-	listed := joinInts(g.Devices)
+	listed, known := CardsSaid(g.Devices, g.q.Cap.CardNames)
+	if !known { // ( granted by a queue that counts other cards: what the process was told stands )
+		return map[string]string{}
+	}
 	return map[string]string{"CUDA_VISIBLE_DEVICES": listed, "HIP_VISIBLE_DEVICES": listed, "ROCR_VISIBLE_DEVICES": listed}
+}
+
+// CardsSaid: the cards of a claim as CUDA_VISIBLE_DEVICES wants them. The queue counts those it has from zero; a program
+// names those of the machine: in a Slurm job given the second card, the queue's card 0 is called 1. -> whether they are
+// all among those named.
+func CardsSaid(devices []int, names []string) (string, bool) {
+	if names == nil {
+		return joinInts(devices), true
+	}
+	said := make([]string, len(devices))
+	for i, d := range devices {
+		if d >= len(names) {
+			return "", false
+		}
+		said[i] = names[d]
+	}
+	return strings.Join(said, ","), true
+}
+
+// CardNamesOf: what the cards of the queue that granted a claim are called
+func CardNamesOf(claim string) []string {
+	c, _ := read(claim)
+	return c.CardNames
 }
 
 func joinInts(l []int) string {

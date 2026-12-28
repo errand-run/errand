@@ -486,6 +486,7 @@ func push(l *reach.Link, localRoot string, from *Snapshot, remoteRoot string, se
 				sayKept(pair[0], pair[1], where, say)
 			}
 		}
+		sayLongPush(p.send, src.entries, where, say)
 		for _, key := range p.send {
 			x.say(map[string]any{"file": key})
 			e, stable, err := readInto(rootOf(key), src, key,
@@ -928,4 +929,19 @@ func SendInto(l *reach.Link, localDir, remoteDir string, keys []string, replace 
 		x.say(map[string]any{"done": true})
 		_ = x.get()
 	})
+}
+
+// longPush: from how many bytes a push is said before it is made
+const longPush = 20e6
+
+// sayLongPush: what a push that may last is about to send. Said once it was over only, 900 MB sent for the first run of an
+// environment on a machine looked like a command that hangs, off a terminal ( otrec to cinaps, 2026-12-27 ).
+func sayLongPush(send []string, entries map[string]entry, where string, say func(string)) {
+	total := int64(0)
+	for _, key := range send {
+		total += entries[key].size
+	}
+	if float64(total) >= longPush {
+		say(fmt.Sprintf("  ↑ pushing %d file%s, %s → %s", len(send), reach.Plural(len(send)), fmt.Sprintf("%.0f MB", float64(total)/1e6), where))
+	}
 }

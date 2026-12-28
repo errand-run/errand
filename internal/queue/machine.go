@@ -114,8 +114,8 @@ func totalRAM() float64 {
 	return 0
 }
 
-// visibleCards: what `CUDA_VISIBLE_DEVICES` says, and whether it is set. It renumbers from zero for whoever it is
-// set on: a process given cards 2 and 5 sees 0 and 1, and must hand 0 and 1 down.
+// visibleCards: what `CUDA_VISIBLE_DEVICES` says, and whether it is set. A process given cards 2 and 5 counts them 0 and
+// 1, but what it hands down in that variable still names them 2 and 5 ( CardsSaid ).
 func visibleCards() ([]string, bool) {
 	v, set := os.LookupEnv("CUDA_VISIBLE_DEVICES")
 	if !set {
@@ -196,7 +196,7 @@ func Machine() Capacity {
 	machineOnce.Do(func() {
 		c := Capacity{CPUs: float64(runtime.NumCPU()), RAM: totalRAM()}
 		if ids, narrowed := visibleCards(); narrowed {
-			c.GPUs = len(ids)
+			c.GPUs, c.CardNames = len(ids), ids
 		} else if out, ok := run("nvidia-smi", "-L"); ok {
 			c.GPUs = len(lines(out))
 		}

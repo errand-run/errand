@@ -397,6 +397,9 @@ func SlurmFlags(l project.Layer, cpus float64, ramMB float64, gpus int, exclusiv
 		}
 	}
 	add("--partition", l["partition"])
+	if l["nodes"] == nil && !many { // ( one process is on one node: `--gpus 2` alone may be given one card on each of two )
+		add("--nodes", float64(1))
+	}
 	add("--nodes", l["nodes"])
 	if many {
 		add("--ntasks", float64(ranks))

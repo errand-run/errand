@@ -504,6 +504,27 @@ func TestMergedAndAdded(t *testing.T) {
 	}
 }
 
+// a Slurm job given the second card of a node is told `CUDA_VISIBLE_DEVICES=1`, and the runs in it too: told the rank of the
+// card in the job, 0, they went on the first, which another job had ( cinaps's node22, 2026-12-27 )
+func TestCardsKeepTheNamesTheyWereGivenBy(t *testing.T) {
+	q := machine(t, Capacity{CPUs: 8, GPUs: 2, CardNames: []string{"1", "3"}})
+	a := take(t, q, Request{Label: "a", Needs: Needs{GPUs: 1}})
+	b := take(t, q, Request{Label: "b", Needs: Needs{GPUs: 1}})
+	if a.Env()["CUDA_VISIBLE_DEVICES"] != "1" || b.Env()["CUDA_VISIBLE_DEVICES"] != "3" {
+		t.Errorf("told %v, %v", a.Env(), b.Env())
+	}
+	if b.HandedDown()[EnvClaim] != "1" || !reflect.DeepEqual(CardNamesOf(b.Path), []string{"1", "3"}) {
+		t.Errorf("handed down %v, cards called %v", b.HandedDown(), CardNamesOf(b.Path))
+	}
+	// started inside b, by a queue that sees the card of b alone: what b was told stands
+	inside := At(t.TempDir(), Capacity{CPUs: 8, GPUs: 1, CardNames: []string{"3"}})
+	rank := "1"
+	g, err := inside.Acquire(context.Background(), Request{Label: "inside", Inherited: &rank})
+	if v, said := g.Env()["CUDA_VISIBLE_DEVICES"]; err != nil || said {
+		t.Errorf("a run inside another is told %q, %v", v, err)
+	}
+}
+
 func TestDescribe(t *testing.T) {
 	q := machine(t, workstation)
 	take(t, q, Request{Label: "solve", Needs: Needs{CPUs: 4, RAM: 2048, GPUs: 1}})

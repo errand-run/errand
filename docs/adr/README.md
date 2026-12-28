@@ -62,3 +62,4 @@ is in the history of the repository that was errand before this one.
 | [0055](0055-one-file-errand-conf-py.md) | One file, `errand-conf.py`, and an instruction that says "this is a project" | accepted |
 | [0056](0056-checkouts-are-said-once-and-go-with-the-project.md) | Where one's working copies are is said once, and they go with the project | accepted |
 | [0057](0057-a-project-says-what-it-needs-a-machine-what-it-allows.md) | A project says what it needs, a machine what it allows, and errand finds the means | accepted |
+| [0058](0058-a-node-is-filled-by-allocations-side-by-side.md) | A node is filled by allocations side by side, and a card keeps the name Slurm gave it | proposed |

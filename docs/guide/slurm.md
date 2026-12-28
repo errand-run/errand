@@ -114,6 +114,11 @@ node, carves the allocation: a run that declares nothing claims the whole of it,
 run one after the other; one that declares `--cpus 4` or `--gpus 1` claims that much, and another runs
 beside it. A command that waits for room says so in `errand status`.
 
+**On a node declared with what it has** ( `add_machine( …, hardware = [ Cpu( 56 ), Gpu( 2 ) ] )`, which errand writes by itself ), a
+command that would have to wait in the allocation that is there gets another beside it, as long as the node has room for both: two
+commands of 4 cores and a card run at once on a node of two cards, each on its own. Past that, or on a partition whose nodes Slurm
+chooses, it waits its turn in the one that is there.
+
 **A job is shown where it runs.** `errand status`, `errand tui` and `errand web` list a job under its
 node when that node is itself a machine work was sent to; otherwise under the login node that handed
 it, `running on node14`.

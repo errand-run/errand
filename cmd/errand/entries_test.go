@@ -705,12 +705,13 @@ errand.envs[ "far" ] = stacks.Stack( [ errand.Ssh( host = "box" ) ] )
 		t.Errorf("the record of each: %+v", made)
 	}
 
-	// what the allocation does not have is asked the same way, and is not asked for for ever ( the allocation kept is sized
-	// for whatever the batch system gives by default: the run made again goes to it, and finds it has no more )
+	// what the allocation does not have is asked the same way, and is not asked for for ever ( the allocation kept, the
+	// one of three ranks, is sized for whatever the batch system gives by default: the run and the one made again go to it, and
+	// find it has no more )
 	p.write("big.sh", "#!/bin/sh\n\"$ERRAND\" require --cpus 100000 || exit $?\necho big\n")
 	was := len(submitted())
 	o = p.errand("", "run", "-q", "--env", "hpc", "big.sh")
-	if o.code == 0 || !strings.Contains(o.err, "100000 cpus asked, the allocation has") || !strings.Contains(o.err, "which it was given") || len(submitted()) != was+1 {
+	if o.code == 0 || !strings.Contains(o.err, "100000 cpus asked, the allocation has") || !strings.Contains(o.err, "which it was given") || len(submitted()) != was {
 		t.Errorf("asked for cores an allocation has not: exit %d, %q %q\nsubmitted %q", o.code, o.out, o.err, submitted())
 	}
 	if made = p.ran("big.sh"); len(made) != 2 || made[0].Status != "SKIP" || made[1].Status != "FAIL" {
@@ -718,15 +719,15 @@ errand.envs[ "far" ] = stacks.Stack( [ errand.Ssh( host = "box" ) ] )
 	}
 
 	// with nobody following: the agent that submitted it launches it again, and the run is found from the first
-	p.write("later.sh", "#!/bin/sh\n\"$ERRAND\" require --ranks 2 || exit $?\necho \"$IN later $PMI_RANK\"\n")
+	p.write("later.sh", "#!/bin/sh\n\"$ERRAND\" require --ranks 4 || exit $?\necho \"$IN later $PMI_RANK\"\n")
 	was = len(submitted())
 	id := strings.Fields(p.errand("", "run", "--batch", "-q", "--env", "hpc", "later.sh").out + " x")[0]
 	within(t, "the run that asked is made again, by the agent that submitted it", func() bool {
 		made = p.ran("later.sh")
 		return len(made) == 2 && made[1].Status == "PASS"
 	})
-	if sent = submitted(); len(sent) != was+1 || !strings.Contains(sent[len(sent)-1], "--ntasks 2") || made[0].Status != "SKIP" {
-		t.Errorf("another allocation, for the run made again, the one kept having room for one: %q %+v", sent, made)
+	if sent = submitted(); len(sent) != was+1 || !strings.Contains(sent[len(sent)-1], "--ntasks 4") || made[0].Status != "SKIP" {
+		t.Errorf("another allocation, for the run made again, the one kept having room for three: %q %+v", sent, made)
 	}
 	if o = p.errand("", "attach", id); o.code != 0 || !strings.Contains(o.out, "alloc later 1") {
 		t.Errorf("attached to the first, carried to the second: exit %d, %q %q", o.code, o.out, o.err)

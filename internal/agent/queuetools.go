@@ -196,14 +196,13 @@ func QueueMain(verb string, args []string) int {
 			return complain(verb, err)
 		}
 		if len(got) > 0 {
-			cards := make([]string, len(got))
-			for i, d := range got {
-				cards[i] = strconv.Itoa(d)
+			if listed, known := queue.CardsSaid(got, queue.CardNamesOf(path)); known {
+				for _, name := range []string{"CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES"} {
+					fmt.Printf("%s=%s\n", name, listed)
+				}
 			}
-			listed := strings.Join(cards, ",")
-			for _, name := range []string{"CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES", queue.EnvClaim} {
-				fmt.Printf("%s=%s\n", name, listed)
-			}
+			ranks, _ := queue.CardsSaid(got, nil)
+			fmt.Printf("%s=%s\n", queue.EnvClaim, ranks)
 		}
 		return 0
 	}

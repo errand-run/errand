@@ -14,7 +14,8 @@
 // **An allocation is named after what declares it** ( the layers up to `Slurm` ), not after the environment: two
 // environments that differ after it share it. A command runs in it only if it fits -- its cores and cards within
 // those the allocation was sized for, exclusive only if the allocation is, its time within what the job has left;
-// otherwise it gets one of its own, the first given back before if nothing runs in it.
+// otherwise it gets one of its own, the first given back before if nothing runs in it. One that would fit but has to
+// wait for the runs that are there gets another too, where the node has room for both ( allocchoice.go ).
 //
 // **No link is kept between the login node and the node.** A run is handed over as a line of a file the node's
 // agent opens again every second -- a file with a name it knows: over NFS, opening a file asks the server how it is
@@ -348,32 +349,13 @@ func (a *Place) hand(s runinfo.LaunchSpec, at int, id, leaf, root string) (alloc
 			want.Tasks = max(want.Tasks, int(nodes*per))
 		}
 	}
-	al, there := readAllocation(dir)
-	state := ""
-	if there {
-		var left string
-		state, _, _, left = slurmSays(al.Slurm)
-		fits := state != "" && state != "?" &&
-			(al.CPUs == 0 || s.Needs.CPUs <= al.CPUs) && s.Needs.GPUs <= al.GPUs &&
-			(!s.Exclusive || al.Exclusive) && (al.RAM == 0 || s.Needs.RAM <= al.RAM) && max(1, s.Ranks) <= max(1, al.Tasks) &&
-			(s.Time == "" || left == "" || layer.SlurmSeconds(s.Time) <= layer.SlurmSeconds(left))
-		if state != "" && !fits {
-			if len(activeIn(dir)) == 0 { // nothing runs in it: given back first, it may hold the very nodes
-				_ = exec.Command("scancel", al.Slurm).Run()
-			}
-			// an allocation of its own, sized for it
-			dir = filepath.Join(allocsDir(), key+"-"+id[:8])
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return allocation{}, "", false, err
-			}
-			there = false
-		} else if state == "" {
-			there = false // the batch system knows it no more: what is left of it is of before
-			_ = os.Remove(handedFile(dir))
-			_ = os.RemoveAll(filepath.Join(dir, "runs"))
-			_ = os.Remove(wantsFile(dir))
-		}
+	got, err := chosenAlloc(dir, id, allocNeed{Needs: s.Needs, Exclusive: s.Exclusive, Ranks: max(1, s.Ranks), Time: s.Time}, want, slurm)
+	if err != nil {
+		return allocation{}, "", false, err
 	}
+	defer got.release()
+	al, there, state := got.al, got.there, got.state
+	dir = got.dir
 	if err := os.MkdirAll(filepath.Join(dir, "runs"), 0o755); err != nil {
 		return allocation{}, "", false, err
 	}
