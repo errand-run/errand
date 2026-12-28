@@ -148,7 +148,7 @@ class Apptainer( Container ):
     exe        : str = "apptainer"
     module     : str | None = None
     # in the `tools` of a machine, what errand saw of it: where it is, its version, how it builds an image there ( `fakeroot`, in a
-    # namespace of one's own; `sudo`; `none` )
+    # namespace of one's own; `none` ), or what one says: `sudo`, which errand never tries by itself
     path       : str | None = None
     version    : str | None = None
     build      : str | None = None

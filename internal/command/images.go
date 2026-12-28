@@ -49,7 +49,7 @@ func (s *survey) builder(place string, f means.Facts) (means.Builder, error) {
 		case got.Images == "":
 			why = append(why, name+": no apptainer"+means.Installing(got, "apptainer"))
 		case builds(offer, got) == project.BuildsNone:
-			why = append(why, name+": its apptainer cannot build an image there ( no namespace of users, no sudo )")
+			why = append(why, name+": its apptainer cannot build an image there ( no namespace of users )")
 		default:
 			return means.Builder{Name: name, Reach: layers, Build: builds(offer, got)}, nil
 		}

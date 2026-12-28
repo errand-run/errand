@@ -159,7 +159,7 @@ func accelerated() ([]string, error) {
 		return []string{"-accel", "kvm", "-cpu", "host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time"}, nil
 	}
 	_ = st
-	return nil, fmt.Errorf("/dev/kvm is there on %s, but you may not use it -- sudo usermod -aG kvm $USER, then log in again", queue.Host())
+	return nil, fmt.Errorf("/dev/kvm is there on %s, but you may not use it -- who administers it gives the right: sudo usermod -aG kvm YOUR_LOGIN, then log in again", queue.Host())
 }
 
 // vmTools: what booting a Windows takes, there or said

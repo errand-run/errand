@@ -48,13 +48,8 @@ class Qemu:
 
 
 @dataclass
-class Sudo:
-    """`sudo` runs there without a password: what is missing is said with it, `sudo apt install …`. errand installs nothing by itself"""
-
-
-@dataclass
 class Apt:
-    """What installs the system's packages there, for errand to say what to install"""
+    """What installs the system's packages there, for errand to say what to install: `sudo apt install …`, to be copied by who administers it"""
 
 
 @dataclass
@@ -85,7 +80,7 @@ class Compiler:
                 raise TypeError( f"Compiler( {self.name!r}, … {norm!r} … ): a norm is a number, cpp = 23" )
 
 
-INSTALLED = ( L.Apptainer, L.ModuleLoad, Qemu, Sudo, Apt, Compiler )
+INSTALLED = ( L.Apptainer, L.ModuleLoad, Qemu, Apt, Compiler )
 
 
 def seen_of( tool ) -> list[ dict ]:
@@ -136,7 +131,7 @@ def image_tool_of( items, where: str ) -> dict | None:
     for t in items:
         if not isinstance( t, INSTALLED ):
             raise TypeError( f"{where}( tools = [ … {t!r} … ] ): what is installed there: errand.Apptainer( … ), errand.Singularity( … ), "
-                             f"errand.Module( … ), errand.Qemu( … ), errand.Compiler( … ), errand.Sudo(), errand.Apt(), errand.Dnf(), errand.Brew()" )
+                             f"errand.Module( … ), errand.Qemu( … ), errand.Compiler( … ), errand.Apt(), errand.Dnf(), errand.Brew()" )
     return next( ( t.tool() for t in items if isinstance( t, L.Apptainer ) ), None )
 
 

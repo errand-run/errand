@@ -185,10 +185,13 @@ in what order a command is wrapped. They are no more what one writes.
   idle and boots again larger. One image per environment, the union of several only when it is asked ( Hugo ).
 - **A tool is written with what errand found of it** ( Hugo ): `Apptainer( path = …, version = …, build = "fakeroot" )`, `Qemu( path = …,
   version = … )`. `build` is how apptainer builds an image with a `%post` there: in a namespace of one's own where the system gives one ( a
-  line of `/etc/subuid`, or namespaces anybody may make: apptainer ≥ 1.1 then needs no `--fakeroot`, lmo ), else as root through
-  `sudo`, else `none`, and a machine that cannot makes no image for the others. `Sudo()` and `Apt()`, `Dnf()`, `Brew()` are seen and
-  written, and only say what to install where something is missing ( `sudo apt install qemu-system-x86 qemu-utils` ): errand installs
-  nothing by itself ( Hugo ). Sudo is tried only by one in a group of administrators: a refused one is reported to them.
+  line of `/etc/subuid`, or namespaces anybody may make: apptainer ≥ 1.1 then needs no `--fakeroot`, lmo ), else
+  `none`, and a machine that cannot makes no image for the others. `Apt()`, `Dnf()`, `Brew()` are seen and written, and only say what to
+  install where something is missing ( `sudo apt install qemu-system-x86 qemu-utils` ): errand installs nothing by itself ( Hugo ).
+- **errand never tries sudo** ( Hugo, 2026-12-28 ). It ran `sudo -n true` each time it looked at a machine, for one in a group of
+  administrators, to write `Sudo()`: a refused sudo is reported to the administrators, and being in the group `sudo` ( cinaps ) does not say
+  that sudo asks no password. `Sudo()` is gone; the command to copy is given, for who administers the machine. `build = "sudo"` is only
+  what one writes oneself.
   A Windows still waiting for room that nobody waits for any more is not booted.
 - **errand's compilers take glibc 2.28's sysroot on Linux** ( `sysroot_linux-64=2.28` ): conda-forge's 2.39, which the solver took,
   starts every program it links with code that needs x86-64-v3, and on cinaps's node18 ( AVX, no AVX2 ) a program built so did not

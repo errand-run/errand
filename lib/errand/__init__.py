@@ -43,7 +43,7 @@ _LAZY = {
     **dict.fromkeys( ( "configure", "project", "checkout", "uses", "Env", "add_env", "envs", "add_machine", "add_partition", "machines",
                        "images", "providers" ), "config" ),
     **dict.fromkeys( ( "add_image", "Image" ), "images" ),
-    **dict.fromkeys( ( "Machine", "Partition", "Qemu", "Sudo", "Apt", "Dnf", "Brew", "Compiler" ), "machine" ),
+    **dict.fromkeys( ( "Machine", "Partition", "Qemu", "Apt", "Dnf", "Brew", "Compiler" ), "machine" ),
     "when": "condition",
     **dict.fromkeys( ( "Build", "Git" ), "builds" ),
     **dict.fromkeys( ( "Tool", "Archive", "Python", "C", "Cpp", "Fortran", "Julia", "Rust", "Cuda", "Packages", "Gpu", "Cpu" ), "tools" ),
@@ -61,7 +61,7 @@ if TYPE_CHECKING:                # the same names, for whoever cannot follow `__
     from .config import Env, add_env, add_machine, add_partition, checkout, envs, images, machines, project, providers, uses
     from .images import Image, add_image
     from .launcher import main
-    from .machine import Apt, Brew, Compiler, Dnf, Machine, Partition, Qemu, Sudo
+    from .machine import Apt, Brew, Compiler, Dnf, Machine, Partition, Qemu
     from .condition import when
     from .layers import Apptainer, ModuleLoad, Singularity, Slurm, Ssh, Store, StoreDir
     from .runner import Cargo, Catch2, Errand, Executable, Pytest, Runner, Script, runners
@@ -79,6 +79,7 @@ _LAYERS = {
     "Windows": "`errand.add_env( name, …, system = \"windows\" )`, and `errand.Qemu()` in the tools of a machine",
     **dict.fromkeys( ( "WindowsBox", "Mpi", "Preload" ), "it cannot be said yet with needs and machines ( ADR 0057 )" ),
     **dict.fromkeys( ( "Nix", "Guix", "Missing" ), "errand has it no more" ),
+    "Sudo": "nothing, take it out of the tools: errand never tries sudo, it says the command to copy",
 }
 
 # What a server is comes with the request ( ADR 0040 )

@@ -20,13 +20,12 @@ class Samtools( errand.Tool ):
 errand.add_env( "bio", Samtools( "1.21" ) )
 '''
 MACHINES = '''
-from errand import add_machine, add_partition, Ssh, Slurm, Partition, Gpu, Cpu, Singularity, Module, Cuda, Qemu, Apptainer, Sudo, Apt, Compiler
+from errand import add_machine, add_partition, Ssh, Slurm, Partition, Gpu, Cpu, Singularity, Module, Cuda, Qemu, Apptainer, Apt, Compiler
 add_machine( "lmo", access = Ssh(), store = "/data/errand", vars = { "HF_HOME": "/data/hf" }, tools = [
     # ---- written by errand ----
     Apptainer( path = "/usr/bin/apptainer", version = "1.4.1", build = "fakeroot" ),
     Qemu( path = "/usr/bin/qemu-system-x86_64", version = "8.2.2" ),
     Compiler( "g++", path = "/usr/bin/g++", version = "13.3.0", cpp = 23, c = 17 ),
-    Sudo(),
     Apt(),
     # ---- end ----
 ] )
@@ -119,7 +118,7 @@ if test( "a machine is written once; one reached through another takes what it s
         assert "builds" not in doc[ "offers" ][ "jz" ]
         assert lmo[ "seen_tools" ] == [ { "kind": "Apptainer", "path": "/usr/bin/apptainer", "version": "1.4.1", "build": "fakeroot" },
                                         { "kind": "Qemu", "path": "/usr/bin/qemu-system-x86_64", "version": "8.2.2" },
-                                        { "kind": "Compiler", "name": "g++", "path": "/usr/bin/g++", "version": "13.3.0", "cpp": 23, "c": 17 }, { "kind": "Sudo" },
+                                        { "kind": "Compiler", "name": "g++", "path": "/usr/bin/g++", "version": "13.3.0", "cpp": 23, "c": 17 },
                                         { "kind": "Apt" } ], lmo[ "seen_tools" ]
         assert lmo[ "image_tool" ] == { "program": "apptainer", "path": "/usr/bin/apptainer", "version": "1.4.1", "build": "fakeroot" }
         assert lmo[ "qemu" ] is True and "qemu" not in doc[ "offers" ][ "jz" ], "it boots the Windows errand installs"
@@ -133,6 +132,7 @@ if test( "a machine is refused where it is written: what it is reached by, what 
     refused( lambda: errand.add_machine( "h", tools = [ errand.Singularity( install = "idrcontmgr cp {image}" ) ] ), "the two together" )
     refused( lambda: errand.add_machine( "h", via = "a sif" ), "the name of an image" )
     refused( lambda: errand.add_machine( "h", tools = [ errand.Apptainer( build = "root" ) ] ), "'fakeroot' or 'sudo' or 'none'" )
+    refused( lambda: errand.Sudo(), "never tries sudo", kind = ImportError )
     refused( lambda: errand.add_machine( "h", tools = [ "apt" ] ), "errand.Apt()", kind = TypeError )
     refused( lambda: errand.Module( "cuda/12.8.0", provides = errand.Cuda( "12.8" ) ), "a list of modules", kind = TypeError )
     refused( lambda: errand.Cpp( 23, compiler = "icc" ), "'gcc' or 'clang'" )

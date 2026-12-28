@@ -15,7 +15,7 @@ A project file needs `import errand`, then:
 |---|---|
 | declaring | `project`, `add_env`, `add_machine`, `add_partition`, `add_image`, `machines`, `images`, `checkout`, `uses`, `envs`, `Env`, `default_env`, `default_run`, `local_store`, `runners`, `providers`, `value` |
 | needs | `Python` `C` `Cpp` `Fortran` `Cuda` `Julia` `Rust` `Packages` `Gpu` `Cpu` `Tool` `Build` `Git` `Archive` `when` |
-| machines | `Ssh` `Slurm` `Partition` `Gpu` `Cpu` `Apptainer` `Singularity` `Module` `Qemu` `Compiler` `Sudo` `Apt` `Dnf` `Brew` |
+| machines | `Ssh` `Slurm` `Partition` `Gpu` `Cpu` `Apptainer` `Singularity` `Module` `Qemu` `Compiler` `Apt` `Dnf` `Brew` |
 | runners | `Runner` `Errand` `Pytest` `Catch2` `Cargo` `Python` `Executable` |
 | servers | `serve`, `http`, `Server`, `ServeError` |
 | the command line | `main` |
@@ -507,7 +507,7 @@ errand.Slurm( front, partition = None, nodes = None, cpus = None, gpus = None, t
 errand.Partition( "lab-nodes" )                                       # access of a node behind a scheduler
 errand.Singularity( module = None, install = None, run_from = None, path = None, version = None, build = None )  # in tools; errand.Apptainer( … ) the same
 errand.Qemu( path = None, version = None )                             # in tools: it boots the Windows errand installs
-errand.Sudo(), errand.Apt(), errand.Dnf(), errand.Brew()               # in tools: sudo without a password, what installs packages
+errand.Apt(), errand.Dnf(), errand.Brew()                              # in tools: what installs the system's packages
 errand.Compiler( "g++", path = None, version = None, cpp = None, c = None )  # in tools, or a module's provides: the newest norms it accepts
 errand.checkout( path, name = None )     # from the directory of the file that says it
 errand.uses( "name", … )
@@ -517,7 +517,7 @@ errand.uses( "name", … )
 for each node it matches. `store`: a directory; unsaid, that of the machine it is reached through, else
 `~/.cache/errand` there. `hardware`: `errand.Gpu( … )`, `errand.Cpu( … )`, the first of each kind winning, a `"?"` for errand to fill; errand
 writes what it sees between its marks. `tools`: what is installed there; errand writes what it sees of it, a program with its `path` and `version`, apptainer with how it
-builds an image there ( `build = "fakeroot"`, `"sudo"` or `"none"` ), and only says what to install where something is missing. `computes = False`: a front. `via`: `"image"` or `"direct"`, how
+builds an image there ( `build = "fakeroot"` or `"none"`; `"sudo"` only where you say it ), and only says what to install where something is missing. `computes = False`: a front. `via`: `"image"` or `"direct"`, how
 environments go there, unsaid as errand finds; `builds = False`: it makes no image for the others
 ( [In an image](/guide/means#in-an-image) ). `checkout`: where your working copy of
 something is; an environment that needs it takes it. `uses`: the checkouts a project needs that no file of its own asks for; their

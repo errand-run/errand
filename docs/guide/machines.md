@@ -32,7 +32,7 @@ written. [ADR 0052](https://github.com/errand-run/errand/blob/main/docs/adr/0052
 | `access` | how it is reached: `Ssh( )` ( [Over ssh](./ssh) ), or `Partition( "name" )` for a node of a partition. None: this computer |
 | `store` | the directory errand keeps its files in, over there ( `~/.cache/errand` by default ) |
 | `hardware` | what it has: `Gpu( 2, arch = "sm86", ram = "48G", cuda = "13.2" )`, `Cpu( 64, "avx2" )` |
-| `tools` | what is installed on it: `Apptainer`, `Singularity`, `Module`, `Qemu`, `Compiler`, `Sudo`, `Apt`, `Dnf`, `Brew` |
+| `tools` | what is installed on it: `Apptainer`, `Singularity`, `Module`, `Qemu`, `Compiler`, `Apt`, `Dnf`, `Brew` |
 | `computes` | `False`: a front, where nothing runs |
 | `vars` | variables of everything that runs there; the project's win |
 | `via` | `"image"` or `"direct"`: [how errand gets there](./means#choosing-the-means) |
@@ -93,17 +93,18 @@ What is outside the marks is yours, and wins: move a line out of them to correct
 errand to write what it sees in its place; removing the marks and what is between them, to look again.
 
 In `tools`, errand writes what it found of each program it makes use of: where it is, its version, and
-how apptainer builds an image there, in a namespace of your own ( `fakeroot` ), as root through
-`sudo`, or not at all ( `none` ). `Sudo()` says sudo runs there without a password, `Apt()`, `Dnf()`
-or `Brew()` what installs the system's packages; errand installs nothing by itself, it says what to
-type where something is missing: `lmo has no qemu: sudo apt install qemu-system-x86 qemu-utils`.
+how apptainer builds an image there, in a namespace of your own ( `fakeroot` ) or not at all ( `none` ).
+`Apt()`, `Dnf()` or `Brew()` say what installs the system's packages. errand installs nothing by
+itself: where something is missing, it gives the command to copy, for who administers the machine,
+`sudo apt install qemu-system-x86 qemu-utils`. It never tries `sudo` to see whether you may: a
+refused one is reported to the administrators. Where sudo asks you no password, you can have images
+built through it: `Apptainer( build = "sudo" )`, outside the marks.
 
 ```python
 add_machine( "lmo", access = Ssh(), store = "/data/errand", tools = [
     # ---- written by errand ----
     Apptainer( path = "/usr/bin/apptainer", version = "1.4.1", build = "fakeroot" ),
     Qemu( path = "/usr/bin/qemu-system-x86_64", version = "8.2.2" ),
-    Sudo(),
     Apt(),
     # ---- end ----
 ] )

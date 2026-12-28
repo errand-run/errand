@@ -1,6 +1,9 @@
 package means
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -10,9 +13,9 @@ import (
 // What is installed is written with what errand found of it, and what is missing is said with how it is installed there
 func TestWhatIsInstalledIsWrittenAndWhatIsMissingSaid(t *testing.T) {
 	f := Facts{System: "linux", Arch: "x86_64", Installed: []project.Installed{
-		{Kind: "Apptainer", Path: "/usr/bin/apptainer", Version: "1.4.1", Build: "fakeroot"}, {Kind: "Sudo"}, {Kind: "Apt"},
+		{Kind: "Apptainer", Path: "/usr/bin/apptainer", Version: "1.4.1", Build: "fakeroot"}, {Kind: "Apt"},
 		{Kind: "Module", Name: "gcc/14.2.0"}}}
-	want := `[ errand.Apptainer( path = "/usr/bin/apptainer", version = "1.4.1", build = "fakeroot" ), errand.Sudo(), errand.Apt(), errand.Module( "gcc/14.2.0" ) ]`
+	want := `[ errand.Apptainer( path = "/usr/bin/apptainer", version = "1.4.1", build = "fakeroot" ), errand.Apt(), errand.Module( "gcc/14.2.0" ) ]`
 	if got := f.DeclaredTools(); got != want {
 		t.Errorf("written:\n %s\nnot\n %s", got, want)
 	}
@@ -20,20 +23,37 @@ func TestWhatIsInstalledIsWrittenAndWhatIsMissingSaid(t *testing.T) {
 		t.Errorf("how it builds: %q", got)
 	}
 	if got := f.Installs("qemu"); got != "sudo apt install qemu-system-x86 qemu-utils" {
-		t.Errorf("with sudo: %q", got)
+		t.Errorf("with apt: %q", got)
 	}
 	f.Installed = []project.Installed{{Kind: "Dnf"}}
-	if got := f.Installs("qemu"); got != "dnf install qemu-kvm qemu-img, by an administrator" {
-		t.Errorf("without sudo: %q", got)
+	if got := f.Installs("qemu"); got != "sudo dnf install qemu-kvm qemu-img" {
+		t.Errorf("with dnf: %q", got)
 	}
 	f.Installed = nil
 	if got := f.Installs("qemu"); got != "" {
 		t.Errorf("no packager: %q", got)
 	}
-	f.Installed = []project.Installed{{Kind: "Sudo"}, {Kind: "Apt"}}
+	f.Installed = []project.Installed{{Kind: "Apt"}}
 	if _, err := Lower("win", project.Env{Asks: &project.Asks{System: "windows"}}, Place{Facts: func() (Facts, error) { return f, nil }}); err == nil ||
-		!strings.Contains(err.Error(), "sudo apt install qemu-system-x86 qemu-utils") {
+		!strings.Contains(err.Error(), "if you administer that machine: sudo apt install qemu-system-x86 qemu-utils") {
 		t.Errorf("windows where there is no qemu: %v", err)
+	}
+}
+
+// What a machine has is looked at without ever calling sudo, even by one in a group of administrators: a refused one is reported
+func TestLookingAtAMachineNeverCallsSudo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no sudo of that kind there")
+	}
+	dir := t.TempDir()
+	called := filepath.Join(dir, "called")
+	if err := os.WriteFile(filepath.Join(dir, "sudo"), []byte("#!/bin/sh\necho \"$@\" >> '"+called+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	InstalledHere()
+	if said, err := os.ReadFile(called); err == nil {
+		t.Errorf("sudo was called: %s", said)
 	}
 }
 

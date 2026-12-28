@@ -9,7 +9,7 @@ import (
 // `errand.Apptainer( path = "/usr/bin/apptainer", version = "1.4.1", build = "fakeroot" )`. errand writes what it sees between its
 // marks; what one writes outside them wins.
 type Installed struct {
-	Kind    string `json:"kind"`              // Apptainer, Singularity, Qemu, Compiler, Sudo, Apt, Dnf, Brew, Module
+	Kind    string `json:"kind"`              // Apptainer, Singularity, Qemu, Compiler, Apt, Dnf, Brew, Module
 	Name    string `json:"name,omitempty"`    // of a module: gcc/14.2.0; of a compiler, its program: g++
 	Path    string `json:"path,omitempty"`    // where its program is
 	Version string `json:"version,omitempty"` // as its program says it
@@ -23,7 +23,7 @@ type Installed struct {
 // Builds: how apptainer builds images there
 const (
 	BuildsFakeroot = "fakeroot" // as one's own user, mapped to root in a namespace of its own
-	BuildsSudo     = "sudo"     // as root, through `sudo` without a password
+	BuildsSudo     = "sudo"     // as root, through `sudo` without a password: only where one says so, errand never tries
 	BuildsNone     = "none"     // not at all
 )
 
