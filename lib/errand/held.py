@@ -21,7 +21,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import discovery, entries as E, local
+from . import discovery, entries as E, fresh, local
 
 
 def _slug( name: str ) -> str:
@@ -49,6 +49,7 @@ def _root( ) -> Path:
 def _read( files, tags_expr ):
     """-> ( the entries of the files, { module: path } ), what could not be read said on stderr"""
     root = _root()
+    fresh.sources_under( root.parent )         # ( the project, and the checkouts beside it )
     local.given()                              # what only the machine it was launched from can say ( `errand.value`, `need` )
     found, modules = discovery.collect( [ ( root / f ).resolve() for f in files ], root )   # ( its sources: on PYTHONPATH )
     if tags_expr:
@@ -57,6 +58,7 @@ def _read( files, tags_expr ):
 
 
 WITHDRAWN = "withdrew itself while being read ( sys.exit ): no entry here"
+NOT_REACHED = "its body did not run: the file, read again to run it, no longer declared it at the line where it was found"
 
 
 def _rel( path: Path ) -> str:
@@ -200,6 +202,9 @@ def _run( argv ) -> int:
             E.begin_run( e, resolved, leaf )
             sys.argv = [ str( e.file ), *( f"--{n.replace( '_', '-' )}={v}" for n, v in resolved.items() ), *rest ]
             discovery.import_file( modules[ e.module ], root )
+            if not E.reached:                            # ( nothing ran: that is not a success )
+                status, message = "FAIL", NOT_REACHED
+                print( f"{_rel( e.file )}::{e.name}: {NOT_REACHED}", file = sys.stderr )
         except local.Skipped as s:
             status, message = "SKIP", s.reason
         except KeyboardInterrupt:

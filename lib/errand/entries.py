@@ -80,6 +80,7 @@ class Entry:
 # ── the two phases ───────────────────────────────────────────────────────────
 
 target: Entry | None  = None          # the entry being run; None: collecting
+reached: bool         = False         # its declaration was met by this pass: its body ran, or began to
 collected: list       = [ ]
 results: dict         = { }           # the dict behind the running `Args.results`
 _resolved: dict       = { }           # parameter values for the running entry
@@ -92,8 +93,8 @@ def begin_collection( ):
 
 
 def begin_run( entry, resolved, out_dir ):
-    global target
-    target = entry
+    global target, reached
+    target, reached = entry, False
     _calls.clear()
     results.clear()
     _resolved.clear()
@@ -110,6 +111,7 @@ def end_run( ):
 # ── the declaration ──────────────────────────────────────────────────────────
 
 def _declare( name, tags, kw, frame ):
+    global reached
     if "tags" in kw:
         if tags is not None:
             raise TypeError( f"entry( {name!r} ): tags given twice" )
@@ -132,6 +134,7 @@ def _declare( name, tags, kw, frame ):
         return False
     if ( module, line, nth ) != target.site:
         return False
+    reached = True
     return Args( results = results, out_dir = out_dir(), **_resolved )
 
 
