@@ -266,7 +266,7 @@ errand.envs[ "win" ] = stacks.Stack( [ layers.Windows( iso = "win.iso", key = "A
 errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( host = "winbox" ), layers.WindowsBox( provision = [ "Write-Output 'b'", "more.ps1" ] ) ] )
 `)
 	image := filepath.Join(p.outputs(), "builds", "windows", imageOf(t, p))
-	old := filepath.Join(filepath.Dir(image), "go-old")
+	old := filepath.Join(p.cache(), "windows", "go-old")
 	_ = os.MkdirAll(old, 0o755)
 	_ = os.WriteFile(filepath.Join(guest, "wrong"), nil, 0o644)
 	if o := p.errand("", "setup", "win"); o.code == 0 || !strings.Contains(o.err, "went wrong: failed: no way") || kit.Exists(filepath.Join(p.cache(), "windows", imageOf(t, p), "ready")) {
@@ -280,7 +280,10 @@ errand.envs[ "box" ] = stacks.Stack( [ errand.Ssh( host = "winbox" ), layers.Win
 	if o.code != 0 || !strings.Contains(o.err, "windows is ready") || !kit.Exists(filepath.Join(installed, "ready")) || !kit.Exists(filepath.Join(installed, "base.qcow2")) {
 		t.Fatalf("installed: %d %q", o.code, o.err)
 	}
-	if kit.Exists(filepath.Join(installed, "build")) || kit.Exists(old) || !kit.Exists(filepath.Join(installed, "key")) || kit.Exists(filepath.Join(image, "base.qcow2")) {
+	if !kit.Exists(old) { // ( what no environment declares is removed on demand, `errand caches`: ADR 0044 )
+		t.Errorf("installing an image removed another")
+	}
+	if kit.Exists(filepath.Join(installed, "build")) || !kit.Exists(filepath.Join(installed, "key")) || kit.Exists(filepath.Join(image, "base.qcow2")) {
 		t.Errorf("what is left, beside the image")
 	}
 	media := filepath.Join(base, "media")
